@@ -1,10 +1,11 @@
 /**
- * Timeline label regression check (F2, U-017 extension; verb rule U-053):
- * join_request rows carrying reapplied_from_request_id render "Reapplied"
- * instead of "Submitted"; agency decisions render Approved (+ origin stem),
- * invitation origin renders Accepted, restoration renders Reinstated; legacy
- * machine reasons never render as messages. All other shapes keep their
- * canonical labels.
+ * Timeline label regression check (F2, U-017 extension; verb rule U-053;
+ * two-word artifact addendum): lifecycle verbs carry their artifact
+ * qualifier (Application submitted/expired/approved, Invitation sent/
+ * expired/accepted). Join_request rows carrying reapplied_from_request_id
+ * render "Application reapplied"; agency decisions render Application
+ * approved (+ origin stem); restoration renders Reinstated; legacy machine
+ * reasons never render as messages. All other shapes keep canonical labels.
  *
  * Run: pnpm exec tsx src/features/agencies/components/__tests__/timeline-labels.check.ts
  */
@@ -39,18 +40,18 @@ function entry(partial: Record<string, unknown>): MembershipTimelineEntry {
 }
 
 assert(
-  resolveTimelineLabel(entry({ source_type: "join_request" })) === "Submitted",
-  "first submission stays Submitted",
+  resolveTimelineLabel(entry({ source_type: "join_request" })) === "Application submitted",
+  "first submission reads Application submitted",
 );
 assert(
   resolveTimelineLabel(entry({ source_type: "join_request", reapplied_from_request_id: null })) ===
-    "Submitted",
-  "explicit null reapplied marker stays Submitted",
+    "Application submitted",
+  "explicit null reapplied marker reads Application submitted",
 );
 assert(
   resolveTimelineLabel(entry({ source_type: "join_request", reapplied_from_request_id: 12 })) ===
-    "Reapplied",
-  "reapply submission renders Reapplied",
+    "Application reapplied",
+  "reapply submission renders Application reapplied",
 );
 assert(
   resolveTimelineLabel(entry({ source_type: "join_request", action: "cancelled" })) === "Cancelled",
@@ -70,14 +71,14 @@ assert(
   "unknown shape still falls back to Event",
 );
 
-// U-053 verb rule: agency-decides renders Approved (+ stem), never bare Accepted.
+// U-053 verb rule: agency-decides renders Application approved (+ stem), never Accepted.
 assert(
-  resolveTimelineLabel(entry({ source_type: "audit_event", action: "joined" })) === "Approved",
-  "origin-less joined renders bare Approved (fresh default)",
+  resolveTimelineLabel(entry({ source_type: "audit_event", action: "joined" })) === "Application approved",
+  "origin-less joined renders Application approved (fresh default)",
 );
 assert(
-  resolveTimelineLabel(entry({ source_type: "audit_event", action: "approved" })) === "Approved",
-  "origin-less approved renders bare Approved",
+  resolveTimelineLabel(entry({ source_type: "audit_event", action: "approved" })) === "Application approved",
+  "origin-less approved renders Application approved",
 );
 assert(
   resolveTimelineLabel(
@@ -100,8 +101,8 @@ assert(
 assert(
   resolveTimelineLabel(
     entry({ source_type: "audit_event", action: "joined", invitation_id: 7 }),
-  ) === "Accepted",
-  "invitation origin renders Accepted",
+  ) === "Invitation accepted",
+  "invitation origin renders Invitation accepted",
 );
 assert(
   resolveTimelineLabel(entry({ source_type: "audit_event", action: "reinstated" })) ===
@@ -198,16 +199,21 @@ assert(
 // Invitation lifecycle actions render through the generic verb mapping —
 // the Withdrawn-tab column timeline and decision rows depend on these.
 assert(
-  resolveTimelineLabel(entry({ source_type: "audit_event", action: "sent" })) === "Sent",
-  "invitation sent renders Sent",
+  resolveTimelineLabel(entry({ source_type: "audit_event", action: "sent" })) === "Invitation sent",
+  "invitation sent renders Invitation sent",
 );
 assert(
   resolveTimelineLabel(entry({ source_type: "audit_event", action: "withdrawn" })) === "Withdrawn",
   "invitation withdrawn renders Withdrawn",
 );
 assert(
-  resolveTimelineLabel(entry({ source_type: "audit_event", action: "expired" })) === "Expired",
-  "invitation expired renders Expired",
+  resolveTimelineLabel(entry({ source_type: "audit_event", action: "expired" })) === "Application expired",
+  "expired without invitation context renders Application expired",
+);
+assert(
+  resolveTimelineLabel(entry({ source_type: "audit_event", action: "expired", invitation_id: 7 })) ===
+    "Invitation expired",
+  "expired with invitation context renders Invitation expired",
 );
 assert(
   resolveTimelineLabel(entry({ source_type: "audit_event", action: "interest_expressed" })) ===
@@ -248,13 +254,13 @@ assert(
 assert(
   resolveTimelineLabel(
     entry({ source_type: "audit_event", action: "joined", invitation_id: 9, user_id: 7, actor_id: 7 }),
-  ) === "Accepted",
-  "self-accepted invitation stays Accepted",
+  ) === "Invitation accepted",
+  "self-accepted invitation stays Invitation accepted",
 );
 assert(
   resolveTimelineLabel(entry({ source_type: "audit_event", action: "joined", invitation_id: 9 })) ===
-    "Accepted",
-  "unknown actor falls through to Accepted",
+    "Invitation accepted",
+  "unknown actor falls through to Invitation accepted",
 );
 
 if (failures > 0) {

@@ -114,17 +114,24 @@ export function timelineRowBandClass(index: number): string {
 
 const REDUNDANT_ACTIONS = new Set(["joined", "submitted"]);
 
-/* Canonical shared label map (U-017, verb rule U-053): the sole authority for
-   timeline event labels across both tiers. Extended: join_request rows carrying
-   reapplied_from_request_id render "Reapplied" instead of "Submitted"
-   (U-017 amendment owed in backend DECISIONS.md). Verb rule: agency-decides
-   renders Approved (+ origin stem), seeker-agrees renders Accepted,
+/* Canonical shared label map (U-017, verb rule U-053, two-word artifact
+   addendum): the sole authority for timeline event labels across both
+   tiers. Lifecycle verbs carry their artifact qualifier — Application
+   for join-side rows, Invitation where invitation_id proves invitation
+   context — so rows read "Application submitted" / "Invitation sent"
+   instead of bare verbs. Multi-word labels (origin stems, reactivation
+   moments, reviews) and non-lifecycle verbs are untouched. Extended:
+   join_request rows carrying reapplied_from_request_id render
+   "Application reapplied" (U-017 amendment owed in backend
+   DECISIONS.md). Verb rule: agency-decides renders Application approved
+   (+ origin stem), invitation self-accept renders Invitation accepted,
    invitation queue-accept renders Restored (owner acted for invitee),
    restoration renders Reinstated. Origin arrives annotated on the entry
    (annotateApprovalOrigins); invitation origin derives from invitation_id
-   (C2); fresh/origin-less renders the bare verb. The audit action enum is
-   unchanged (U-014 pattern). Never render a bare "Accepted" for an agency
-   decision. labelStage was removed: origin decides, not the surface. */
+   (C2); fresh/origin-less renders the qualified verb. The audit action
+   enum is unchanged (U-014 pattern). Never render "Invitation accepted"
+   for an agency decision. labelStage was removed: origin decides, not the
+   surface. */
 export function resolveTimelineLabel(
   entry: MembershipTimelineEntry & {
     reapplied_from_request_id?: number | null;
@@ -136,7 +143,7 @@ export function resolveTimelineLabel(
       if (entry.invitation_id != null) {
         // Queue-accepted interest restores the membership: someone else
         // (the agency owner) acted for the invitee. Self-accepts stay
-        // Accepted. Unknown actors fall through to Accepted.
+        // Invitation accepted. Unknown actors fall through to Invitation accepted.
         if (
           entry.actor_id != null &&
           entry.user_id != null &&
@@ -144,7 +151,7 @@ export function resolveTimelineLabel(
         ) {
           return "Restored";
         }
-        return "Accepted";
+        return "Invitation accepted";
       }
       switch (entry.approvalOrigin) {
         case "reapplication":
@@ -154,15 +161,19 @@ export function resolveTimelineLabel(
         case "reconsideration":
           return "Reconsideration approved";
         default:
-          return "Approved";
+          return "Application approved";
       }
+    }
+    if (entry.action === "sent") return "Invitation sent";
+    if (entry.action === "expired") {
+      return entry.invitation_id != null ? "Invitation expired" : "Application expired";
     }
     const raw = entry.action.replace(/_/g, " ");
     if (entry.action === "review_requested") return "Review requested";
     return raw.charAt(0).toUpperCase() + raw.slice(1);
   }
   if (entry.source_type === "join_request") {
-    return entry.reapplied_from_request_id != null ? "Reapplied" : "Submitted";
+    return entry.reapplied_from_request_id != null ? "Application reapplied" : "Application submitted";
   }
   // Linked review rows ARE reconsideration appeals: the reconsideration POST is
   // the sole flow creating join-linked review rows (it 400s non-rejected

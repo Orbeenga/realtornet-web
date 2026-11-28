@@ -138,7 +138,7 @@ export function getApprovedRequestCycleHistory(
   // scoped to the join request's own lifecycle (U-022), but audit events
   // `revoked`/`reinstated` on the membership this request CREATED, timestamped
   // after `decided_at`, are appended as additional rows — never renaming the
-  // terminal "Approved" label (Rule 21 append-only preserved).
+  // terminal "Application approved" label (Rule 21 append-only preserved).
   const decidedTime = request.decided_at ? new Date(request.decided_at).getTime() : null;
   if (decidedTime != null) {
     const downstream = history.filter(
@@ -248,7 +248,7 @@ export type MembershipTimelineEntryWithOrigin = MembershipTimelineEntry & {
 
 /* Annotate joined/approved entries with their approval origin for the U-017
    map. Invitation-linked entries skip annotation (invitation_id decides
-   "Accepted" in the map). Pure: returns new objects, never mutates. */
+   "Invitation accepted" in the map). Pure: returns new objects, never mutates. */
 export function annotateApprovalOrigins(
   entries: MembershipTimelineEntry[],
   rows: ApprovalOriginRow[],
@@ -320,8 +320,9 @@ export function resolveRequestLifecycleTimeline(
 /* Shared invitation column timeline lives HERE ONLY (canonical
    membershipHistory module). Synthesizes canonical audit_event rows from
    the invitation's own lifecycle columns — the reliable backbone the
-   per-tab contract renders ("Sent", "Withdrawn", "Expired", "Interest
-   expressed", "Reactivation requested"). Column truth, never feed-derived:
+   per-tab contract renders ("Invitation sent", "Withdrawn", "Invitation
+   expired", "Interest expressed", "Reactivation requested"). Column truth,
+   never feed-derived:
    the audit feed carries lifecycle rows too, and merging both without this
    split duplicates. The Expired row keys off live status (expires_at alone
    is a deadline, not an event). Both invitation surfaces consume this —
@@ -334,6 +335,7 @@ export function resolveInvitationColumnTimeline(
     | "created_at"
     | "expires_at"
     | "interest_expressed_at"
+    | "invitation_id"
     | "invited_user_id"
     | "reactivation_requested_at"
     | "reactivation_requested_by"
@@ -346,6 +348,7 @@ export function resolveInvitationColumnTimeline(
     agency_id: invitation.agency_id ?? undefined,
     agency_name: invitation.agency_name ?? undefined,
     user_id: invitation.invited_user_id ?? undefined,
+    invitation_id: invitation.invitation_id ?? undefined,
   };
   const rows: MembershipTimelineEntry[] = [
     {
@@ -647,6 +650,7 @@ export function resolveRejectedInvitationTimeline(
     | "created_at"
     | "expires_at"
     | "interest_expressed_at"
+    | "invitation_id"
     | "invited_user_id"
     | "reactivation_requested_at"
     | "reactivation_requested_by"
@@ -684,8 +688,8 @@ export function resolveRejectedInvitationTimeline(
    moments belong to other tabs and are never emitted here. */
 export type ExpiredNarrativeEntry = MembershipTimelineEntry & {
   narrative_text?: string;
-  /** Forwarded so reapplied rows render "Reapplied" per the locked
-      S-b terminology (same arm the cumulative emitter uses). */
+  /** Forwarded so reapplied rows render "Application reapplied" per the
+      locked S-b terminology (same arm the cumulative emitter uses). */
   reapplied_from_request_id?: number | null;
 };
 
@@ -952,7 +956,8 @@ export type CumulativeRequestLifecycleEntry = MembershipTimelineEntry & {
       label (never "Not part of a cycle" / "No reapply"). */
   cycle_number?: number | null;
   /** Carried for the shared label map: submitted anchors of reapply rows
-      render "Reapplied" instead of "Submitted" (U-017 extension). */
+      render "Application reapplied" instead of "Application submitted"
+      (U-017 extension). */
   reapplied_from_request_id?: number | null;
   /** Multipath supersession (U-055): set on decision rows whose rejection
       reason is a locked close marker. The row renders with the

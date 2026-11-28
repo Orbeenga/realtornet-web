@@ -231,7 +231,7 @@ assert(
     },
     { viewerUserId: 7, viewerIsApplicant: true },
   ).find((e) => e.source_type === "join_request")?.reapplied_from_request_id === 9,
-  "expired submitted anchor forwards reapply lineage (renders Reapplied)",
+  "expired submitted anchor forwards reapply lineage (renders Application reapplied)",
 );
 
 // Expired pair header badge (U-021): names the pair's live application
