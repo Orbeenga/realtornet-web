@@ -1670,12 +1670,30 @@ export function MyJoinRequestsClient() {
                   request,
                   stage: resolveJoinRequestReactivationStage(request, user?.user_id ?? null, true),
                 }));
-                const resolved = resolvePairAmbientForRecords(orderedStages, ({ request, stage }) => ({
-                  kind: "reactivation",
-                  viewerIsApplicant: true,
-                  stage,
-                  agencyName: request.agency_name,
-                }));
+                const resolved = resolvePairAmbientForRecords(orderedStages, ({ request, stage }) => {
+                  // Resolve rule: an approved-with-expired-history row
+                  // resolves the pair — older pending requests are moot
+                  // and must not render above it. (Rejected rows resolve
+                  // nothing: the pair is still open, so they fall through
+                  // to older actionable rows.)
+                  const ambientResolution = resolveRowAmbientResolution({
+                    sameRecordResolution: request.status === "approved" ? "approved" : null,
+                  });
+                  return ambientResolution
+                    ? {
+                        kind: "resolved",
+                        viewerIsApplicant: true,
+                        rowKind: "application",
+                        resolution: ambientResolution,
+                        agencyName: request.agency_name,
+                      }
+                    : {
+                        kind: "reactivation",
+                        viewerIsApplicant: true,
+                        stage,
+                        agencyName: request.agency_name,
+                      };
+                });
                 const ambient = resolved?.ambient ?? null;
                 return (
                   <Card key={group.agencyId}>

@@ -1322,12 +1322,30 @@ export function AgencyMembersClient() {
                         request,
                         stage: resolveJoinRequestReactivationStage(request, user?.user_id ?? null, false),
                       }));
-                      const resolved = resolvePairAmbientForRecords(orderedStages, ({ request, stage }) => ({
-                        kind: "reactivation",
-                        viewerIsApplicant: false,
-                        stage,
-                        seekerName: request.seeker_name,
-                      }));
+                      const resolved = resolvePairAmbientForRecords(orderedStages, ({ request, stage }) => {
+                        // Resolve rule: an approved-with-expired-history row
+                        // resolves the pair — older pending requests are
+                        // moot and must not render above it. (Rejected rows
+                        // resolve nothing: the pair is still open, so they
+                        // fall through to older actionable rows.)
+                        const ambientResolution = resolveRowAmbientResolution({
+                          sameRecordResolution: request.status === "approved" ? "approved" : null,
+                        });
+                        return ambientResolution
+                          ? {
+                              kind: "resolved",
+                              viewerIsApplicant: false,
+                              rowKind: "application",
+                              resolution: ambientResolution,
+                              seekerName: request.seeker_name,
+                            }
+                          : {
+                              kind: "reactivation",
+                              viewerIsApplicant: false,
+                              stage,
+                              seekerName: request.seeker_name,
+                            };
+                      });
                       const ambient = resolved?.ambient ?? null;
                       return (
                       <div key={group.userId} className="rounded-lg border border-border p-4">
