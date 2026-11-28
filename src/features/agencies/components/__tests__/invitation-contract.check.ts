@@ -1002,6 +1002,54 @@ assert(
   "resolved newest row short-circuits older pending rows",
 );
 
+// 25. Rejected downstream capture (U-030 pattern): membership events
+//     strictly after the rejection ride the card; same viewer rules.
+//     A resolved row short-circuits the rejected ambient (finding 4).
+const rejectedDownstreamHistory: MembershipTimelineEntry[] = [
+  feedEntry({ id: 11, action: "joined", agency_id: 42, user_id: 7, timestamp: "2026-10-20T10:00:00Z", invitation_id: 12 }),
+  feedEntry({ id: 12, action: "revoked", agency_id: 42, user_id: 7, timestamp: "2026-11-03T10:00:00Z" }),
+  feedEntry({ id: 13, action: "joined", agency_id: 42, user_id: 7, timestamp: "2026-10-10T10:00:00Z" }),
+];
+const rejectedDownstreamInv = invitation({ invitation_id: 11, status: "rejected", rejected_at: "2026-10-15T10:00:00Z", invited_user_id: 7 });
+assert(
+  resolveRejectedInvitationTimeline(
+    rejectedDownstreamInv,
+    [],
+    rejectedDownstreamHistory,
+    { viewerUserId: null, viewerIsApplicant: false },
+  ).map((e) => e.action).join(",") === "sent,rejected,joined,revoked",
+  "rejected timeline captures downstream joined/revoked strictly after",
+);
+assert(
+  resolveRejectedInvitationTimeline(
+    { ...rejectedDownstreamInv, invited_user_id: null },
+    [],
+    rejectedDownstreamHistory,
+    { viewerUserId: null, viewerIsApplicant: false },
+  ).map((e) => e.action).join(",") === "sent,rejected",
+  "agency rejected downstream needs the stamped pair",
+);
+assert(
+  resolveRejectedInvitationTimeline(
+    { ...rejectedDownstreamInv, invited_user_id: null },
+    [],
+    rejectedDownstreamHistory,
+    { viewerUserId: 7, viewerIsApplicant: true },
+  ).map((e) => e.action).join(",") === "sent,rejected,joined,revoked",
+  "applicant rejected downstream NULL-attests with a viewer",
+);
+const rejectedShortCircuit = resolvePairAmbientForRecords(
+  [{ resolved: true as const }, { resolved: false as const }],
+  (row): PairAmbientInput =>
+    row.resolved
+      ? { kind: "resolved", viewerIsApplicant: true, rowKind: "invitation", resolution: "accepted", agencyName: "Beta" }
+      : { kind: "invitation-rejected", viewerIsApplicant: true, agencyName: "Beta" },
+);
+assert(
+  rejectedShortCircuit?.ambient.text === "This invitation was resolved in Accepted. Beta accepted your membership.",
+  "resolved row short-circuits the rejected ambient (finding 4)",
+);
+
 if (failures > 0) {
   console.error(`\n${failures} assertion(s) failed`);
   process.exit(1);

@@ -705,8 +705,16 @@ export function resolveAcceptedInvitationTimeline(
 
 /* Rejected-invitation full timeline lives HERE ONLY (same ruling).
    Column lifecycle rows (sent plus the status-gated rejected arm) plus
-   subsequent applications mapped to canonical rows, ascending. The
-   card's ambient sentence is not an event and stays outside the rows. */
+   subsequent applications mapped to canonical rows plus the U-030-pattern
+   downstream membership events (joined/revoked/reinstated strictly after
+   the rejection — a later membership is record the card must carry, and
+   doubles as the resolve signal for the ambient), ascending. The three
+   sources are action-disjoint by construction (column never emits
+   joined/revoked/reinstated/applied; applications map to applied only;
+   downstream admits only joined/revoked/reinstated), so no dedup pass is
+   needed. History/viewer are optional for the legacy two-arg shape (no
+   downstream); both cards pass them. The card's ambient sentence is not
+   an event and stays outside the rows. */
 export function resolveRejectedInvitationTimeline(
   invitation: Pick<
     AgencyInvitationResponse,
@@ -724,6 +732,11 @@ export function resolveRejectedInvitationTimeline(
     | "withdrawn_at"
   >,
   applications: InvitationApplicationCandidate[],
+  history: MembershipTimelineEntry[] = [],
+  viewer: { viewerUserId: number | null; viewerIsApplicant: boolean } = {
+    viewerUserId: null,
+    viewerIsApplicant: false,
+  },
 ): MembershipTimelineEntry[] {
   return [
     ...resolveInvitationColumnTimeline(invitation),
@@ -735,6 +748,15 @@ export function resolveRejectedInvitationTimeline(
       agency_id: application.agency_id ?? undefined,
       user_id: application.user_id ?? undefined,
     })),
+    ...getInvitationPostAnchorDownstreamEvents(
+      history,
+      {
+        agency_id: invitation.agency_id,
+        invited_user_id: invitation.invited_user_id,
+        anchor_at: invitation.rejected_at,
+      },
+      viewer,
+    ),
   ].sort((a, b) => new Date(a.timestamp).getTime() - new Date(b.timestamp).getTime());
 }
 

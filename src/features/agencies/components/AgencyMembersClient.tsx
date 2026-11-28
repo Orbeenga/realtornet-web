@@ -651,6 +651,22 @@ export function AgencyMembersClient() {
   const withdrawnMemberHistoryByInvitationId = new Map(
     withdrawnInvitationEventIds.map((invitationId, index) => [invitationId, withdrawnMemberHistoryQueries[index]?.data ?? []] as const),
   );
+  // Rejected downstream (U-030 pattern): per-invitee member history so
+  // later membership events ride the card and flip resolved rows.
+  // Tab-gated like the sibling batches above.
+  const rejectedMemberHistoryIds = rejectedInvitationGroups.flatMap((group) =>
+    group.invitations.map((invitation) => invitation.invitation_id),
+  );
+  const rejectedMemberHistoryQueries = useAgencyMembershipHistories(
+    agencyId,
+    rejectedInvitationGroups.flatMap((group) =>
+      group.invitations.map((invitation) => invitation.invited_user_id),
+    ),
+    activeTab === "invitations" && Boolean(agencyId) && rejectedMemberHistoryIds.length > 0,
+  );
+  const rejectedMemberHistoryByInvitationId = new Map(
+    rejectedMemberHistoryIds.map((invitationId, index) => [invitationId, rejectedMemberHistoryQueries[index]?.data ?? []] as const),
+  );
 
   const approveJoinRequest = useApproveAgencyJoinRequest(agencyId);
   const rejectJoinRequest = useRejectAgencyJoinRequest(agencyId);
@@ -1959,17 +1975,51 @@ export function AgencyMembersClient() {
                         })),
                         { viewerUserId: user?.user_id ?? null, viewerIsApplicant: false },
                       );
+                      // Rejected downstream (U-030 pattern) doubles as the
+                      // resolve signal: a later membership flips the ambient
+                      // to resolved wording. No marker arm (multipath never
+                      // closes onto rejected) and no same-record arm
+                      // (rejected is terminal).
+                      const memberHistory = rejectedMemberHistoryByInvitationId.get(invitation.invitation_id) ?? [];
+                      const downstream = getInvitationPostAnchorDownstreamEvents(
+                        memberHistory,
+                        {
+                          agency_id: invitation.agency_id,
+                          invited_user_id: invitation.invited_user_id,
+                          anchor_at: invitation.rejected_at,
+                        },
+                        { viewerUserId: user?.user_id ?? null, viewerIsApplicant: false },
+                      );
                       return {
                         invitation,
-                        history: resolveRejectedInvitationTimeline(invitation, subsequent),
+                        history: resolveRejectedInvitationTimeline(
+                          invitation,
+                          subsequent,
+                          memberHistory,
+                          { viewerUserId: user?.user_id ?? null, viewerIsApplicant: false },
+                        ),
+                        ambientResolution: resolveRowAmbientResolution({ downstream }),
                       };
                     });
                     const rowTotal = invitationTimelines.reduce((n, t) => n + t.history.length, 0);
-                    const ambient = resolvePairAmbient({
-                      kind: "invitation-rejected",
-                      viewerIsApplicant: false,
-                      inviteeName: member?.displayName ?? group.inviteeName,
-                    });
+                    const resolved = resolvePairAmbientForRecords(
+                      invitationTimelines,
+                      ({ ambientResolution }) =>
+                        ambientResolution
+                          ? {
+                              kind: "resolved",
+                              viewerIsApplicant: false,
+                              rowKind: "invitation",
+                              resolution: ambientResolution,
+                              seekerName: member?.displayName ?? group.inviteeName,
+                            }
+                          : {
+                              kind: "invitation-rejected",
+                              viewerIsApplicant: false,
+                              inviteeName: member?.displayName ?? group.inviteeName,
+                            },
+                    );
+                    const ambient = resolved?.ambient ?? null;
                     return (
                       <div key={group.key} className="rounded-lg border border-border p-3 text-sm">
                         <TimelineHeader entity="person" name={member?.displayName ?? group.inviteeName} email={member?.email ?? group.inviteeEmail ?? undefined} avatarUrl={member?.avatarUrl} role={member?.role} status={member?.status} lastSeen={member?.lastSeen} qualifiers={resolveInviteeHeaderQualifiers(historyMemberById, group.userId)} eventCount={rowTotal} applicationStatus="rejected" href={resolvePersonProfileHref(member?.profileId)} />

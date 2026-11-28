@@ -826,17 +826,51 @@ export function MyJoinRequestsClient() {
                       })),
                       { viewerUserId: user?.user_id ?? null, viewerIsApplicant: true },
                     );
+                    // Rejected downstream (U-030 pattern) doubles as the
+                    // resolve signal: a later membership flips the ambient
+                    // to resolved wording. No marker arm (multipath never
+                    // closes onto rejected) and no same-record arm
+                    // (rejected is terminal).
+                    const memberHistory = historyQuery.data ?? [];
+                    const downstream = getInvitationPostAnchorDownstreamEvents(
+                      memberHistory,
+                      {
+                        agency_id: invitation.agency_id,
+                        invited_user_id: invitation.invited_user_id,
+                        anchor_at: invitation.rejected_at,
+                      },
+                      { viewerUserId: user?.user_id ?? null, viewerIsApplicant: true },
+                    );
                     return {
                       invitation,
-                      history: resolveRejectedInvitationTimeline(invitation, subsequent),
+                      history: resolveRejectedInvitationTimeline(
+                        invitation,
+                        subsequent,
+                        memberHistory,
+                        { viewerUserId: user?.user_id ?? null, viewerIsApplicant: true },
+                      ),
+                      ambientResolution: resolveRowAmbientResolution({ downstream }),
                     };
                   });
                   const rowTotal = invitationTimelines.reduce((n, t) => n + t.history.length, 0);
-                  const ambient = resolvePairAmbient({
-                    kind: "invitation-rejected",
-                    viewerIsApplicant: true,
-                    agencyName: group.agencyName,
-                  });
+                  const resolved = resolvePairAmbientForRecords(
+                    invitationTimelines,
+                    ({ ambientResolution }) =>
+                      ambientResolution
+                        ? {
+                            kind: "resolved",
+                            viewerIsApplicant: true,
+                            rowKind: "invitation",
+                            resolution: ambientResolution,
+                            agencyName: group.agencyName,
+                          }
+                        : {
+                            kind: "invitation-rejected",
+                            viewerIsApplicant: true,
+                            agencyName: group.agencyName,
+                          },
+                  );
+                  const ambient = resolved?.ambient ?? null;
                   return (
                     <Card key={group.agencyId}>
                       <CardBody className="space-y-4">
