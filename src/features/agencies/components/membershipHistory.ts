@@ -583,6 +583,71 @@ export function getAcceptedInvitationDownstreamEvents(
     );
 }
 
+/* Post-anchor downstream selector lives HERE ONLY (resolve rule —
+   same U-030 mechanics, generalized anchor). Membership-level events
+   (joined, revoked, reinstated) on the pair's later membership,
+   matched by (agency_id, user_id) strictly after the anchor, never by
+   email. The anchor is the row's own terminal moment (rejected_at,
+   expires_at, withdrawn_at): a resolution landing after it resolves
+   the row's ambient (flip to resolved wording); a resolution before
+   it is record the row post-dates, correctly ignored. The joined
+   action is admitted (unlike U-030's set) because the plain
+   apply-and-approve resolution has no revoke — without joined, the
+   lead's primary case would leave no downstream row. Viewer rules
+   mirror U-030 exactly: agency requires the stamped invitee pair;
+   applicant NULLs attest with a viewer. No anchor, no downstream. */
+export interface PostAnchorDownstreamMatch {
+  agency_id?: number | null;
+  invited_user_id?: number | null;
+  anchor_at?: string | null;
+}
+
+const POST_ANCHOR_DOWNSTREAM_ACTIONS: ReadonlySet<string> = new Set([
+  "joined",
+  "revoked",
+  "reinstated",
+]);
+
+export function getInvitationPostAnchorDownstreamEvents(
+  history: MembershipTimelineEntry[],
+  match: PostAnchorDownstreamMatch,
+  viewer: { viewerUserId: number | null; viewerIsApplicant: boolean },
+): MembershipTimelineEntry[] {
+  if (!match.anchor_at) return [];
+  const anchorTime = new Date(match.anchor_at).getTime();
+  return history
+    .filter((entry) => {
+      if (entry.source_type !== "audit_event") return false;
+      if (entry.action == null || !POST_ANCHOR_DOWNSTREAM_ACTIONS.has(entry.action)) {
+        return false;
+      }
+      if (new Date(entry.timestamp).getTime() <= anchorTime) return false;
+      if (
+        match.agency_id != null &&
+        entry.agency_id != null &&
+        entry.agency_id !== match.agency_id
+      ) {
+        return false;
+      }
+      if (viewer.viewerIsApplicant) {
+        if (viewer.viewerUserId == null) return false;
+        const inviteeIsViewer =
+          match.invited_user_id == null ||
+          match.invited_user_id === viewer.viewerUserId;
+        const subjectIsViewer =
+          entry.user_id == null || entry.user_id === viewer.viewerUserId;
+        return inviteeIsViewer && subjectIsViewer;
+      }
+      return (
+        match.invited_user_id != null &&
+        entry.user_id === match.invited_user_id
+      );
+    })
+    .sort(
+      (a, b) => new Date(a.timestamp).getTime() - new Date(b.timestamp).getTime(),
+    );
+}
+
 /* Accepted-invitation full timeline lives HERE ONLY (U-030 as ruled:
    header plus full timeline; dates are rows, count equals rows). Column
    lifecycle rows plus invitation-scoped audit decision rows plus the
@@ -924,6 +989,42 @@ export function resolveInvitationMultipathResolution(
     (entry) => entry.action === "withdrawn" && isMultipathSupersededReason(entry.reason),
   );
   return closing ? resolveMultipathResolution(closing.reason) : null;
+}
+
+/* Downstream-derived resolution lives HERE ONLY (one derivation).
+   Names the resolving tab from EVENTS, never stored state: an
+   invitation-linked joined row proves the accept path; anything else
+   (bare joined, revoked-only legacy) renders the agency-decided
+   default, the same origin-less default the shared label map uses
+   (origin-less joined renders Application approved). Empty
+   downstream means no resolution. */
+export function resolveDownstreamResolution(
+  downstream: MembershipTimelineEntry[],
+): MultipathResolution | null {
+  if (downstream.length === 0) return null;
+  const invitationMade = downstream.some(
+    (entry) => entry.action === "joined" && entry.invitation_id != null,
+  );
+  return invitationMade ? "accepted" : "approved";
+}
+
+/* Per-row ambient-resolution precedence lives HERE ONLY (one order).
+   The multipath marker wins (exact server verdict), then the row's
+   own live resolution (same-record accept/approval), then downstream
+   presence (a later membership on the pair). Null means unresolved:
+   the tab-kind ambient renders (or the scan falls through). Every
+   Expired/Rejected/Withdrawn builder on both sides funnels through
+   this — nothing branches resolution signals inline. */
+export function resolveRowAmbientResolution(input: {
+  multipathResolution?: MultipathResolution | null;
+  sameRecordResolution?: MultipathResolution | null;
+  downstream?: MembershipTimelineEntry[];
+}): MultipathResolution | null {
+  return (
+    input.multipathResolution ??
+    input.sameRecordResolution ??
+    resolveDownstreamResolution(input.downstream ?? [])
+  );
 }
 
 export interface CumulativeRequestLifecycle {

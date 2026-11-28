@@ -34,6 +34,7 @@ import {
   countDistinctEntities,
   getAcceptedInvitationDownstreamEvents,
   getInvitationDecisionResults,
+  getInvitationPostAnchorDownstreamEvents,
   getInvitationSubsequentApplications,
   groupAgencyInvitationCycles,
   groupMyInvitationCycles,
@@ -41,11 +42,13 @@ import {
   normalizeInviteeEmail,
   resolveAcceptedInvitationTimeline,
   resolveAgencyIsVerified,
+  resolveDownstreamResolution,
   resolveInvitationColumnTimeline,
   resolveInvitationMultipathResolution,
   resolveInviteeHeaderQualifiers,
   resolveMultipathResolution,
   resolveRejectedInvitationTimeline,
+  resolveRowAmbientResolution,
 } from "../membershipHistory";
 import type { AgencyInvitationResponse, MembershipTimelineEntry } from "@/types";
 
@@ -930,6 +933,73 @@ assert(
     pendingDuplicateNounForKind("invitation") === "invitation" &&
     pendingDuplicateNounForKind("nope") === null,
   "pending kinds map straight to nouns (no second classifier)",
+);
+
+// 22. Post-anchor downstream selector (resolve rule, U-030 mechanics):
+//     joined/revoked/reinstated strictly after the anchor, pair-matched,
+//     never by email; viewer rules mirror U-030.
+const anchorHistory: MembershipTimelineEntry[] = [
+  feedEntry({ id: 1, action: "joined", agency_id: 42, user_id: 7, timestamp: "2026-11-02T10:00:00Z", invitation_id: 9 }),
+  feedEntry({ id: 2, action: "revoked", agency_id: 42, user_id: 7, timestamp: "2026-11-03T10:00:00Z" }),
+  feedEntry({ id: 3, action: "joined", agency_id: 42, user_id: 7, timestamp: "2026-10-20T10:00:00Z" }),
+  feedEntry({ id: 4, action: "joined", agency_id: 43, user_id: 7, timestamp: "2026-11-04T10:00:00Z" }),
+  feedEntry({ id: 5, action: "sent", agency_id: 42, user_id: 7, timestamp: "2026-11-05T10:00:00Z" }),
+];
+const anchorMatch = { agency_id: 42, invited_user_id: 7, anchor_at: "2026-10-31T10:00:00Z" };
+assert(
+  getInvitationPostAnchorDownstreamEvents(anchorHistory, anchorMatch, { viewerUserId: null, viewerIsApplicant: false }).map((e) => e.id).join(",") === "1,2",
+  "post-anchor downstream admits joined/revoked strictly after, ascending",
+);
+assert(
+  getInvitationPostAnchorDownstreamEvents(anchorHistory, { ...anchorMatch, invited_user_id: null }, { viewerUserId: null, viewerIsApplicant: false }).length === 0,
+  "agency downstream needs the stamped pair",
+);
+assert(
+  getInvitationPostAnchorDownstreamEvents(anchorHistory, { ...anchorMatch, invited_user_id: null }, { viewerUserId: 7, viewerIsApplicant: true }).map((e) => e.id).join(",") === "1,2",
+  "applicant downstream NULL-attests with a viewer",
+);
+assert(
+  getInvitationPostAnchorDownstreamEvents(anchorHistory, anchorMatch, { viewerUserId: null, viewerIsApplicant: true }).length === 0,
+  "applicant downstream needs a viewer",
+);
+assert(
+  getInvitationPostAnchorDownstreamEvents(anchorHistory, { ...anchorMatch, anchor_at: null }, { viewerUserId: null, viewerIsApplicant: false }).length === 0,
+  "no anchor means no downstream",
+);
+
+// 23. Downstream-derived resolution + row precedence: an
+//     invitation-linked joined row proves the accept path; anything
+//     else renders the agency-decided default (shared-map origin-less
+//     precedent); empty means none. Marker beats same-record beats
+//     downstream; null when nothing resolves.
+assert(
+  resolveDownstreamResolution([feedEntry({ id: 1, action: "joined", invitation_id: 9 })]) === "accepted" &&
+    resolveDownstreamResolution([feedEntry({ id: 1, action: "joined" })]) === "approved" &&
+    resolveDownstreamResolution([feedEntry({ id: 2, action: "revoked" })]) === "approved" &&
+    resolveDownstreamResolution([]) === null,
+  "downstream derivation is invitation-linked accepted, else approved, else null",
+);
+const precedenceDownstream = [feedEntry({ id: 1, action: "joined", invitation_id: 9 })];
+assert(
+  resolveRowAmbientResolution({ multipathResolution: "approved", sameRecordResolution: "accepted", downstream: precedenceDownstream }) === "approved" &&
+    resolveRowAmbientResolution({ sameRecordResolution: "accepted", downstream: precedenceDownstream }) === "accepted" &&
+    resolveRowAmbientResolution({ downstream: precedenceDownstream }) === "accepted" &&
+    resolveRowAmbientResolution({}) === null,
+  "row resolution precedence is marker, same-record, downstream",
+);
+
+// 24. Resolve short-circuit: a resolved newest row wins the fallback
+//     scan, so an older pending ambient never renders stale above it.
+const shortCircuit = resolvePairAmbientForRecords(
+  [{ resolved: true as const }, { resolved: false as const }],
+  (row): PairAmbientInput =>
+    row.resolved
+      ? { kind: "resolved", viewerIsApplicant: true, rowKind: "invitation", resolution: "accepted", agencyName: "Beta" }
+      : { kind: "invitation-expired", viewerIsApplicant: true, agencyName: "Beta", requestedAt: "2026-11-01T10:00:00Z", requestedBy: 7, inviteeId: 7 },
+);
+assert(
+  shortCircuit?.ambient.text === "This invitation was resolved in Accepted. Beta accepted your membership.",
+  "resolved newest row short-circuits older pending rows",
 );
 
 if (failures > 0) {
