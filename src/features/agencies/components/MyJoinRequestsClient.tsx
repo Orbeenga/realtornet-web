@@ -867,9 +867,9 @@ export function MyJoinRequestsClient() {
                 expiredInvitationGroups.map((group) => {
                   // U-054: one card per agency — header, one ambient plus
                   // one action slot from the latest record, then one
-                  // timeline per invitation, all newest-first. Sections run
-                  // newest-first, so the badge reads the first row's live
-                  // status (history rows may outlive their tab status).
+                  // timeline per invitation, all newest-first. The badge
+                  // is the tab finality label (Expired); a later accept
+                  // is downstream record, never the badge (finding 3).
                   const invitationHistories = group.invitations.map((invitation) => {
                     const feed = expiredInvitationEventsById.get(invitation.invitation_id) ?? [];
                     const history = [
@@ -912,7 +912,7 @@ export function MyJoinRequestsClient() {
                   return (
                   <Card key={group.agencyId}>
                     <CardBody className="space-y-4">
-                      <TimelineHeader entity="agency" name={group.agencyName} verified={resolveAgencyIsVerified(memberships, group.agencyId)} eventCount={rowTotal} applicationStatus={group.invitations[0]?.status} href={resolveAgencyHref(group.agencyId)} />
+                      <TimelineHeader entity="agency" name={group.agencyName} verified={resolveAgencyIsVerified(memberships, group.agencyId)} eventCount={rowTotal} applicationStatus="expired" href={resolveAgencyHref(group.agencyId)} />
                       {ambient ? (
                         <PairAmbientText text={ambient.text} tone={ambient.tone} size="sm" />
                       ) : null}
@@ -1598,7 +1598,6 @@ export function MyJoinRequestsClient() {
                     { viewerUserId: user?.user_id ?? null, viewerIsApplicant: true },
                   ),
                 );
-                const latestRequest = group.requests[group.requests.length - 1];
                 const orderedStages = [...group.requests].reverse().map((request) => ({
                   request,
                   stage: resolveJoinRequestReactivationStage(request, user?.user_id ?? null, true),
@@ -1614,13 +1613,13 @@ export function MyJoinRequestsClient() {
                   <Card key={group.agencyId}>
                     <CardBody className="space-y-4">
                       {/* Agency header via the shared TimelineHeader SSOT. The
-                          badge names the pair's live application standing
-                          (U-021). */}
+                          badge is the tab finality label (Expired); live
+                          standing never replaces it. */}
                       <TimelineHeader
                         entity="agency"
                         name={group.agencyName}
                         verified={group.requests[0]?.is_verified}
-                        applicationStatus={resolveExpiredPairBadgeStatus(latestRequest?.status)}
+                        applicationStatus={resolveExpiredPairBadgeStatus()}
                         eventCount={history.length}
                         href={resolveAgencyHref(group.agencyId)}
                       />

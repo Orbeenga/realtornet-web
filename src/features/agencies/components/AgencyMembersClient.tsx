@@ -1275,7 +1275,6 @@ export function AgencyMembersClient() {
                           { viewerUserId: user?.user_id ?? null, viewerIsApplicant: false },
                         ),
                       );
-                      const latestRequest = group.requests[group.requests.length - 1];
                       const orderedStages = [...group.requests].reverse().map((request) => ({
                         request,
                         stage: resolveJoinRequestReactivationStage(request, user?.user_id ?? null, false),
@@ -1291,8 +1290,9 @@ export function AgencyMembersClient() {
                       <div key={group.userId} className="rounded-lg border border-border p-4">
                         {/* Rich person header via the shared TimelineHeader SSOT
                             (same identity the History member blocks use). The
-                            badge names the pair's live application standing
-                            (U-021); membership standing rides the qualifier. */}
+                            badge is the tab finality label (Expired); live
+                            standing rides the status qualifier, never the
+                            badge. */}
                         <TimelineHeader
                           entity="person"
                           name={member?.displayName ?? group.seekerName}
@@ -1302,7 +1302,7 @@ export function AgencyMembersClient() {
                           status={member?.status}
                           lastSeen={member?.lastSeen}
                           qualifiers={member?.qualifiers}
-                          applicationStatus={resolveExpiredPairBadgeStatus(latestRequest?.status)}
+                          applicationStatus={resolveExpiredPairBadgeStatus()}
                           eventCount={history.length}
                           href={resolvePersonProfileHref(member?.profileId)}
                         />
@@ -1974,9 +1974,9 @@ export function AgencyMembersClient() {
                     const member = group.userId != null ? historyMemberById.get(group.userId) : undefined;
                     // U-054: one card per invitee — header, one ambient plus
                     // one action slot from the latest record, then one
-                    // timeline per invitation, all newest-first. Sections
-                    // run newest-first, so the badge reads the first row's
-                    // live status (history rows may outlive their tab status).
+                    // timeline per invitation, all newest-first. The badge
+                    // is the tab finality label (Expired); a later accept
+                    // is downstream record, never the badge (finding 3).
                     const invitationHistories = group.invitations.map((invitation) => {
                       const feed = expiredInvitationEventsById.get(invitation.invitation_id) ?? [];
                       const history = [
@@ -2022,7 +2022,7 @@ export function AgencyMembersClient() {
                     const ambient = resolved?.ambient ?? null;
                     return (
                     <div key={group.key} className="rounded-lg border border-border p-3 text-sm">
-                      <TimelineHeader entity="person" name={member?.displayName ?? group.inviteeName} email={member?.email ?? group.inviteeEmail ?? undefined} avatarUrl={member?.avatarUrl} role={member?.role} status={member?.status} lastSeen={member?.lastSeen} qualifiers={resolveInviteeHeaderQualifiers(historyMemberById, group.userId)} eventCount={rowTotal} applicationStatus={group.invitations[0]?.status} href={resolvePersonProfileHref(member?.profileId)} />
+                      <TimelineHeader entity="person" name={member?.displayName ?? group.inviteeName} email={member?.email ?? group.inviteeEmail ?? undefined} avatarUrl={member?.avatarUrl} role={member?.role} status={member?.status} lastSeen={member?.lastSeen} qualifiers={resolveInviteeHeaderQualifiers(historyMemberById, group.userId)} eventCount={rowTotal} applicationStatus="expired" href={resolvePersonProfileHref(member?.profileId)} />
                       {ambient ? (
                         <div className="mt-3 space-y-2">
                           <PairAmbientText text={ambient.text} tone={ambient.tone} size="xs" />

@@ -234,18 +234,13 @@ assert(
   "expired submitted anchor forwards reapply lineage (renders Application reapplied)",
 );
 
-// Expired pair header badge (U-021): names the pair's live application
-// standing only — membership standing rides the qualifier, never the
-// badge (foreign lifecycles must not surface here).
-const badgeCases = [
-  resolveExpiredPairBadgeStatus("expired") === "expired",
-  resolveExpiredPairBadgeStatus("pending") === "pending",
-  resolveExpiredPairBadgeStatus("approved") === "approved",
-  resolveExpiredPairBadgeStatus(null) === "expired",
-];
+// Expired pair header badge (finality rule, staging finding 3): the
+// badge is ALWAYS "expired" — it never follows the pair's live record.
+// A later accept/approval is downstream record (ambient + row), never
+// the badge. Supersedes the earlier live-record badge.
 assert(
-  badgeCases.every(Boolean),
-  `expired pair badge resolves from the live record (${badgeCases.map(String).join(",")})`,
+  resolveExpiredPairBadgeStatus() === "expired",
+  "expired pair badge is the finality label, unconditionally",
 );
 
 // U-055 multipath exclusion: superseded rows keep their audit rows but

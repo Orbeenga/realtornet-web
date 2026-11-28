@@ -789,15 +789,14 @@ export function resolveExpiredNarrativeTimeline(
 }
 
 /* Expired pair header badge lives HERE ONLY (Rule 20 SSOT — one
-   resolver). U-021: the badge names the pair's live APPLICATION
-   standing (the membership standing, if any, rides the status
-   qualifier — never the badge). Membership input was removed after it
-   surfaced foreign-lifecycle standing here. Raw strings in and out
-   (the shared badge map formats). */
-export function resolveExpiredPairBadgeStatus(
-  latestRequestStatus?: string | null,
-): string {
-  return latestRequestStatus ?? "expired";
+   resolver). Finality rule (staging finding 3): the badge is ALWAYS
+   "expired" — the tab's finality label. It never follows the pair's
+   live record (an accept/approval landing later is downstream record:
+   it belongs in the ambient and the downstream row, never in the
+   badge). Supersedes the earlier live-record badge. The shared badge
+   map formats the raw string. */
+export function resolveExpiredPairBadgeStatus(): string {
+  return "expired";
 }
 
 /* Shared tab-scoped membership-history filter lives HERE ONLY (canonical
