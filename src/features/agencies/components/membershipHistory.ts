@@ -56,6 +56,7 @@ export interface RequestLifecycleMatch {
   reactivation_requested_at?: string | null;
   reactivation_accepted_at?: string | null;
   decided_at?: string | null;
+  reapplied_from_request_id?: number | null;
   agency_id?: number | null;
   agency_name?: string | null;
   user_id?: number | null;
@@ -683,6 +684,9 @@ export function resolveRejectedInvitationTimeline(
    moments belong to other tabs and are never emitted here. */
 export type ExpiredNarrativeEntry = MembershipTimelineEntry & {
   narrative_text?: string;
+  /** Forwarded so reapplied rows render "Reapplied" per the locked
+      S-b terminology (same arm the cumulative emitter uses). */
+  reapplied_from_request_id?: number | null;
 };
 
 export function resolveExpiredNarrativeTimeline(
@@ -724,6 +728,9 @@ export function resolveExpiredNarrativeTimeline(
       author_role: "seeker",
       timestamp: submittedAt,
       ...(request.cover_note ? { cover_note: request.cover_note } : {}),
+      ...(request.reapplied_from_request_id != null
+        ? { reapplied_from_request_id: request.reapplied_from_request_id }
+        : {}),
       ...identity,
     });
   }

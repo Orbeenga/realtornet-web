@@ -218,6 +218,21 @@ assert(
     narrativeRows.every((e) => e.agency_id === 42 && e.user_id === 7),
   "expired rows scope to the expired lifecycle with U-022d narrative wins",
 );
+assert(
+  resolveExpiredNarrativeTimeline(
+    {
+      status: "expired",
+      submitted_at: "2026-09-01T10:00:00Z",
+      created_at: "2026-09-01T10:00:00Z",
+      originally_expired_at: "2026-09-05T10:00:00Z",
+      reapplied_from_request_id: 9,
+      agency_id: 42,
+      user_id: 7,
+    },
+    { viewerUserId: 7, viewerIsApplicant: true },
+  ).find((e) => e.source_type === "join_request")?.reapplied_from_request_id === 9,
+  "expired submitted anchor forwards reapply lineage (renders Reapplied)",
+);
 
 // Expired pair header badge (U-021): names the pair's live application
 // standing only — membership standing rides the qualifier, never the
