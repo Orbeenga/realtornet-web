@@ -66,6 +66,7 @@ import {
   countDistinctEntities,
   getApprovedRequestCycleHistory,
   getInvitationDecisionResults,
+  getInvitationPostAnchorDownstreamEvents,
   getInvitationSubsequentApplications,
   getMembershipHistoryByAction,
   getRejectedAppealHistory,
@@ -80,6 +81,7 @@ import {
   resolveInvitationMultipathResolution,
   resolveInviteeHeaderQualifiers,
   resolveRejectedInvitationTimeline,
+  resolveRowAmbientResolution,
   type ApprovalOriginRow,
 } from "./membershipHistory";
 import {
@@ -623,6 +625,31 @@ export function AgencyMembersClient() {
   );
   const withdrawnInvitationEventsById = new Map(
     withdrawnInvitationEventIds.map((invitationId, index) => [invitationId, withdrawnInvitationEventQueries[index]?.data ?? []] as const),
+  );
+  // Resolve rule: per-invitee member history for the Expired/Withdrawn
+  // tabs, so a later membership (sibling accept/approve) flips the
+  // row's ambient to resolved wording. Same per-member feed shape as
+  // the Accepted tab; tab-gated like the event batches. Parallel
+  // arrays align with the event-id lists above (same group order).
+  const expiredMemberHistoryQueries = useAgencyMembershipHistories(
+    agencyId,
+    expiredInvitationGroups.flatMap((group) =>
+      group.invitations.map((invitation) => invitation.invited_user_id),
+    ),
+    activeTab === "invitations" && Boolean(agencyId) && expiredInvitationEventIds.length > 0,
+  );
+  const expiredMemberHistoryByInvitationId = new Map(
+    expiredInvitationEventIds.map((invitationId, index) => [invitationId, expiredMemberHistoryQueries[index]?.data ?? []] as const),
+  );
+  const withdrawnMemberHistoryQueries = useAgencyMembershipHistories(
+    agencyId,
+    withdrawnInvitationGroups.flatMap((group) =>
+      group.invitations.map((invitation) => invitation.invited_user_id),
+    ),
+    activeTab === "invitations" && Boolean(agencyId) && withdrawnInvitationEventIds.length > 0,
+  );
+  const withdrawnMemberHistoryByInvitationId = new Map(
+    withdrawnInvitationEventIds.map((invitationId, index) => [invitationId, withdrawnMemberHistoryQueries[index]?.data ?? []] as const),
   );
 
   const approveJoinRequest = useApproveAgencyJoinRequest(agencyId);
@@ -1983,10 +2010,26 @@ export function AgencyMembersClient() {
                         ...resolveInvitationColumnTimeline(invitation),
                         ...getInvitationDecisionResults(feed),
                       ];
+                      // Resolve rule: a later membership on the pair (sibling
+                      // accept/approve after this row's expiry) flips the
+                      // ambient to resolved wording instead of stale pending.
+                      const downstream = getInvitationPostAnchorDownstreamEvents(
+                        expiredMemberHistoryByInvitationId.get(invitation.invitation_id) ?? [],
+                        {
+                          agency_id: invitation.agency_id,
+                          invited_user_id: invitation.invited_user_id,
+                          anchor_at: invitation.expires_at,
+                        },
+                        { viewerUserId: user?.user_id ?? null, viewerIsApplicant: false },
+                      );
                       return {
                         invitation,
                         history,
-                        multipathResolution: resolveInvitationMultipathResolution(feed),
+                        ambientResolution: resolveRowAmbientResolution({
+                          multipathResolution: resolveInvitationMultipathResolution(feed),
+                          sameRecordResolution: invitation.status === "accepted" ? "accepted" : null,
+                          downstream,
+                        }),
                         decided:
                           invitation.status === "accepted" ||
                           history.some((entry) => entry.action === "reactivation_rejected"),
@@ -1998,13 +2041,13 @@ export function AgencyMembersClient() {
                     // the group order).
                     const resolved = resolvePairAmbientForRecords(
                       invitationHistories,
-                      ({ invitation, multipathResolution, decided }) =>
-                        multipathResolution
+                      ({ invitation, ambientResolution, decided }) =>
+                        ambientResolution
                           ? {
                               kind: "resolved",
                               viewerIsApplicant: false,
                               rowKind: "invitation",
-                              resolution: multipathResolution,
+                              resolution: ambientResolution,
                               seekerName: member?.displayName ?? group.inviteeName,
                             }
                           : {
@@ -2034,7 +2077,7 @@ export function AgencyMembersClient() {
                         </div>
                       ))}
                       {resolved != null &&
-                      resolved.row.multipathResolution == null &&
+                      resolved.row.ambientResolution == null &&
                       !resolved.row.decided &&
                       !resolved.row.invitation.reactivated_at &&
                       resolved.row.invitation.reactivation_requested_at == null &&
@@ -2075,10 +2118,26 @@ export function AgencyMembersClient() {
                         ...resolveInvitationColumnTimeline(invitation),
                         ...getInvitationDecisionResults(feed),
                       ];
+                      // Resolve rule: a later membership on the pair (sibling
+                      // accept/approve after this row's withdrawal) flips the
+                      // ambient to resolved wording instead of stale standing.
+                      const downstream = getInvitationPostAnchorDownstreamEvents(
+                        withdrawnMemberHistoryByInvitationId.get(invitation.invitation_id) ?? [],
+                        {
+                          agency_id: invitation.agency_id,
+                          invited_user_id: invitation.invited_user_id,
+                          anchor_at: invitation.withdrawn_at,
+                        },
+                        { viewerUserId: user?.user_id ?? null, viewerIsApplicant: false },
+                      );
                       return {
                         invitation,
                         history,
-                        multipathResolution: resolveInvitationMultipathResolution(feed),
+                        ambientResolution: resolveRowAmbientResolution({
+                          multipathResolution: resolveInvitationMultipathResolution(feed),
+                          sameRecordResolution: invitation.status === "accepted" ? "accepted" : null,
+                          downstream,
+                        }),
                         decided:
                           invitation.status === "accepted" ||
                           history.some((entry) => entry.action === "reactivation_rejected"),
@@ -2087,13 +2146,13 @@ export function AgencyMembersClient() {
                     const rowTotal = invitationHistories.reduce((n, t) => n + t.history.length, 0);
                     const resolved = resolvePairAmbientForRecords(
                       invitationHistories,
-                      ({ invitation, multipathResolution, decided }) =>
-                        multipathResolution
+                      ({ invitation, ambientResolution, decided }) =>
+                        ambientResolution
                           ? {
                               kind: "resolved",
                               viewerIsApplicant: false,
                               rowKind: "invitation",
-                              resolution: multipathResolution,
+                              resolution: ambientResolution,
                               seekerName: member?.displayName ?? group.inviteeName,
                             }
                           : {

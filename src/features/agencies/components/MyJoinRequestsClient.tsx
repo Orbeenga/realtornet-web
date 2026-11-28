@@ -14,6 +14,7 @@ import {
   countDistinctEntities,
   getApprovedRequestCycleHistory,
   getInvitationDecisionResults,
+  getInvitationPostAnchorDownstreamEvents,
   getInvitationSubsequentApplications,
   getMembershipHistoryByAction,
   getRejectedAppealHistory,
@@ -29,6 +30,7 @@ import {
   resolveInvitationColumnTimeline,
   resolveInvitationMultipathResolution,
   resolveRejectedInvitationTimeline,
+  resolveRowAmbientResolution,
   type ApprovalOriginRow,
 } from "./membershipHistory";
 import type { AgencyInvitationResponse } from "@/types";
@@ -876,10 +878,26 @@ export function MyJoinRequestsClient() {
                       ...resolveInvitationColumnTimeline(invitation),
                       ...getInvitationDecisionResults(feed),
                     ];
+                    // Resolve rule: a later membership on the pair (sibling
+                    // accept/approve after this row's expiry) flips the
+                    // ambient to resolved wording instead of stale pending.
+                    const downstream = getInvitationPostAnchorDownstreamEvents(
+                      historyQuery.data ?? [],
+                      {
+                        agency_id: invitation.agency_id,
+                        invited_user_id: invitation.invited_user_id,
+                        anchor_at: invitation.expires_at,
+                      },
+                      { viewerUserId: user?.user_id ?? null, viewerIsApplicant: true },
+                    );
                     return {
                       invitation,
                       history,
-                      multipathResolution: resolveInvitationMultipathResolution(feed),
+                      ambientResolution: resolveRowAmbientResolution({
+                        multipathResolution: resolveInvitationMultipathResolution(feed),
+                        sameRecordResolution: invitation.status === "accepted" ? "accepted" : null,
+                        downstream,
+                      }),
                       decided:
                         invitation.status === "accepted" ||
                         history.some((entry) => entry.action === "reactivation_rejected"),
@@ -888,13 +906,13 @@ export function MyJoinRequestsClient() {
                   const rowTotal = invitationHistories.reduce((n, t) => n + t.history.length, 0);
                   const resolved = resolvePairAmbientForRecords(
                     invitationHistories,
-                    ({ invitation, multipathResolution, decided }) =>
-                      multipathResolution
+                    ({ invitation, ambientResolution, decided }) =>
+                      ambientResolution
                         ? {
                             kind: "resolved",
                             viewerIsApplicant: true,
                             rowKind: "invitation",
-                            resolution: multipathResolution,
+                            resolution: ambientResolution,
                             agencyName: group.agencyName,
                           }
                         : {
@@ -922,7 +940,7 @@ export function MyJoinRequestsClient() {
                         </div>
                       ))}
                       {resolved != null &&
-                      resolved.row.multipathResolution == null &&
+                      resolved.row.ambientResolution == null &&
                       !resolved.row.decided &&
                       !resolved.row.invitation.reactivated_at &&
                       resolved.row.invitation.reactivation_requested_at == null ? (
@@ -964,10 +982,26 @@ export function MyJoinRequestsClient() {
                       ...resolveInvitationColumnTimeline(invitation),
                       ...getInvitationDecisionResults(feed),
                     ];
+                    // Resolve rule: a later membership on the pair (sibling
+                    // accept/approve after this row's withdrawal) flips the
+                    // ambient to resolved wording instead of stale standing.
+                    const downstream = getInvitationPostAnchorDownstreamEvents(
+                      historyQuery.data ?? [],
+                      {
+                        agency_id: invitation.agency_id,
+                        invited_user_id: invitation.invited_user_id,
+                        anchor_at: invitation.withdrawn_at,
+                      },
+                      { viewerUserId: user?.user_id ?? null, viewerIsApplicant: true },
+                    );
                     return {
                       invitation,
                       history,
-                      multipathResolution: resolveInvitationMultipathResolution(feed),
+                      ambientResolution: resolveRowAmbientResolution({
+                        multipathResolution: resolveInvitationMultipathResolution(feed),
+                        sameRecordResolution: invitation.status === "accepted" ? "accepted" : null,
+                        downstream,
+                      }),
                       decided:
                         invitation.status === "accepted" ||
                         history.some((entry) => entry.action === "reactivation_rejected"),
@@ -976,13 +1010,13 @@ export function MyJoinRequestsClient() {
                   const rowTotal = invitationHistories.reduce((n, t) => n + t.history.length, 0);
                   const resolved = resolvePairAmbientForRecords(
                     invitationHistories,
-                    ({ invitation, multipathResolution, decided }) =>
-                      multipathResolution
+                    ({ invitation, ambientResolution, decided }) =>
+                      ambientResolution
                         ? {
                             kind: "resolved",
                             viewerIsApplicant: true,
                             rowKind: "invitation",
-                            resolution: multipathResolution,
+                            resolution: ambientResolution,
                             agencyName: group.agencyName,
                           }
                         : {
@@ -1008,7 +1042,7 @@ export function MyJoinRequestsClient() {
                         </div>
                       ))}
                       {resolved != null &&
-                      resolved.row.multipathResolution == null &&
+                      resolved.row.ambientResolution == null &&
                       !resolved.row.decided &&
                       !resolved.row.invitation.reactivated_at &&
                       !resolved.row.invitation.interest_expressed_at ? (
