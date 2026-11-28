@@ -147,9 +147,9 @@ export function getAccountDropdownLinks(role: string | null | undefined) {
     return [
       { href: "/account/favorites", label: "My Favorites" },
       { href: "/account/saved-searches", label: "Saved Searches" },
+      { href: "/account/join-requests", label: "Join Requests" },
       { href: "/account/inquiries", label: inquiryConfig.navLabel },
       { href: "/account/reviews", label: "My Reviews" },
-      { href: "/account/join-requests", label: "Join Requests" },
       settingsLink,
     ];
   }
