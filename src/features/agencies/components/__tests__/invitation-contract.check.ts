@@ -157,7 +157,7 @@ const requestedRows = resolveInvitationColumnTimeline(
 );
 assert(
   requestedRows.map((r) => r.action).join(",") === "sent,expired,reactivation_requested",
-  "requested reactivation adds a Reactivation requested row",
+  "requested reactivation adds an Invitation reactivation requested row",
 );
 assert(
   requestedRows[2]?.author_role === "seeker",
@@ -1073,7 +1073,8 @@ assert(
 
 // 26. Reactivation-accept annotation: joined rows whose invitation
 //     carried a reactivation request strictly before the accept are
-//     tagged (the shared map names them Reactivation accepted).
+//     tagged (the shared map names them Invitation reactivation
+//     accepted).
 const reactivationEntries = [
   feedEntry({ id: 21, action: "joined", invitation_id: 9, timestamp: "2026-11-05T10:00:00Z" }),
   feedEntry({ id: 22, action: "joined", invitation_id: 9, timestamp: "2026-10-20T10:00:00Z" }),

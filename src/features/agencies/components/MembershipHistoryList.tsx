@@ -128,9 +128,12 @@ const REDUNDANT_ACTIONS = new Set(["joined", "submitted"]);
    (+ origin stem), invitation self-accept renders Invitation accepted,
    invitation queue-accept renders Restored (owner acted for invitee),
    restoration renders Reinstated, machine closures render Invitation/
-   Application auto-closed (artifact by close action), accepts landing
-   after their invitation's reactivation request render Reactivation
-   accepted. Origin arrives annotated on the entry
+   Application auto-closed (artifact by close action). Reactivation
+   rows qualify by artifact (three words — invitation and application
+   reactivations share History): accepts landing after their
+   invitation's reactivation request render Invitation reactivation
+   accepted; requested/accepted rows read Invitation vs Application
+   by invitation context. Origin arrives annotated on the entry
    (annotateApprovalOrigins); invitation origin derives from invitation_id
    (C2); fresh/origin-less renders the qualified verb. The audit action
    enum is unchanged (U-014 pattern). Never render "Invitation accepted"
@@ -158,10 +161,13 @@ export function resolveTimelineLabel(
       if (entry.invitation_id != null) {
         // Reactivation accepted (staging findings a/c): an accept landing
         // strictly after its invitation's reactivation request resolves
-        // the reactivation — name it, whoever acted. Annotated upstream
-        // (decision filter, Accepted synthesis, History feeds).
+        // the reactivation — name it, whoever acted. Three words: two
+        // reactivation lifecycles exist (invitation, application), so
+        // the bare form is ambiguous outside its parent tab (History).
+        // Annotated upstream (decision filter, Accepted synthesis,
+        // History feeds).
         if (entry.reactivationAccepted === true) {
-          return "Reactivation accepted";
+          return "Invitation reactivation accepted";
         }
         // Queue-accepted interest restores the membership: someone else
         // (the agency owner) acted for the invitee. Self-accepts stay
@@ -189,6 +195,14 @@ export function resolveTimelineLabel(
     if (entry.action === "sent") return "Invitation sent";
     if (entry.action === "expired") {
       return entry.invitation_id != null ? "Invitation expired" : "Application expired";
+    }
+    // Reactivation rows qualify by artifact like expired rows: invitation
+    // context proves the invitation lifecycle, absence reads application.
+    if (entry.action === "reactivation_requested" || entry.action === "reactivation_accepted") {
+      const verb = entry.action === "reactivation_requested" ? "requested" : "accepted";
+      return entry.invitation_id != null
+        ? `Invitation reactivation ${verb}`
+        : `Application reactivation ${verb}`;
     }
     const raw = entry.action.replace(/_/g, " ");
     if (entry.action === "review_requested") return "Review requested";

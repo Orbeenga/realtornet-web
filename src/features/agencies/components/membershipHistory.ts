@@ -321,7 +321,8 @@ export function resolveRequestLifecycleTimeline(
    membershipHistory module). Synthesizes canonical audit_event rows from
    the invitation's own lifecycle columns — the reliable backbone the
    per-tab contract renders ("Invitation sent", "Withdrawn", "Invitation
-   expired", "Interest expressed", "Reactivation requested"). Column truth,
+   expired", "Interest expressed", "Invitation reactivation requested").
+   Column truth,
    never feed-derived:
    the audit feed carries lifecycle rows too, and merging both without this
    split duplicates. The Expired row keys off live status (expires_at alone
@@ -429,8 +430,9 @@ const INVITATION_DECISION_ACTIONS: ReadonlySet<string> = new Set([
 /* Reactivation-accept annotation lives HERE ONLY (one annotator).
    Tags joined rows whose invitation carried a reactivation request
    strictly before the accept: the accept resolves the reactivation,
-   so the shared map names it "Reactivation accepted" instead of the
-   bare accept. Evidence is the invitation row's columns (reliable),
+   so the shared map names it "Invitation reactivation accepted"
+   instead of the bare accept. Evidence is the invitation row's
+   columns (reliable),
    never feed order. Pure: returns new objects, never mutates. Applied
    by the decision filter (cards), the Accepted synthesis (legacy),
    and the History groups (feeds + invitation list). */

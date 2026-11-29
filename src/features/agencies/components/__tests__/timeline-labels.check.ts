@@ -5,10 +5,10 @@
  * expired/accepted). Join_request rows carrying reapplied_from_request_id
  * render "Application reapplied"; agency decisions render Application
  * approved (+ origin stem); restoration renders Reinstated; machine
- * closures render Invitation/Application auto-closed; accepts landing
- * after their invitation's reactivation request render Reactivation
- * accepted; legacy machine reasons never render as messages. All other
- * shapes keep canonical labels.
+ * closures render Invitation/Application auto-closed; reactivation rows
+ * qualify by artifact (Invitation vs Application reactivation
+ * requested/accepted); legacy machine reasons never render as messages.
+ * All other shapes keep canonical labels.
  *
  * Run: pnpm exec tsx src/features/agencies/components/__tests__/timeline-labels.check.ts
  */
@@ -225,8 +225,23 @@ assert(
 );
 assert(
   resolveTimelineLabel(entry({ source_type: "audit_event", action: "reactivation_requested" })) ===
-    "Reactivation requested",
-  "request renders Reactivation requested",
+    "Application reactivation requested",
+  "request without invitation context renders Application reactivation requested",
+);
+assert(
+  resolveTimelineLabel(entry({ source_type: "audit_event", action: "reactivation_requested", invitation_id: 9 })) ===
+    "Invitation reactivation requested",
+  "request with invitation context renders Invitation reactivation requested",
+);
+assert(
+  resolveTimelineLabel(entry({ source_type: "audit_event", action: "reactivation_accepted" })) ===
+    "Application reactivation accepted",
+  "accept row without invitation context renders Application reactivation accepted",
+);
+assert(
+  resolveTimelineLabel(entry({ source_type: "audit_event", action: "reactivation_accepted", invitation_id: 9 })) ===
+    "Invitation reactivation accepted",
+  "accept row with invitation context renders Invitation reactivation accepted",
 );
 assert(
   resolveTimelineLabel(entry({ source_type: "audit_event", action: "reactivation_rejected" })) ===
@@ -301,20 +316,22 @@ assert(
 );
 // Reactivation accepted (staging findings a/c): an accept landing
 // strictly after its invitation's reactivation request is named for
-// the reactivation it resolves — whoever acted. Annotated upstream.
+// the reactivation it resolves — whoever acted. Three words: two
+// reactivation lifecycles share History, so the bare form is
+// ambiguous outside its parent tab. Annotated upstream.
 assert(
   resolveTimelineLabel(entry({ source_type: "audit_event", action: "joined", invitation_id: 9, reactivationAccepted: true })) ===
-    "Reactivation accepted",
-  "accept after a reactivation request renders Reactivation accepted",
+    "Invitation reactivation accepted",
+  "accept after a reactivation request renders Invitation reactivation accepted",
 );
 assert(
   resolveTimelineLabel(entry({ source_type: "audit_event", action: "joined", invitation_id: 9, user_id: 7, actor_id: 2, reactivationAccepted: true })) ===
-    "Reactivation accepted",
+    "Invitation reactivation accepted",
   "reactivation naming beats the queue-accept Restored branch",
 );
 assert(
   resolveTimelineLabel(entry({ source_type: "audit_event", action: "approved", invitation_id: 9, reactivationAccepted: true })) ===
-    "Reactivation accepted",
+    "Invitation reactivation accepted",
   "approved-action accepts share the reactivation naming",
 );
 
