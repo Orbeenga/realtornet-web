@@ -1091,20 +1091,106 @@ export function resolveDownstreamResolution(
 /* Per-row ambient-resolution precedence lives HERE ONLY (one order).
    The multipath marker wins (exact server verdict), then the row's
    own live resolution (same-record accept/approval), then downstream
-   presence (a later membership on the pair). Null means unresolved:
-   the tab-kind ambient renders (or the scan falls through). Every
+   presence (a later membership on the pair), then the join-side pair
+   verdict (sibling-list scan plus History markers — populated by
+   join-Expired builders only). Null means unresolved: the tab-kind
+   ambient renders (or the scan falls through). Every
    Expired/Rejected/Withdrawn builder on both sides funnels through
    this — nothing branches resolution signals inline. */
 export function resolveRowAmbientResolution(input: {
   multipathResolution?: MultipathResolution | null;
   sameRecordResolution?: MultipathResolution | null;
   downstream?: MembershipTimelineEntry[];
+  pairResolution?: MultipathResolution | null;
 }): MultipathResolution | null {
   return (
     input.multipathResolution ??
     input.sameRecordResolution ??
-    resolveDownstreamResolution(input.downstream ?? [])
+    resolveDownstreamResolution(input.downstream ?? []) ??
+    input.pairResolution ??
+    null
   );
+}
+
+/* Join-expired pair verdict lives HERE ONLY (one scan). Resolves a
+   join-Expired row from the pair's already-loaded records — no new
+   queries (lead ruling; cross-lifecycle reads are accepted here
+   because the pair's records are in hand). Signals, in order: the
+   row's own close verdict (a marker on its reason field needs no
+   anchor — it closed this row); then, past the row's own expiry
+   anchor, the latest of a sibling approved join, a sibling accepted
+   invitation, or a History marker row. Pair matching mirrors the
+   subsequent-applications arms (agency stamped-only, applicant
+   NULL-attests within its own lists — never email across tables).
+   Missing anchor with no own verdict means null (legacy rows stay
+   conservative). */
+export interface JoinExpiredPairRow {
+  user_id?: number | null;
+  agency_id?: number | null;
+  originally_expired_at?: string | null;
+  rejection_reason?: string | null;
+}
+
+export interface JoinExpiredSiblingJoin {
+  user_id?: number | null;
+  agency_id?: number | null;
+  status?: string | null;
+  decided_at?: string | null;
+}
+
+export interface JoinExpiredSiblingInvitation {
+  invited_user_id?: number | null;
+  agency_id?: number | null;
+  status?: string | null;
+  accepted_at?: string | null;
+}
+
+export function resolveJoinExpiredPairResolution(
+  row: JoinExpiredPairRow,
+  joins: Array<JoinExpiredSiblingJoin>,
+  invitations: Array<JoinExpiredSiblingInvitation>,
+  viewer: { viewerUserId: number | null; viewerIsApplicant: boolean },
+  historyFeed: MembershipTimelineEntry[] = [],
+): MultipathResolution | null {
+  const own = resolveMultipathResolution(row.rejection_reason);
+  if (own != null) return own;
+  if (row.originally_expired_at == null) return null;
+  const anchorTime = new Date(row.originally_expired_at).getTime();
+  const candidates: Array<{ resolution: MultipathResolution; time: number }> = [];
+  for (const sibling of joins) {
+    if (sibling.status !== "approved" || sibling.decided_at == null) continue;
+    if (sibling.agency_id !== row.agency_id || sibling.user_id !== row.user_id) continue;
+    candidates.push({ resolution: "approved", time: new Date(sibling.decided_at).getTime() });
+  }
+  for (const invitation of invitations) {
+    if (invitation.status !== "accepted" || invitation.accepted_at == null) continue;
+    if ((invitation.agency_id ?? null) !== (row.agency_id ?? null)) continue;
+    const inviteeMatches = viewer.viewerIsApplicant
+      ? invitation.invited_user_id == null || invitation.invited_user_id === row.user_id
+      : invitation.invited_user_id != null && invitation.invited_user_id === row.user_id;
+    if (!inviteeMatches) continue;
+    candidates.push({ resolution: "accepted", time: new Date(invitation.accepted_at).getTime() });
+  }
+  for (const entry of historyFeed) {
+    if (entry.source_type !== "audit_event") continue;
+    const resolution = resolveMultipathResolution(entry.reason);
+    if (resolution == null) continue;
+    const entryTime = new Date(entry.timestamp).getTime();
+    if (entryTime <= anchorTime) continue;
+    if ((entry.agency_id ?? null) !== (row.agency_id ?? null)) continue;
+    const subjectMatches = viewer.viewerIsApplicant
+      ? viewer.viewerUserId != null && (entry.user_id == null || entry.user_id === row.user_id)
+      : entry.user_id != null && entry.user_id === row.user_id;
+    if (!subjectMatches) continue;
+    candidates.push({ resolution, time: entryTime });
+  }
+  let best: { resolution: MultipathResolution; time: number } | null = null;
+  for (const candidate of candidates) {
+    if (candidate.time > anchorTime && (best == null || candidate.time > best.time)) {
+      best = candidate;
+    }
+  }
+  return best == null ? null : best.resolution;
 }
 
 export interface CumulativeRequestLifecycle {

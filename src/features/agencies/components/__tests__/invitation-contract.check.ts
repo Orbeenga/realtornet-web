@@ -48,6 +48,7 @@ import {
   resolveInvitationColumnTimeline,
   resolveInvitationMultipathResolution,
   resolveInviteeHeaderQualifiers,
+  resolveJoinExpiredPairResolution,
   resolveMultipathResolution,
   resolveRejectedInvitationTimeline,
   resolveRowAmbientResolution,
@@ -1002,8 +1003,10 @@ assert(
   resolveRowAmbientResolution({ multipathResolution: "approved", sameRecordResolution: "accepted", downstream: precedenceDownstream }) === "approved" &&
     resolveRowAmbientResolution({ sameRecordResolution: "accepted", downstream: precedenceDownstream }) === "accepted" &&
     resolveRowAmbientResolution({ downstream: precedenceDownstream }) === "accepted" &&
+    resolveRowAmbientResolution({ pairResolution: "approved" }) === "approved" &&
+    resolveRowAmbientResolution({ sameRecordResolution: "accepted", pairResolution: "approved" }) === "accepted" &&
     resolveRowAmbientResolution({}) === null,
-  "row resolution precedence is marker, same-record, downstream",
+  "row resolution precedence is marker, same-record, downstream, pair",
 );
 
 // 24. Resolve short-circuit: a resolved newest row wins the fallback
@@ -1142,6 +1145,66 @@ assert(
     !isMachineClosedInvitation([feedEntry({ id: 43, action: "withdrawn", reason: "Agency withdrew the invitation" })]) &&
     !isMachineClosedInvitation([]),
   "machine-close predicate matches coded and prose closes only",
+);
+
+// 28. Join-expired pair verdict: the row's own marker, then past its
+//     expiry anchor the latest of sibling approved joins, sibling
+//     accepted invitations, and History marker rows. No new queries.
+const pairRow = { user_id: 7, agency_id: 42, originally_expired_at: "2026-11-01T10:00:00Z", rejection_reason: null as string | null };
+const approvedSibling = { user_id: 7, agency_id: 42, status: "approved", decided_at: "2026-11-03T10:00:00Z" };
+const acceptedSibling = { invited_user_id: 7, agency_id: 42, status: "accepted", accepted_at: "2026-11-05T10:00:00Z" };
+assert(
+  resolveJoinExpiredPairResolution(
+    { ...pairRow, rejection_reason: "SYS_CLOSE:JOIN_APPROVE" },
+    [], [], { viewerUserId: null, viewerIsApplicant: false },
+  ) === "approved",
+  "own close code resolves without an anchor",
+);
+assert(
+  resolveJoinExpiredPairResolution(
+    pairRow, [approvedSibling], [], { viewerUserId: null, viewerIsApplicant: false },
+  ) === "approved",
+  "sibling approved join past the anchor resolves approved",
+);
+assert(
+  resolveJoinExpiredPairResolution(
+    pairRow, [{ ...approvedSibling, decided_at: "2026-10-20T10:00:00Z" }], [], { viewerUserId: null, viewerIsApplicant: false },
+  ) === null,
+  "sibling approval before the anchor resolves nothing",
+);
+assert(
+  resolveJoinExpiredPairResolution(
+    pairRow, [], [acceptedSibling], { viewerUserId: null, viewerIsApplicant: false },
+  ) === "accepted",
+  "sibling accepted invitation resolves accepted",
+);
+assert(
+  resolveJoinExpiredPairResolution(
+    pairRow, [approvedSibling], [acceptedSibling], { viewerUserId: null, viewerIsApplicant: false },
+  ) === "accepted",
+  "latest sibling verdict wins",
+);
+assert(
+  resolveJoinExpiredPairResolution(
+    pairRow, [], [{ ...acceptedSibling, invited_user_id: null }], { viewerUserId: null, viewerIsApplicant: false },
+  ) === null &&
+    resolveJoinExpiredPairResolution(
+      pairRow, [], [{ ...acceptedSibling, invited_user_id: null }], { viewerUserId: 7, viewerIsApplicant: true },
+    ) === "accepted",
+  "email-only siblings attest for the applicant only, never the agency",
+);
+assert(
+  resolveJoinExpiredPairResolution(
+    pairRow, [], [], { viewerUserId: 7, viewerIsApplicant: true },
+    [feedEntry({ id: 51, action: "withdrawn", agency_id: 42, user_id: 7, reason: "SYS_CLOSE:INVITE_ACCEPT", timestamp: "2026-11-04T10:00:00Z" })],
+  ) === "accepted",
+  "History marker past the anchor resolves",
+);
+assert(
+  resolveJoinExpiredPairResolution(
+    { ...pairRow, originally_expired_at: null }, [approvedSibling], [], { viewerUserId: null, viewerIsApplicant: false },
+  ) === null,
+  "missing anchor with no own verdict stays conservative",
 );
 
 if (failures > 0) {

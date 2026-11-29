@@ -82,6 +82,7 @@ import {
   resolveInvitationColumnTimeline,
   resolveInvitationMultipathResolution,
   resolveInviteeHeaderQualifiers,
+  resolveJoinExpiredPairResolution,
   resolveRejectedInvitationTimeline,
   resolveRowAmbientResolution,
   type ApprovalOriginRow,
@@ -1348,9 +1349,19 @@ export function AgencyMembersClient() {
                         // resolves the pair — older pending requests are
                         // moot and must not render above it. (Rejected rows
                         // resolve nothing: the pair is still open, so they
-                        // fall through to older actionable rows.)
+                        // fall through to older actionable rows.) The pair
+                        // verdict adds sibling-list evidence from the pair's
+                        // loaded records (lead ruling — no new queries; the
+                        // agency card holds no History feed, so rows and
+                        // lists carry the verdict).
                         const ambientResolution = resolveRowAmbientResolution({
                           sameRecordResolution: request.status === "approved" ? "approved" : null,
+                          pairResolution: resolveJoinExpiredPairResolution(
+                            request,
+                            group.requests,
+                            invitations,
+                            { viewerUserId: user?.user_id ?? null, viewerIsApplicant: false },
+                          ),
                         });
                         return ambientResolution
                           ? {

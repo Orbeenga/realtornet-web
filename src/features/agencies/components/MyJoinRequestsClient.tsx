@@ -31,6 +31,7 @@ import {
   resolveExpiredPairBadgeStatus,
   resolveInvitationColumnTimeline,
   resolveInvitationMultipathResolution,
+  resolveJoinExpiredPairResolution,
   resolveRejectedInvitationTimeline,
   resolveRowAmbientResolution,
   type ApprovalOriginRow,
@@ -1700,9 +1701,18 @@ export function MyJoinRequestsClient() {
                   // resolves the pair — older pending requests are moot
                   // and must not render above it. (Rejected rows resolve
                   // nothing: the pair is still open, so they fall through
-                  // to older actionable rows.)
+                  // to older actionable rows.) The pair verdict adds the
+                  // sibling-list scan plus History marker rows from the
+                  // pair's loaded records (lead ruling — no new queries).
                   const ambientResolution = resolveRowAmbientResolution({
                     sameRecordResolution: request.status === "approved" ? "approved" : null,
+                    pairResolution: resolveJoinExpiredPairResolution(
+                      request,
+                      group.requests,
+                      invitations,
+                      { viewerUserId: user?.user_id ?? null, viewerIsApplicant: true },
+                      historyQuery.data ?? [],
+                    ),
                   });
                   return ambientResolution
                     ? {
