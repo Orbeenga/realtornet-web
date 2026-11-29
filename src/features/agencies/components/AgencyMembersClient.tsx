@@ -691,6 +691,10 @@ export function AgencyMembersClient() {
       ),
     }))
     .filter((group) => group.invitations.length > 0);
+  // Feed-ready gate (sweep #3): machine rows drop once their feed
+  // arrives — rendering before that flashes them. Cards wait for the
+  // initial feed load; background refetches never re-gate.
+  const withdrawnFeedsReady = withdrawnInvitationEventQueries.every((query) => !query.isLoading);
   // Rejected downstream (U-030 pattern): per-invitee member history so
   // later membership events ride the card and flip resolved rows.
   // Tab-gated like the sibling batches above.
@@ -2233,7 +2237,9 @@ export function AgencyMembersClient() {
               </div>
             ) : invitationSubTab === "withdrawn" ? (
               <div className="space-y-3">
-                {visibleWithdrawnInvitationGroups.length === 0 ? (
+                {!withdrawnFeedsReady ? (
+                  <LoadingState />
+                ) : visibleWithdrawnInvitationGroups.length === 0 ? (
                   <p className="text-sm text-gray-500 dark:text-gray-400">No withdrawn invitations.</p>
                 ) : (
                   visibleWithdrawnInvitationGroups.map((group) => {

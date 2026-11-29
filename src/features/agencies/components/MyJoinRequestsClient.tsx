@@ -538,6 +538,10 @@ export function MyJoinRequestsClient() {
       ),
     }))
     .filter((group) => group.invitations.length > 0);
+  // Feed-ready gate (sweep #3): machine rows drop once their feed
+  // arrives — rendering before that flashes them. Cards wait for the
+  // initial feed load; background refetches never re-gate.
+  const withdrawnFeedsReady = withdrawnInvitationEventQueries.every((query) => !query.isLoading);
 
   if (authLoading) {
     return <LoadingState />;
@@ -1031,7 +1035,11 @@ export function MyJoinRequestsClient() {
             </div>
           ) : invitationSubTab === "withdrawn" ? (
             <div className="grid gap-5 md:grid-cols-2 xl:grid-cols-3">
-              {visibleWithdrawnInvitationGroups.length === 0 ? (
+              {!withdrawnFeedsReady ? (
+                <div className="md:col-span-2 xl:col-span-3">
+                  <LoadingState />
+                </div>
+              ) : visibleWithdrawnInvitationGroups.length === 0 ? (
                 <div className="md:col-span-2 xl:col-span-3">
                   <EmptyState title="No withdrawn invitations" description="Invitations that ever passed through the withdrawn state will appear here." />
                 </div>
