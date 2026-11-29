@@ -1326,6 +1326,43 @@ assert(
   "missing anchor with no own verdict stays conservative",
 );
 
+// 31. Extension terminality: a marker-carrying reactivation_rejected
+//     for the pair past the request moment terminates the reactivation
+//     (the pair resolved elsewhere — the marker names where). Human
+//     declines stay on their existing path; invitation-linked audit
+//     rows belong to the invitation-side rule, not this one.
+const terminationRow = { ...pairRow, reactivation_requested_at: "2026-11-02T10:00:00Z" };
+const terminationFeed = [
+  feedEntry({ id: 81, action: "reactivation_rejected", agency_id: 42, user_id: 7, reason: "SYS_CLOSE:BLOCK", timestamp: "2026-11-04T10:00:00Z" }),
+];
+assert(
+  resolveJoinExpiredPairResolution(
+    terminationRow, [], [], { viewerUserId: null, viewerIsApplicant: false }, terminationFeed,
+  ) === "blocked",
+  "marker termination past the request moment resolves",
+);
+assert(
+  resolveJoinExpiredPairResolution(
+    terminationRow, [], [], { viewerUserId: null, viewerIsApplicant: false },
+    [feedEntry({ id: 82, action: "reactivation_rejected", agency_id: 42, user_id: 7, reason: "SYS_CLOSE:BLOCK", timestamp: "2026-11-01T10:00:00Z" })],
+  ) === null,
+  "termination at or before the request moment resolves nothing",
+);
+assert(
+  resolveJoinExpiredPairResolution(
+    terminationRow, [], [], { viewerUserId: null, viewerIsApplicant: false },
+    [feedEntry({ id: 83, action: "reactivation_rejected", agency_id: 42, user_id: 7, reason: "Not a fit", timestamp: "2026-11-04T10:00:00Z" })],
+  ) === null,
+  "human declines keep their existing path",
+);
+assert(
+  resolveJoinExpiredPairResolution(
+    terminationRow, [], [], { viewerUserId: null, viewerIsApplicant: false },
+    [feedEntry({ id: 84, action: "reactivation_rejected", agency_id: 42, user_id: 7, invitation_id: 9, reason: "SYS_CLOSE:BLOCK", timestamp: "2026-11-04T10:00:00Z" })],
+  ) === null,
+  "invitation-linked declines belong to the invitation-side rule",
+);
+
 if (failures > 0) {
   console.error(`\n${failures} assertion(s) failed`);
   process.exit(1);

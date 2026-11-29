@@ -1704,6 +1704,15 @@ export function MyJoinRequestsClient() {
                 // (U-054 §2). Cover notes are not rendered here (the
                 // simple tier carries no message slots); they surface
                 // on the same request's other tabs.
+                // Resolve rule: an approved-with-expired-history row
+                // resolves the pair — older pending requests are moot
+                // and must not render above it. (Rejected rows resolve
+                // nothing: the pair is still open, so they fall through
+                // to older actionable rows.) The pair verdict adds the
+                // sibling-list scan plus History marker rows from the
+                // pair's loaded records, including extension
+                // terminations. It rides the row so the ambient scan
+                // and the action slot read the same verdict.
                 const requestHistories = [...group.requests].reverse().map((request) => ({
                   request,
                   stage: resolveJoinRequestReactivationStage(request, user?.user_id ?? null, true),
@@ -1711,17 +1720,7 @@ export function MyJoinRequestsClient() {
                     request,
                     { viewerUserId: user?.user_id ?? null, viewerIsApplicant: true },
                   ),
-                }));
-                const rowTotal = requestHistories.reduce((n, t) => n + t.history.length, 0);
-                const resolved = resolvePairAmbientForRecords(requestHistories, ({ request, stage }) => {
-                  // Resolve rule: an approved-with-expired-history row
-                  // resolves the pair — older pending requests are moot
-                  // and must not render above it. (Rejected rows resolve
-                  // nothing: the pair is still open, so they fall through
-                  // to older actionable rows.) The pair verdict adds the
-                  // sibling-list scan plus History marker rows from the
-                  // pair's loaded records (lead ruling — no new queries).
-                  const ambientResolution = resolveRowAmbientResolution({
+                  ambientResolution: resolveRowAmbientResolution({
                     sameRecordResolution: request.status === "approved" ? "approved" : null,
                     pairResolution: resolveJoinExpiredPairResolution(
                       request,
@@ -1730,7 +1729,10 @@ export function MyJoinRequestsClient() {
                       { viewerUserId: user?.user_id ?? null, viewerIsApplicant: true },
                       historyQuery.data ?? [],
                     ),
-                  });
+                  }),
+                }));
+                const rowTotal = requestHistories.reduce((n, t) => n + t.history.length, 0);
+                const resolved = resolvePairAmbientForRecords(requestHistories, ({ request, stage, ambientResolution }) => {
                   return ambientResolution
                     ? {
                         kind: "resolved",
@@ -1769,7 +1771,7 @@ export function MyJoinRequestsClient() {
                           <MembershipTimeline tier="simple" history={history} showHeader={false} labelScope="application" />
                         </div>
                       ))}
-                      {resolved != null && resolved.row.stage === "agency_requested" ? (
+                      {resolved != null && resolved.row.ambientResolution == null && resolved.row.stage === "agency_requested" ? (
                         <div className="flex flex-wrap items-center gap-2">
                           <Button
                             type="button" size="sm"
@@ -1786,7 +1788,7 @@ export function MyJoinRequestsClient() {
                             Reject
                           </Button>
                         </div>
-                      ) : resolved != null && resolved.row.stage === "initial" ? (
+                      ) : resolved != null && resolved.row.ambientResolution == null && resolved.row.stage === "initial" ? (
                         <Button
                           type="button" size="sm"
                           onClick={() => reactivationGate.attempt(resolved.row.request.join_request_id)}

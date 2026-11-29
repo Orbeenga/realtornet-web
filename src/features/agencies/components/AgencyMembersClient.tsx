@@ -54,6 +54,7 @@ import { ConfirmDestructiveDialog } from "@/components/ui/ConfirmDestructiveDial
 import { useGatedAction } from "@/hooks/useGatedAction";
 import { declineRequestKind, emptyGate1Context } from "@/lib/gate-registry";
 import {
+  hasExpiredHistory,
   resolveInvitationPendingAgencyText,
   resolveInviteeName,
   resolveJoinRequestReactivationTrace,
@@ -589,6 +590,24 @@ export function AgencyMembersClient() {
   );
   const rejectedHistoryByUserId = new Map(
     rejectedHistoryUserIds.map((userId, index) => [userId, rejectedHistoryQueries[index]?.data ?? []] as const),
+  );
+  // Extension terminality: per-user member history for the join-Expired
+  // tab, so marker-carrying reactivation declines terminate the row's
+  // ambient and action slot (same batch shape as the rejected tab).
+  const expiredJoinHistoryUserIds = [
+    ...new Set(
+      (joinRequestsQuery.data ?? [])
+        .filter((request) => hasExpiredHistory(request))
+        .map((request) => request.user_id),
+    ),
+  ];
+  const expiredJoinHistoryQueries = useAgencyMembershipHistories(
+    agencyId,
+    expiredJoinHistoryUserIds,
+    Boolean(agencyId) && expiredJoinHistoryUserIds.length > 0,
+  );
+  const expiredJoinHistoryByUserId = new Map(
+    expiredJoinHistoryUserIds.map((userId, index) => [userId, expiredJoinHistoryQueries[index]?.data ?? []] as const),
   );
 
   // U-030: per-invitee history for the Accepted invitations tab (same
@@ -1338,6 +1357,15 @@ export function AgencyMembersClient() {
                       // (U-054 §2). Cover notes are not rendered here (the
                       // simple tier carries no message slots); they surface
                       // on the same request's other tabs.
+                      // Resolve rule: an approved-with-expired-history row
+                      // resolves the pair — older pending requests are moot
+                      // and must not render above it. (Rejected rows resolve
+                      // nothing: the pair is still open, so they fall through
+                      // to older actionable rows.) The pair verdict adds
+                      // sibling-list plus History-marker evidence from the
+                      // pair's loaded records, including extension
+                      // terminations. It rides the row so the ambient scan
+                      // and the action slot read the same verdict.
                       const requestHistories = [...group.requests].reverse().map((request) => ({
                         request,
                         stage: resolveJoinRequestReactivationStage(request, user?.user_id ?? null, false),
@@ -1345,28 +1373,20 @@ export function AgencyMembersClient() {
                           request,
                           { viewerUserId: user?.user_id ?? null, viewerIsApplicant: false },
                         ),
-                      }));
-                      const rowTotal = requestHistories.reduce((n, t) => n + t.history.length, 0);
-                      const resolved = resolvePairAmbientForRecords(requestHistories, ({ request, stage }) => {
-                        // Resolve rule: an approved-with-expired-history row
-                        // resolves the pair — older pending requests are
-                        // moot and must not render above it. (Rejected rows
-                        // resolve nothing: the pair is still open, so they
-                        // fall through to older actionable rows.) The pair
-                        // verdict adds sibling-list evidence from the pair's
-                        // loaded records (lead ruling — no new queries; the
-                        // agency card holds no History feed, so rows and
-                        // lists carry the verdict).
-                        const ambientResolution = resolveRowAmbientResolution({
+                        ambientResolution: resolveRowAmbientResolution({
                           sameRecordResolution: request.status === "approved" ? "approved" : null,
                           pairResolution: resolveJoinExpiredPairResolution(
                             request,
                             group.requests,
                             invitations,
                             { viewerUserId: user?.user_id ?? null, viewerIsApplicant: false },
+                            expiredJoinHistoryByUserId.get(group.userId) ?? [],
                           ),
-                        });
-                        return ambientResolution
+                        }),
+                      }));
+                      const rowTotal = requestHistories.reduce((n, t) => n + t.history.length, 0);
+                      const resolved = resolvePairAmbientForRecords(requestHistories, ({ request, stage, ambientResolution }) =>
+                        ambientResolution
                           ? {
                               kind: "resolved",
                               viewerIsApplicant: false,
@@ -1379,8 +1399,8 @@ export function AgencyMembersClient() {
                               viewerIsApplicant: false,
                               stage,
                               seekerName: request.seeker_name,
-                            };
-                      });
+                            },
+                      );
                       const ambient = resolved?.ambient ?? null;
                       return (
                       <div key={group.userId} className="rounded-lg border border-border p-4">
@@ -1412,7 +1432,7 @@ export function AgencyMembersClient() {
                             <MembershipTimeline tier="simple" history={history} showHeader={false} labelScope="application" />
                           </div>
                         ))}
-                        {resolved != null && resolved.row.stage === "initial" ? (
+                        {resolved != null && resolved.row.ambientResolution == null && resolved.row.stage === "initial" ? (
                           <div className="mt-3 space-y-2">
                             <Button
                               type="button" size="sm"

@@ -1147,7 +1147,11 @@ export function resolveRowAmbientResolution(input: {
    row's own close verdict (a marker on its reason field needs no
    anchor — it closed this row); then, past the row's own expiry
    anchor, the latest of a sibling approved join, a sibling accepted
-   invitation, or a History marker row. Pair matching mirrors the
+   invitation, a History marker row, or an extension-terminated
+   reactivation (a marker-carrying reactivation_rejected for the pair
+   past the request moment — the pair resolved elsewhere, so the
+   marker names where). The marker requirement keeps human declines
+   on their existing path. Pair matching mirrors the
    subsequent-applications arms (agency stamped-only, applicant
    NULL-attests within its own lists — never email across tables).
    Missing anchor with no own verdict means null (legacy rows stay
@@ -1156,6 +1160,7 @@ export interface JoinExpiredPairRow {
   user_id?: number | null;
   agency_id?: number | null;
   originally_expired_at?: string | null;
+  reactivation_requested_at?: string | null;
   rejection_reason?: string | null;
 }
 
@@ -1184,6 +1189,13 @@ export function resolveJoinExpiredPairResolution(
   if (own != null) return own;
   if (row.originally_expired_at == null) return null;
   const anchorTime = new Date(row.originally_expired_at).getTime();
+  const entryMatchesPair = (entry: MembershipTimelineEntry): boolean => {
+    if ((entry.agency_id ?? null) !== (row.agency_id ?? null)) return false;
+    if (viewer.viewerIsApplicant) {
+      return viewer.viewerUserId != null && (entry.user_id == null || entry.user_id === row.user_id);
+    }
+    return entry.user_id != null && entry.user_id === row.user_id;
+  };
   const candidates: Array<{ resolution: MultipathResolution; time: number }> = [];
   for (const sibling of joins) {
     if (sibling.status !== "approved" || sibling.decided_at == null) continue;
@@ -1201,16 +1213,27 @@ export function resolveJoinExpiredPairResolution(
   }
   for (const entry of historyFeed) {
     if (entry.source_type !== "audit_event") continue;
+    // Termination rows are owned by the scan below (tighter anchor).
+    if (entry.action === "reactivation_rejected") continue;
     const resolution = resolveMultipathResolution(entry.reason);
     if (resolution == null) continue;
     const entryTime = new Date(entry.timestamp).getTime();
     if (entryTime <= anchorTime) continue;
-    if ((entry.agency_id ?? null) !== (row.agency_id ?? null)) continue;
-    const subjectMatches = viewer.viewerIsApplicant
-      ? viewer.viewerUserId != null && (entry.user_id == null || entry.user_id === row.user_id)
-      : entry.user_id != null && entry.user_id === row.user_id;
-    if (!subjectMatches) continue;
+    if (!entryMatchesPair(entry)) continue;
     candidates.push({ resolution, time: entryTime });
+  }
+  if (row.reactivation_requested_at != null) {
+    const requestTime = new Date(row.reactivation_requested_at).getTime();
+    for (const entry of historyFeed) {
+      if (entry.source_type !== "audit_event" || entry.action !== "reactivation_rejected") continue;
+      if (entry.invitation_id != null) continue;
+      const resolution = resolveMultipathResolution(entry.reason);
+      if (resolution == null) continue;
+      const entryTime = new Date(entry.timestamp).getTime();
+      if (entryTime <= requestTime) continue;
+      if (!entryMatchesPair(entry)) continue;
+      candidates.push({ resolution, time: entryTime });
+    }
   }
   let best: { resolution: MultipathResolution; time: number } | null = null;
   for (const candidate of candidates) {
