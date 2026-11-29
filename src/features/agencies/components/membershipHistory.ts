@@ -48,6 +48,17 @@ export function isReturningMembershipAction(action?: string | null) {
   return action === "revoked" || action === "left";
 }
 
+/* Pair-standing resolver lives HERE ONLY (one module — Ruling B).
+   Whether the pair currently holds an active membership, read from
+   already-loaded roster data (never fetched here). Active pairs flip
+   every record tab's ambient and action slot to the member sentence.
+   An open row on an active pair is a data inconsistency for the
+   closer or sweep to remove (Ruling C) — never a UI-hiding signal —
+   so open-row presence stays out of this predicate by design. */
+export function isPairActive(membershipStatus: string | null | undefined): boolean {
+  return membershipStatus === "active";
+}
+
 export interface RequestLifecycleMatch {
   status?: string | null;
   submitted_at?: string | null;
@@ -134,18 +145,27 @@ export function getApprovedRequestCycleHistory(
 
   const result = [...selected];
 
-  // U-026: downstream membership-lifecycle events. The Approved tab remains
-  // scoped to the join request's own lifecycle (U-022), but audit events
-  // `revoked`/`reinstated` on the membership this request CREATED, timestamped
-  // after `decided_at`, are appended as additional rows — never renaming the
-  // terminal "Application approved" label (Rule 21 append-only preserved).
-  const decidedTime = request.decided_at ? new Date(request.decided_at).getTime() : null;
-  if (decidedTime != null) {
+  // U-026 (extended): downstream membership-lifecycle events. The Approved
+  // tab remains scoped to the join request's own lifecycle (U-022), but
+  // audit events `revoked`/`reinstated` timestamped after the request's
+  // earliest lifecycle moment are appended as additional rows — never
+  // renaming the terminal "Application approved" label (Rule 21
+  // append-only preserved). The anchor is the earliest of
+  // submitted/created/decided (not decided_at alone): multipath-era
+  // pairs resolve through several records, so a revocation landing
+  // between sibling resolutions — or on a row with no decided_at —
+  // still belongs to this card's downstream record. Pair match
+  // unchanged; dedup below keeps twins out.
+  const anchorMoments = [request.submitted_at, request.created_at, request.decided_at]
+    .filter((value): value is string => value != null)
+    .map((value) => new Date(value).getTime());
+  const anchorTime = anchorMoments.length > 0 ? Math.min(...anchorMoments) : null;
+  if (anchorTime != null) {
     const downstream = history.filter(
       (entry) =>
         entry.source_type === "audit_event" &&
         (entry.action === "revoked" || entry.action === "reinstated") &&
-        new Date(entry.timestamp).getTime() > decidedTime &&
+        new Date(entry.timestamp).getTime() > anchorTime &&
         !(request.agency_id != null && entry.agency_id != null && entry.agency_id !== request.agency_id) &&
         !(request.user_id != null && entry.user_id != null && entry.user_id !== request.user_id),
     );

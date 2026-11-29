@@ -658,7 +658,8 @@ export type PairAmbientKind =
   | "invitation-rejected"
   | "invitation-expired"
   | "invitation-withdrawn"
-  | "resolved";
+  | "resolved"
+  | "member-standing";
 
 export interface PairAmbientInput {
   kind: PairAmbientKind;
@@ -811,6 +812,17 @@ export function resolvePairAmbient(input: PairAmbientInput): { text: string; ton
         tone: "neutral",
       };
     }
+    case "member-standing":
+      // Ruling B: an active pair's record tabs all read the member
+      // sentence instead of their lifecycle ambient. Viewer-relative
+      // like every ambient: the seeker is told about their own
+      // membership, the agency side is told about the member.
+      return {
+        text: input.viewerIsApplicant
+          ? `You are now a member of ${input.agencyName ?? "the agency"}.`
+          : `${input.seekerName ?? "This seeker"} is now a member.`,
+        tone: "neutral",
+      };
   }
 }
 

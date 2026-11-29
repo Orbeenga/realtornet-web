@@ -25,6 +25,7 @@ import {
   groupMyJoinRequestCycles,
   isMachineClosedInvitation,
   isMultipathSupersededReason,
+  isPairActive,
   resolveAcceptedInvitationTimeline,
   resolveAgencyIsVerified,
   resolveCumulativeRequestLifecycleTimeline,
@@ -841,6 +842,7 @@ export function MyJoinRequestsClient() {
                 </div>
               ) : (
                 rejectedInvitationGroups.map((group) => {
+                  const pairActive = isPairActive(memberships.find((m) => m.agency_id === group.agencyId)?.status);
                   // U-054: one card per agency with a per-invitation
                   // section each; the count equals all rows. Sections
                   // render the rich tier: Rejected is message-bearing
@@ -892,8 +894,14 @@ export function MyJoinRequestsClient() {
                             resolution: ambientResolution,
                             agencyName: group.agencyName,
                           }
-                        : {
-                            kind: "invitation-rejected",
+                        : pairActive
+                          ? {
+                              kind: "member-standing",
+                              viewerIsApplicant: true,
+                              agencyName: group.agencyName,
+                            }
+                          : {
+                              kind: "invitation-rejected",
                             viewerIsApplicant: true,
                             agencyName: group.agencyName,
                           },
@@ -930,6 +938,7 @@ export function MyJoinRequestsClient() {
                 </div>
               ) : (
                 expiredInvitationGroups.map((group) => {
+                  const pairActive = isPairActive(memberships.find((m) => m.agency_id === group.agencyId)?.status);
                   // U-054: one card per agency — header, one ambient plus
                   // one action slot from the latest record, then one
                   // timeline per invitation, all newest-first. The badge
@@ -984,8 +993,14 @@ export function MyJoinRequestsClient() {
                             resolution: ambientResolution,
                             agencyName: group.agencyName,
                           }
-                        : {
-                            kind: "invitation-expired",
+                        : pairActive
+                          ? {
+                              kind: "member-standing",
+                              viewerIsApplicant: true,
+                              agencyName: group.agencyName,
+                            }
+                          : {
+                              kind: "invitation-expired",
                             viewerIsApplicant: true,
                             agencyName: group.agencyName,
                             requestedAt: invitation.reactivation_requested_at,
@@ -1008,7 +1023,7 @@ export function MyJoinRequestsClient() {
                           <MembershipTimeline tier="simple" history={history} showHeader={false} labelScope="invitation" />
                         </div>
                       ))}
-                      {resolved != null &&
+                      {resolved != null && !pairActive &&
                       resolved.row.ambientResolution == null &&
                       !resolved.row.decided &&
                       !resolved.row.invitation.reactivated_at &&
@@ -1045,6 +1060,7 @@ export function MyJoinRequestsClient() {
                 </div>
               ) : (
                 visibleWithdrawnInvitationGroups.map((group) => {
+                  const pairActive = isPairActive(memberships.find((m) => m.agency_id === group.agencyId)?.status);
                   // U-054: one card per agency with a per-invitation
                   // section each; the count equals all rows. Sections run
                   // newest-first, so the badge reads the first row's live
@@ -1100,8 +1116,14 @@ export function MyJoinRequestsClient() {
                             resolution: ambientResolution,
                             agencyName: group.agencyName,
                           }
-                        : {
-                            kind: "invitation-withdrawn",
+                        : pairActive
+                          ? {
+                              kind: "member-standing",
+                              viewerIsApplicant: true,
+                              agencyName: group.agencyName,
+                            }
+                          : {
+                              kind: "invitation-withdrawn",
                             viewerIsApplicant: true,
                             agencyName: group.agencyName,
                             interestAt: invitation.interest_expressed_at,
@@ -1122,7 +1144,7 @@ export function MyJoinRequestsClient() {
                           <MembershipTimeline tier="simple" history={history} showHeader={false} labelScope="invitation" />
                         </div>
                       ))}
-                      {resolved != null &&
+                      {resolved != null && !pairActive &&
                       resolved.row.ambientResolution == null &&
                       !resolved.row.decided &&
                       !resolved.row.invitation.reactivated_at &&
@@ -1545,6 +1567,7 @@ export function MyJoinRequestsClient() {
               </div>
             ) : (
               approvedRequestGroups.map((group) => {
+                const pairActive = isPairActive(memberships.find((m) => m.agency_id === group.agencyId)?.status);
                 // U-054: one card per (user, agency) pair with a per-request
                 // section each; the count equals all rows.
                 const requestTimelines = group.requests.map((request) => ({
@@ -1564,6 +1587,17 @@ export function MyJoinRequestsClient() {
                           eventCount={rowTotal}
                           href={resolveAgencyHref(group.agencyId)}
                         />
+                        {(() => {
+                          if (!pairActive) return null;
+                          const ambient = resolvePairAmbient({
+                            kind: "member-standing",
+                            viewerIsApplicant: true,
+                            agencyName: group.agencyName,
+                          });
+                          return ambient ? (
+                            <PairAmbientText text={ambient.text} tone={ambient.tone} size="sm" />
+                          ) : null;
+                        })()}
                         {requestTimelines.map(({ request, history, reactivationStage }) => (
                           <div key={request.join_request_id} className="mt-3 space-y-2">
                             <MembershipTimeline
@@ -1604,6 +1638,7 @@ export function MyJoinRequestsClient() {
               </div>
             ) : (
               rejectedRequestGroups.map((group) => {
+                const pairActive = isPairActive(memberships.find((m) => m.agency_id === group.agencyId)?.status);
                 const agencyId = group.agencyId;
                 const groupRequests = group.requests;
                 // U-028 / U-009: one cumulative card per (user, agency) pair —
@@ -1655,9 +1690,15 @@ export function MyJoinRequestsClient() {
                       // — a live appeal beside a second real row is terminal,
                       // which suppresses this branch — but latest-only is the
                       // rule, so the rule is written plainly).
-                      const ambient = cumulative.hasReturningAppealRejection
-                        ? resolvePairAmbient({ kind: "terminal", viewerIsApplicant: true })
-                        : !cumulative.terminal && latestRequest?.pending_appeal
+                      const ambient = pairActive
+                        ? resolvePairAmbient({
+                            kind: "member-standing",
+                            viewerIsApplicant: true,
+                            agencyName: group.agencyName,
+                          })
+                        : cumulative.hasReturningAppealRejection
+                          ? resolvePairAmbient({ kind: "terminal", viewerIsApplicant: true })
+                          : !cumulative.terminal && latestRequest?.pending_appeal
                           ? resolvePairAmbient({
                               kind: "pending-awaiting",
                               viewerIsApplicant: true,
@@ -1680,7 +1721,7 @@ export function MyJoinRequestsClient() {
                       emptyTitle="No rejected requests"
                       emptyDescription="You have no rejected join requests."
                     />
-                    {!cumulative.terminal && latestRequest && !latestRequest.pending_appeal ? (
+                    {!pairActive && !cumulative.terminal && latestRequest && !latestRequest.pending_appeal ? (
                       <div className="space-y-3 pt-2">
                         <Button
                           type="button" size="sm"
@@ -1704,6 +1745,7 @@ export function MyJoinRequestsClient() {
               </div>
             ) : (
               expiredRequestGroups.map((group) => {
+                const pairActive = isPairActive(memberships.find((m) => m.agency_id === group.agencyId)?.status);
                 // U-054: one card per agency — header, one ambient plus
                 // one action slot from the latest record, then one
                 // simple-tier timeline per request, all newest-first.
@@ -1749,8 +1791,14 @@ export function MyJoinRequestsClient() {
                         resolution: ambientResolution,
                         agencyName: request.agency_name,
                       }
-                    : {
-                        kind: "reactivation",
+                    : pairActive
+                      ? {
+                          kind: "member-standing",
+                          viewerIsApplicant: true,
+                          agencyName: request.agency_name,
+                        }
+                      : {
+                          kind: "reactivation",
                         viewerIsApplicant: true,
                         stage,
                         agencyName: request.agency_name,
@@ -1779,7 +1827,7 @@ export function MyJoinRequestsClient() {
                           <MembershipTimeline tier="simple" history={history} showHeader={false} labelScope="application" />
                         </div>
                       ))}
-                      {resolved != null && resolved.row.ambientResolution == null && resolved.row.stage === "agency_requested" ? (
+                      {resolved != null && !pairActive && resolved.row.ambientResolution == null && resolved.row.stage === "agency_requested" ? (
                         <div className="flex flex-wrap items-center gap-2">
                           <Button
                             type="button" size="sm"
@@ -1796,7 +1844,7 @@ export function MyJoinRequestsClient() {
                             Reject
                           </Button>
                         </div>
-                      ) : resolved != null && resolved.row.ambientResolution == null && resolved.row.stage === "initial" ? (
+                      ) : resolved != null && !pairActive && resolved.row.ambientResolution == null && resolved.row.stage === "initial" ? (
                         <Button
                           type="button" size="sm"
                           onClick={() => reactivationGate.attempt(resolved.row.request.join_request_id)}
@@ -1818,6 +1866,7 @@ export function MyJoinRequestsClient() {
               </div>
             ) : (
               cancelledRequestGroups.map((group) => {
+                const pairActive = isPairActive(memberships.find((m) => m.agency_id === group.agencyId)?.status);
                 // Server-computed unlock date per (user, agency) pair — null = no cooldown.
                 const applyAgainDate = group.requests[0]?.cooldown_unlock_at
                   ? new Date(group.requests[0].cooldown_unlock_at)
@@ -1844,12 +1893,18 @@ export function MyJoinRequestsClient() {
                       href={resolveAgencyHref(group.agencyId)}
                     />
                     {(() => {
-                      const ambient = resolvePairAmbient({
-                        kind: "cancelled",
-                        viewerIsApplicant: true,
-                        agencyName: group.agencyName,
-                        applyAgainDate,
-                      });
+                      const ambient = pairActive
+                        ? resolvePairAmbient({
+                            kind: "member-standing",
+                            viewerIsApplicant: true,
+                            agencyName: group.agencyName,
+                          })
+                        : resolvePairAmbient({
+                            kind: "cancelled",
+                            viewerIsApplicant: true,
+                            agencyName: group.agencyName,
+                            applyAgainDate,
+                          });
                       return ambient ? (
                         <PairAmbientText text={ambient.text} tone={ambient.tone} size="sm" />
                       ) : null;
@@ -1869,14 +1924,16 @@ export function MyJoinRequestsClient() {
                         emptyDescription="You have no cancelled join requests."
                       />
                     </div>
-                    <div className="space-y-2 pt-2">
-                      <Button
-                        type="button" size="sm"
-                        onClick={() => reapplyGate.attempt(group.agencyId)}
-                      >
-                        Apply Again
-                      </Button>
-                    </div>
+                    {!pairActive ? (
+                      <div className="space-y-2 pt-2">
+                        <Button
+                          type="button" size="sm"
+                          onClick={() => reapplyGate.attempt(group.agencyId)}
+                        >
+                          Apply Again
+                        </Button>
+                      </div>
+                    ) : null}
                   </CardBody>
                 </Card>
                 );

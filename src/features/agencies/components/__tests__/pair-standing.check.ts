@@ -1,0 +1,149 @@
+/**
+ * Pair-standing checks (Ruling B): an active pair flips every record tab's
+ * ambient and action slot to the member sentence, and Approved captures
+ * downstream membership events from the request's earliest lifecycle
+ * moment (not decided_at alone), so multipath-era interleavings and
+ * undecided rows still show the later state.
+ *
+ * Run: pnpm exec tsx src/features/agencies/components/__tests__/pair-standing.check.ts
+ */
+import {
+  getApprovedRequestCycleHistory,
+  isPairActive,
+} from "../membershipHistory";
+import { resolvePairAmbient } from "@/lib/membership-lifecycle-messages";
+import type { MembershipTimelineEntry } from "@/types";
+
+let failures = 0;
+function assert(condition: boolean, message: string) {
+  if (!condition) {
+    failures += 1;
+    console.error(`FAIL: ${message}`);
+  } else {
+    console.log(`ok: ${message}`);
+  }
+}
+
+// 1. Standing predicate: exactly "active" flips; every other standing
+//    (and missing data) keeps lifecycle rendering.
+assert(
+  isPairActive("active") === true &&
+    isPairActive("suspended") === false &&
+    isPairActive("revoked") === false &&
+    isPairActive("blocked") === false &&
+    isPairActive("left") === false &&
+    isPairActive("pending") === false &&
+    isPairActive("") === false &&
+    isPairActive(null) === false &&
+    isPairActive(undefined) === false,
+  "only the active standing flips record tabs",
+);
+
+// 2. Member-standing copy, verbatim per viewer (Ruling B sentence).
+assert(
+  resolvePairAmbient({ kind: "member-standing", viewerIsApplicant: true, agencyName: "Beta" })?.text ===
+    "You are now a member of Beta.",
+  "member-standing copy is verbatim for the seeker",
+);
+assert(
+  resolvePairAmbient({ kind: "member-standing", viewerIsApplicant: false, seekerName: "Zed" })?.text ===
+    "Zed is now a member.",
+  "member-standing copy is verbatim for the agency",
+);
+assert(
+  resolvePairAmbient({ kind: "member-standing", viewerIsApplicant: true })?.text ===
+    "You are now a member of the agency." &&
+    resolvePairAmbient({ kind: "member-standing", viewerIsApplicant: false })?.text ===
+      "This seeker is now a member.",
+  "member-standing copy falls back without names",
+);
+
+// 3. Approved downstream capture: revoked/reinstated strictly after the
+//    request's earliest lifecycle moment ride the card — including
+//    revocations between sibling resolutions and rows with no
+//    decided_at. Earlier rows and other pairs stay out.
+function approvedRequest(partial: Record<string, unknown>) {
+  return {
+    agency_id: 42,
+    user_id: 7,
+    status: "approved",
+    submitted_at: "2026-09-01T10:00:00Z",
+    created_at: "2026-09-01T10:00:00Z",
+    decided_at: "2026-09-05T10:00:00Z",
+    ...partial,
+  };
+}
+
+function auditEntry(partial: Record<string, unknown>): MembershipTimelineEntry {
+  return {
+    source_type: "audit_event",
+    timestamp: "2026-09-10T10:00:00Z",
+    agency_id: 42,
+    user_id: 7,
+    ...partial,
+  } as unknown as MembershipTimelineEntry;
+}
+
+const hasRevokedAt = (timeline: MembershipTimelineEntry[], timestamp: string) =>
+  timeline.some((entry) => entry.action === "revoked" && entry.timestamp === timestamp);
+
+assert(
+  hasRevokedAt(
+    getApprovedRequestCycleHistory(
+      [auditEntry({ id: 91, action: "revoked", timestamp: "2026-09-10T10:00:00Z" })],
+      approvedRequest({}),
+    ),
+    "2026-09-10T10:00:00Z",
+  ),
+  "revocation after the decision rides the Approved card",
+);
+assert(
+  hasRevokedAt(
+    getApprovedRequestCycleHistory(
+      [auditEntry({ id: 92, action: "revoked", timestamp: "2026-09-03T10:00:00Z" })],
+      approvedRequest({}),
+    ),
+    "2026-09-03T10:00:00Z",
+  ),
+  "revocation between sibling resolutions rides the Approved card",
+);
+assert(
+  !getApprovedRequestCycleHistory(
+    [auditEntry({ id: 93, action: "revoked", timestamp: "2026-08-20T10:00:00Z" })],
+    approvedRequest({}),
+  ).some((entry) => entry.action === "revoked"),
+  "revocation before the request stays off the Approved card",
+);
+assert(
+  hasRevokedAt(
+    getApprovedRequestCycleHistory(
+      [auditEntry({ id: 94, action: "revoked", timestamp: "2026-09-10T10:00:00Z" })],
+      approvedRequest({ decided_at: null }),
+    ),
+    "2026-09-10T10:00:00Z",
+  ),
+  "missing decided_at falls back to the request moment",
+);
+assert(
+  !getApprovedRequestCycleHistory(
+    [
+      auditEntry({ id: 95, action: "revoked", timestamp: "2026-09-10T10:00:00Z", agency_id: 43 }),
+      auditEntry({ id: 96, action: "revoked", timestamp: "2026-09-10T10:00:00Z", user_id: 8 }),
+    ],
+    approvedRequest({}),
+  ).some((entry) => entry.action === "revoked"),
+  "other pairs never leak into Approved downstream",
+);
+assert(
+  getApprovedRequestCycleHistory(
+    [auditEntry({ id: 97, action: "reinstated", timestamp: "2026-09-12T10:00:00Z" })],
+    approvedRequest({}),
+  ).some((entry) => entry.action === "reinstated"),
+  "reinstatement rides the Approved card like revocation",
+);
+
+if (failures > 0) {
+  console.error(`\n${failures} assertion(s) failed`);
+  process.exit(1);
+}
+console.log("\nAll pair-standing checks passed.");

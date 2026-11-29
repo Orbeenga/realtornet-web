@@ -77,6 +77,7 @@ import {
   groupAgencyInvitationCycles,
   groupAgencyRequestCycles,
   isMachineClosedInvitation,
+  isPairActive,
   resolveAcceptedInvitationTimeline,
   resolveCumulativeRequestLifecycleTimeline,
   resolveExpiredNarrativeTimeline,
@@ -1219,6 +1220,7 @@ export function AgencyMembersClient() {
                   <div className="space-y-4">
                     {approvedCycleGroups.map((group) => {
                       const member = historyMemberById.get(group.userId);
+                      const pairActive = isPairActive(member?.status);
                       // U-054: one card per (user, agency) pair with a
                       // per-request section each; the count equals all rows.
                       const requestTimelines = group.requests.map((request) => ({
@@ -1242,6 +1244,19 @@ export function AgencyMembersClient() {
                           eventCount={rowTotal}
                           href={resolvePersonProfileHref(member?.profileId)}
                         />
+                        {(() => {
+                          if (!pairActive) return null;
+                          const ambient = resolvePairAmbient({
+                            kind: "member-standing",
+                            viewerIsApplicant: false,
+                            seekerName: member?.displayName ?? group.seekerName,
+                          });
+                          return ambient ? (
+                            <div className="mt-3 space-y-2">
+                              <PairAmbientText text={ambient.text} tone={ambient.tone} size="xs" />
+                            </div>
+                          ) : null;
+                        })()}
                         {requestTimelines.map(({ request, history, reactivationStage }) => (
                           <div key={request.join_request_id} className="mt-3 space-y-2">
                             <MembershipTimeline
@@ -1276,6 +1291,7 @@ export function AgencyMembersClient() {
                   <div className="space-y-4">
                     {rejectedCycleGroups.map((group) => {
                       const member = historyMemberById.get(group.userId);
+                      const pairActive = isPairActive(member?.status);
                       // U-034b: one cumulative card per applicant; terminal groups
                       // (returning-appeal rejection, or a second rejection) render
                       // no-op with no reconsider CTA.
@@ -1312,9 +1328,15 @@ export function AgencyMembersClient() {
                           href={resolvePersonProfileHref(member?.profileId)}
                         />
                         {(() => {
-                          const ambient = cumulative.hasReturningAppealRejection
-                            ? resolvePairAmbient({ kind: "terminal", viewerIsApplicant: false })
-                            : null;
+                          const ambient = pairActive
+                            ? resolvePairAmbient({
+                                kind: "member-standing",
+                                viewerIsApplicant: false,
+                                seekerName: member?.displayName ?? group.seekerName,
+                              })
+                            : cumulative.hasReturningAppealRejection
+                              ? resolvePairAmbient({ kind: "terminal", viewerIsApplicant: false })
+                              : null;
                           return ambient ? (
                             <div className="mt-3 space-y-2">
                               <PairAmbientText text={ambient.text} tone={ambient.tone} size="xs" />
@@ -1353,6 +1375,7 @@ export function AgencyMembersClient() {
                   <div className="space-y-4">
                     {expiredCycleGroups.map((group) => {
                       const member = historyMemberById.get(group.userId);
+                      const pairActive = isPairActive(member?.status);
                       // U-054: one card per seeker — header, one ambient plus
                       // one action slot from the latest record, then one
                       // simple-tier timeline per request, all newest-first.
@@ -1398,8 +1421,14 @@ export function AgencyMembersClient() {
                               resolution: ambientResolution,
                               seekerName: request.seeker_name,
                             }
-                          : {
-                              kind: "reactivation",
+                          : pairActive
+                            ? {
+                                kind: "member-standing",
+                                viewerIsApplicant: false,
+                                seekerName: request.seeker_name,
+                              }
+                            : {
+                                kind: "reactivation",
                               viewerIsApplicant: false,
                               stage,
                               seekerName: request.seeker_name,
@@ -1436,7 +1465,7 @@ export function AgencyMembersClient() {
                             <MembershipTimeline tier="simple" history={history} showHeader={false} labelScope="application" />
                           </div>
                         ))}
-                        {resolved != null && resolved.row.ambientResolution == null && resolved.row.stage === "initial" ? (
+                        {resolved != null && !pairActive && resolved.row.ambientResolution == null && resolved.row.stage === "initial" ? (
                           <div className="mt-3 space-y-2">
                             <Button
                               type="button" size="sm"
@@ -1461,6 +1490,7 @@ export function AgencyMembersClient() {
                   <div className="space-y-4">
                     {cancelledCycleGroups.map((group) => {
                       const member = historyMemberById.get(group.userId);
+                      const pairActive = isPairActive(member?.status);
                       // DEF-U-COOLDOWN-UNLOCK-DATE-MISMATCH-001(a): read the server-authoritative
                       // cooldown_unlock_at (computed unpaginated per (user, agency) on the backend)
                       // instead of re-deriving from this page's truncated request list. The
@@ -1497,12 +1527,18 @@ export function AgencyMembersClient() {
                           href={resolvePersonProfileHref(member?.profileId)}
                         />
                         {(() => {
-                          const ambient = resolvePairAmbient({
-                            kind: "cooldown",
-                            viewerIsApplicant: false,
-                            seekerName: group.seekerName,
-                            cooldownDate,
-                          });
+                          const ambient = pairActive
+                            ? resolvePairAmbient({
+                                kind: "member-standing",
+                                viewerIsApplicant: false,
+                                seekerName: member?.displayName ?? group.seekerName,
+                              })
+                            : resolvePairAmbient({
+                                kind: "cooldown",
+                                viewerIsApplicant: false,
+                                seekerName: group.seekerName,
+                                cooldownDate,
+                              });
                           return ambient ? (
                             <div className="mt-3 space-y-2">
                               <PairAmbientText text={ambient.text} tone={ambient.tone} size="xs" />
@@ -2038,6 +2074,7 @@ export function AgencyMembersClient() {
                 ) : (
                   rejectedInvitationGroups.map((group) => {
                     const member = group.userId != null ? historyMemberById.get(group.userId) : undefined;
+                    const pairActive = isPairActive(member?.status);
                     // U-054: one card per invitee with a per-invitation
                     // section each; the count equals all rows. Sections
                     // render the rich tier: Rejected is message-bearing
@@ -2090,8 +2127,14 @@ export function AgencyMembersClient() {
                               resolution: ambientResolution,
                               seekerName: member?.displayName ?? group.inviteeName,
                             }
-                          : {
-                              kind: "invitation-rejected",
+                          : pairActive
+                            ? {
+                                kind: "member-standing",
+                                viewerIsApplicant: false,
+                                seekerName: member?.displayName ?? group.inviteeName,
+                              }
+                            : {
+                                kind: "invitation-rejected",
                               viewerIsApplicant: false,
                               inviteeName: member?.displayName ?? group.inviteeName,
                             },
@@ -2127,6 +2170,7 @@ export function AgencyMembersClient() {
                 ) : (
                   expiredInvitationGroups.map((group) => {
                     const member = group.userId != null ? historyMemberById.get(group.userId) : undefined;
+                    const pairActive = isPairActive(member?.status);
                     // U-054: one card per invitee — header, one ambient plus
                     // one action slot from the latest record, then one
                     // timeline per invitation, all newest-first. The badge
@@ -2184,8 +2228,14 @@ export function AgencyMembersClient() {
                               resolution: ambientResolution,
                               seekerName: member?.displayName ?? group.inviteeName,
                             }
-                          : {
-                              kind: "invitation-expired",
+                          : pairActive
+                            ? {
+                                kind: "member-standing",
+                                viewerIsApplicant: false,
+                                seekerName: member?.displayName ?? group.inviteeName,
+                              }
+                            : {
+                                kind: "invitation-expired",
                               viewerIsApplicant: false,
                               inviteeName: member?.displayName ?? group.inviteeName,
                               invitationStatus: invitation.status,
@@ -2210,7 +2260,7 @@ export function AgencyMembersClient() {
                           <MembershipTimeline tier="simple" history={history} showHeader={false} labelScope="invitation" />
                         </div>
                       ))}
-                      {resolved != null &&
+                      {resolved != null && !pairActive &&
                       resolved.row.ambientResolution == null &&
                       !resolved.row.decided &&
                       !resolved.row.invitation.reactivated_at &&
@@ -2244,6 +2294,7 @@ export function AgencyMembersClient() {
                 ) : (
                   visibleWithdrawnInvitationGroups.map((group) => {
                     const member = group.userId != null ? historyMemberById.get(group.userId) : undefined;
+                    const pairActive = isPairActive(member?.status);
                     // U-054: one card per invitee with a per-invitation
                     // section each; the count equals all rows. Sections run
                     // newest-first, so the badge reads the first row's live
@@ -2299,8 +2350,14 @@ export function AgencyMembersClient() {
                               resolution: ambientResolution,
                               seekerName: member?.displayName ?? group.inviteeName,
                             }
-                          : {
-                              kind: "invitation-withdrawn",
+                          : pairActive
+                            ? {
+                                kind: "member-standing",
+                                viewerIsApplicant: false,
+                                seekerName: member?.displayName ?? group.inviteeName,
+                              }
+                            : {
+                                kind: "invitation-withdrawn",
                               viewerIsApplicant: false,
                               inviteeName: member?.displayName ?? group.inviteeName,
                               interestAt: invitation.interest_expressed_at,
