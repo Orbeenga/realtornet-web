@@ -17,6 +17,7 @@ import {
 import {
   annotateApprovalOrigins,
   formatMembershipDate,
+  isMultipathSupersededReason,
   timelineEntryKey,
   type ApprovalOrigin,
   type ApprovalOriginRow,
@@ -126,7 +127,9 @@ const REDUNDANT_ACTIONS = new Set(["joined", "submitted"]);
    DECISIONS.md). Verb rule: agency-decides renders Application approved
    (+ origin stem), invitation self-accept renders Invitation accepted,
    invitation queue-accept renders Restored (owner acted for invitee),
-   restoration renders Reinstated. Origin arrives annotated on the entry
+   restoration renders Reinstated, machine closures render Invitation/
+   Application auto-closed (artifact by close action). Origin arrives
+   annotated on the entry
    (annotateApprovalOrigins); invitation origin derives from invitation_id
    (C2); fresh/origin-less renders the qualified verb. The audit action
    enum is unchanged (U-014 pattern). Never render "Invitation accepted"
@@ -139,6 +142,16 @@ export function resolveTimelineLabel(
   },
 ): string {
   if (entry.action) {
+    // Machine closures (U-055) are system events, never human verdicts:
+    // a close action carrying the multipath marker (code or transitional
+    // prose) renders auto-closed, qualified by artifact — invitation
+    // closes withdraw, application closes reject or decline.
+    if (
+      (entry.action === "withdrawn" || entry.action === "rejected" || entry.action === "declined") &&
+      isMultipathSupersededReason(entry.reason)
+    ) {
+      return entry.action === "withdrawn" ? "Invitation auto-closed" : "Application auto-closed";
+    }
     if (entry.action === "joined" || entry.action === "approved") {
       if (entry.invitation_id != null) {
         // Queue-accepted interest restores the membership: someone else

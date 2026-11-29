@@ -4,7 +4,8 @@
  * qualifier (Application submitted/expired/approved, Invitation sent/
  * expired/accepted). Join_request rows carrying reapplied_from_request_id
  * render "Application reapplied"; agency decisions render Application
- * approved (+ origin stem); restoration renders Reinstated; legacy machine
+ * approved (+ origin stem); restoration renders Reinstated; machine
+ * closures render Invitation/Application auto-closed; legacy machine
  * reasons never render as messages. All other shapes keep canonical labels.
  *
  * Run: pnpm exec tsx src/features/agencies/components/__tests__/timeline-labels.check.ts
@@ -261,6 +262,40 @@ assert(
   resolveTimelineLabel(entry({ source_type: "audit_event", action: "joined", invitation_id: 9 })) ===
     "Invitation accepted",
   "unknown actor falls through to Invitation accepted",
+);
+// Machine closures (U-055): close actions carrying the multipath
+// marker render auto-closed, qualified by artifact — invitation
+// closes withdraw, application closes reject or decline. Human
+// closes keep their canonical labels.
+assert(
+  resolveTimelineLabel(entry({ source_type: "audit_event", action: "withdrawn", reason: "SYS_CLOSE:INVITE_ACCEPT" })) ===
+    "Invitation auto-closed",
+  "coded invitation close renders Invitation auto-closed",
+);
+assert(
+  resolveTimelineLabel(entry({ source_type: "audit_event", action: "withdrawn", reason: "Auto-closed: membership resolved through another path." })) ===
+    "Invitation auto-closed",
+  "prose invitation close renders Invitation auto-closed",
+);
+assert(
+  resolveTimelineLabel(entry({ source_type: "audit_event", action: "rejected", reason: "SYS_CLOSE:JOIN_APPROVE" })) ===
+    "Application auto-closed",
+  "coded application close renders Application auto-closed",
+);
+assert(
+  resolveTimelineLabel(entry({ source_type: "audit_event", action: "declined", reason: "SYS_CLOSE:JOIN_APPROVE" })) ===
+    "Application auto-closed",
+  "coded review close renders Application auto-closed",
+);
+assert(
+  resolveTimelineLabel(entry({ source_type: "audit_event", action: "withdrawn", reason: "Agency withdrew the invitation" })) ===
+    "Withdrawn",
+  "human withdraw keeps Withdrawn",
+);
+assert(
+  resolveTimelineLabel(entry({ source_type: "audit_event", action: "rejected", reason: "No fit" })) ===
+    "Rejected",
+  "human rejection keeps Rejected",
 );
 
 if (failures > 0) {
