@@ -62,6 +62,29 @@ assert(
   "rejected invitation card routes ambient through the central dispatcher",
 );
 
+// 4. Tier 2b shape (lead R1): invitation Rejected sections render the
+//    rich tier on both sides — rows carry their reasons/messages, the
+//    join Rejected shape — never the plain-text simple tier.
+assert(
+  rejectedBranch.includes('tier="rich"') && !rejectedBranch.includes('tier="simple"'),
+  "seeker rejected sections render the rich tier only",
+);
+const agencySource = readFileSync(
+  join(process.cwd(), "src", "features", "agencies", "components", "AgencyMembersClient.tsx"),
+  "utf8",
+);
+const agencyRejectedStart = agencySource.indexOf('invitationSubTab === "rejected"');
+const agencyExpiredStart = agencySource.indexOf('invitationSubTab === "expired"', agencyRejectedStart);
+assert(
+  agencyRejectedStart !== -1 && agencyExpiredStart !== -1 && agencyExpiredStart > agencyRejectedStart,
+  "agency rejected invitation branch bounds found",
+);
+const agencyRejectedBranch = agencySource.slice(agencyRejectedStart, agencyExpiredStart);
+assert(
+  agencyRejectedBranch.includes('tier="rich"') && !agencyRejectedBranch.includes('tier="simple"'),
+  "agency rejected sections render the rich tier only",
+);
+
 if (failures > 0) {
   console.error(`\n${failures} assertion(s) failed`);
   process.exit(1);

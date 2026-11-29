@@ -1982,7 +1982,9 @@ export function AgencyMembersClient() {
                   rejectedInvitationGroups.map((group) => {
                     const member = group.userId != null ? historyMemberById.get(group.userId) : undefined;
                     // U-054: one card per invitee with a per-invitation
-                    // section each; the count equals all rows.
+                    // section each; the count equals all rows. Sections
+                    // render the rich tier: Rejected is message-bearing
+                    // (Tier 2b), the join Rejected shape.
                     const invitationTimelines = group.invitations.map((invitation) => {
                       const subsequent = getInvitationSubsequentApplications(
                         invitation,
@@ -2049,7 +2051,7 @@ export function AgencyMembersClient() {
                         {invitationTimelines.map(({ invitation, history }) => (
                           <div key={invitation.invitation_id} className="mt-3 space-y-2">
                             <MembershipTimeline
-                              tier="simple"
+                              tier="rich"
                               history={history}
                               showHeader={false}
                             />
