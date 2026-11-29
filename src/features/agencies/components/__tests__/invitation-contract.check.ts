@@ -908,7 +908,7 @@ assert(
     kind: "invitation",
     resolution: "accepted",
     agencyName: "Beta",
-  }) === "This invitation was resolved in Accepted. Beta accepted your membership.",
+  }) === "This invitation was resolved in Accepted. Membership created with Beta.",
   "resolved copy is verbatim for seeker accept",
 );
 assert(
@@ -917,8 +917,13 @@ assert(
     kind: "application",
     resolution: "approved",
     agencyName: "Beta",
-  }) === "This application was resolved in Approved. Beta approved your membership.",
+  }) === "This application was resolved in Approved. Membership created with Beta.",
   "resolved copy is verbatim for seeker approve",
+);
+assert(
+  resolveMultipathResolvedCopy({ viewerIsApplicant: true, kind: "invitation", resolution: "accepted" }) ===
+    "This invitation was resolved in Accepted. Membership created with the agency.",
+  "resolved copy falls back to the agency mid-sentence",
 );
 assert(
   resolveMultipathResolvedCopy({
@@ -1010,7 +1015,7 @@ const shortCircuit = resolvePairAmbientForRecords(
       : { kind: "invitation-expired", viewerIsApplicant: true, agencyName: "Beta", requestedAt: "2026-11-01T10:00:00Z", requestedBy: 7, inviteeId: 7 },
 );
 assert(
-  shortCircuit?.ambient.text === "This invitation was resolved in Accepted. Beta accepted your membership.",
+  shortCircuit?.ambient.text === "This invitation was resolved in Accepted. Membership created with Beta.",
   "resolved newest row short-circuits older pending rows",
 );
 
@@ -1058,7 +1063,7 @@ const rejectedShortCircuit = resolvePairAmbientForRecords(
       : { kind: "invitation-rejected", viewerIsApplicant: true, agencyName: "Beta" },
 );
 assert(
-  rejectedShortCircuit?.ambient.text === "This invitation was resolved in Accepted. Beta accepted your membership.",
+  rejectedShortCircuit?.ambient.text === "This invitation was resolved in Accepted. Membership created with Beta.",
   "resolved row short-circuits the rejected ambient (finding 4)",
 );
 

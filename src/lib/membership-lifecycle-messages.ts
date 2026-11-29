@@ -575,16 +575,16 @@ export function resolvePendingDuplicateToast(
 /* Resolved-elsewhere copy lives HERE ONLY (U-055). Rows the multipath
    closer retired render this instead of any ambient or CTA. The table
    names the resolving tab from the resolution (never parsed text);
-   verbs follow U-053 (agency decides approved, seeker agrees accepted).
-   Restoration ("reinstated") has no marker producer — reinstatement
-   paths are not multipath triggers — so no arm exists yet; add one with
-   its marker if that ever changes. */
+   the seeker sentence names the created membership with no resolved
+   verb (lead staging correction). Restoration ("reinstated") has no
+   marker producer — reinstatement paths are not multipath triggers —
+   so no arm exists yet; add one with its marker if that ever changes. */
 export type MultipathResolvedKind = "application" | "invitation" | "reconsideration";
 export type MultipathCopyResolution = "accepted" | "approved";
 
-const MULTIPATH_RESOLUTION_COPY: Record<MultipathCopyResolution, { tab: string; verb: string }> = {
-  accepted: { tab: "Accepted", verb: "accepted" },
-  approved: { tab: "Approved", verb: "approved" },
+const MULTIPATH_RESOLUTION_TAB: Record<MultipathCopyResolution, string> = {
+  accepted: "Accepted",
+  approved: "Approved",
 };
 
 export function resolveMultipathResolvedCopy(params: {
@@ -594,9 +594,9 @@ export function resolveMultipathResolvedCopy(params: {
   agencyName?: string | null;
   seekerName?: string | null;
 }): string {
-  const { tab, verb } = MULTIPATH_RESOLUTION_COPY[params.resolution];
+  const tab = MULTIPATH_RESOLUTION_TAB[params.resolution];
   return params.viewerIsApplicant
-    ? `This ${params.kind} was resolved in ${tab}. ${params.agencyName ?? "The agency"} ${verb} your membership.`
+    ? `This ${params.kind} was resolved in ${tab}. Membership created with ${params.agencyName ?? "the agency"}.`
     : `This ${params.kind} was resolved in ${tab}. ${params.seekerName ?? "This seeker"} is now a member.`;
 }
 
