@@ -6,9 +6,10 @@
  * render "Application reapplied"; agency decisions render Application
  * approved (+ origin stem); restoration renders Reinstated; machine
  * closures render Invitation/Application auto-closed; reactivation rows
- * qualify by artifact (Invitation vs Application reactivation
- * requested/accepted); legacy machine reasons never render as messages.
- * All other shapes keep canonical labels.
+ * qualify by artifact outside parent tabs (Invitation vs Application
+ * reactivation requested/accepted/rejected, Invitation vs Application
+ * reactivated) and render bare under a scope; legacy machine reasons
+ * never render as messages. All other shapes keep canonical labels.
  *
  * Run: pnpm exec tsx src/features/agencies/components/__tests__/timeline-labels.check.ts
  */
@@ -245,8 +246,23 @@ assert(
 );
 assert(
   resolveTimelineLabel(entry({ source_type: "audit_event", action: "reactivation_rejected" })) ===
-    "Reactivation rejected",
-  "declined interest renders Reactivation rejected",
+    "Application reactivation rejected",
+  "declined interest without invitation context renders Application reactivation rejected",
+);
+assert(
+  resolveTimelineLabel(entry({ source_type: "audit_event", action: "reactivation_rejected", invitation_id: 9 })) ===
+    "Invitation reactivation rejected",
+  "declined interest with invitation context renders Invitation reactivation rejected",
+);
+assert(
+  resolveTimelineLabel(entry({ source_type: "audit_event", action: "reactivated" })) ===
+    "Application reactivated",
+  "reactivated without invitation context renders Application reactivated",
+);
+assert(
+  resolveTimelineLabel(entry({ source_type: "audit_event", action: "reactivated", invitation_id: 9 })) ===
+    "Invitation reactivated",
+  "reactivated with invitation context renders Invitation reactivated",
 );
 assert(
   resolveTimelineLabel(entry({ source_type: "audit_event", action: "rejected" })) === "Rejected",
@@ -367,6 +383,16 @@ assert(
   resolveTimelineLabel(entry({ source_type: "audit_event", action: "joined" }), "invitation") === "Application approved" &&
     resolveTimelineLabel(entry({ source_type: "audit_event", action: "expired", invitation_id: 7 }), "application") === "Invitation expired",
   "non-reactivation labels ignore scope",
+);
+assert(
+  resolveTimelineLabel(entry({ source_type: "audit_event", action: "reactivation_rejected", invitation_id: 9 }), "invitation") ===
+    "Reactivation rejected",
+  "scoped declined interest renders bare",
+);
+assert(
+  resolveTimelineLabel(entry({ source_type: "audit_event", action: "reactivated", invitation_id: 9 }), "invitation") ===
+    "Reactivated",
+  "scoped reactivated renders bare",
 );
 
 if (failures > 0) {

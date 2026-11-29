@@ -143,10 +143,11 @@ const REDUNDANT_ACTIONS = new Set(["joined", "submitted"]);
    disambiguates) and artifact-qualified outside it (History and
    other mixed surfaces need the origin): the labelScope param
    carries the ambient lifecycle, and omitted scope means mixed, so
-   unknown surfaces stay unambiguous. Requested/accepted rows read
-   Invitation vs Application by invitation context when unscoped;
-   annotated accepts render Invitation reactivation accepted.
-   Origin arrives annotated on the entry
+   unknown surfaces stay unambiguous. Requested/accepted/rejected
+   rows read Invitation vs Application reactivation by invitation
+   context when unscoped (reactivated reads Invitation vs Application
+   reactivated); annotated accepts render Invitation reactivation
+   accepted. Origin arrives annotated on the entry
    (annotateApprovalOrigins); invitation origin derives from invitation_id
    (C2); fresh/origin-less renders the qualified verb. The audit action
    enum is unchanged (U-014 pattern). Never render "Invitation accepted"
@@ -224,8 +225,19 @@ export function resolveTimelineLabel(
     // means mixed, so unknown surfaces stay unambiguous. Unscoped rows
     // read Invitation vs Application by invitation context, like
     // expired rows.
-    if (entry.action === "reactivation_requested" || entry.action === "reactivation_accepted") {
-      const verb = entry.action === "reactivation_requested" ? "requested" : "accepted";
+    if (entry.action === "reactivated") {
+      if (labelScope != null) return "Reactivated";
+      return entry.invitation_id != null ? "Invitation reactivated" : "Application reactivated";
+    }
+    if (
+      entry.action === "reactivation_requested" ||
+      entry.action === "reactivation_accepted" ||
+      entry.action === "reactivation_rejected"
+    ) {
+      const verb =
+        entry.action === "reactivation_requested" ? "requested"
+        : entry.action === "reactivation_accepted" ? "accepted"
+        : "rejected";
       if (labelScope == null) {
         return entry.invitation_id != null
           ? `Invitation reactivation ${verb}`
