@@ -1255,6 +1255,20 @@ export function timelineEntryKey(entry: {
   return `${entry.source_type}:${entry.action ?? "row"}:${entry.timestamp}`;
 }
 
+/* Timeline twin-exclusion lives HERE ONLY (one differencing rule).
+   Invitation Expired/Withdrawn cards compose decision rows (from the
+   invitation-scoped feed) plus downstream rows (from member history);
+   a same-record accept lands in BOTH feeds. The downstream twin drops
+   by U-033 key so the winning event renders once. Sibling wins (other
+   invitation, or none) never match a decision key and always ride. */
+export function excludeTimelineTwins(
+  rows: MembershipTimelineEntry[],
+  excluded: MembershipTimelineEntry[],
+): MembershipTimelineEntry[] {
+  const excludedKeys = new Set(excluded.map((entry) => timelineEntryKey(entry)));
+  return rows.filter((entry) => !excludedKeys.has(timelineEntryKey(entry)));
+}
+
 /* Shared agency request-cycle grouping lives HERE ONLY (canonical
    membershipHistory module). Groups are anchored by users carrying the
    given anchor; member rows follow the anchor kind: cancelled/rejected

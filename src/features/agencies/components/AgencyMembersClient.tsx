@@ -65,6 +65,7 @@ import {
 import {
   annotateReactivationAcceptedJoins,
   countDistinctEntities,
+  excludeTimelineTwins,
   getApprovedRequestCycleHistory,
   getInvitationDecisionResults,
   getInvitationPostAnchorDownstreamEvents,
@@ -2104,13 +2105,14 @@ export function AgencyMembersClient() {
                     // is downstream record, never the badge (finding 3).
                     const invitationHistories = group.invitations.map((invitation) => {
                       const feed = expiredInvitationEventsById.get(invitation.invitation_id) ?? [];
-                      const history = [
-                        ...resolveInvitationColumnTimeline(invitation),
-                        ...getInvitationDecisionResults(feed, invitation),
-                      ];
+                      const decision = getInvitationDecisionResults(feed, invitation);
                       // Resolve rule: a later membership on the pair (sibling
                       // accept/approve after this row's expiry) flips the
-                      // ambient to resolved wording instead of stale pending.
+                      // ambient to resolved wording instead of stale pending —
+                      // and rides the card as downstream record, so the
+                      // winning event renders beside the finality rows (the
+                      // same-record twin already in the decision rows is
+                      // excluded by key, never rendered twice).
                       const downstream = getInvitationPostAnchorDownstreamEvents(
                         expiredMemberHistoryByInvitationId.get(invitation.invitation_id) ?? [],
                         {
@@ -2120,6 +2122,11 @@ export function AgencyMembersClient() {
                         },
                         { viewerUserId: user?.user_id ?? null, viewerIsApplicant: false },
                       );
+                      const history = [
+                        ...resolveInvitationColumnTimeline(invitation),
+                        ...decision,
+                        ...excludeTimelineTwins(downstream, decision),
+                      ];
                       return {
                         invitation,
                         history,
@@ -2212,13 +2219,14 @@ export function AgencyMembersClient() {
                     // status (history rows may outlive their tab status).
                     const invitationHistories = group.invitations.map((invitation) => {
                       const feed = withdrawnInvitationEventsById.get(invitation.invitation_id) ?? [];
-                      const history = [
-                        ...resolveInvitationColumnTimeline(invitation),
-                        ...getInvitationDecisionResults(feed, invitation),
-                      ];
+                      const decision = getInvitationDecisionResults(feed, invitation);
                       // Resolve rule: a later membership on the pair (sibling
                       // accept/approve after this row's withdrawal) flips the
-                      // ambient to resolved wording instead of stale standing.
+                      // ambient to resolved wording instead of stale standing —
+                      // and rides the card as downstream record, so the
+                      // winning event renders beside the lifecycle rows (the
+                      // same-record twin already in the decision rows is
+                      // excluded by key, never rendered twice).
                       const downstream = getInvitationPostAnchorDownstreamEvents(
                         withdrawnMemberHistoryByInvitationId.get(invitation.invitation_id) ?? [],
                         {
@@ -2228,6 +2236,11 @@ export function AgencyMembersClient() {
                         },
                         { viewerUserId: user?.user_id ?? null, viewerIsApplicant: false },
                       );
+                      const history = [
+                        ...resolveInvitationColumnTimeline(invitation),
+                        ...decision,
+                        ...excludeTimelineTwins(downstream, decision),
+                      ];
                       return {
                         invitation,
                         history,

@@ -34,6 +34,7 @@ import {
 import {
   annotateReactivationAcceptedJoins,
   countDistinctEntities,
+  excludeTimelineTwins,
   getAcceptedInvitationDownstreamEvents,
   getInvitationDecisionResults,
   getInvitationPostAnchorDownstreamEvents,
@@ -1165,6 +1166,23 @@ assert(
       "Membership resolved through approved application" &&
     (resolveMachineCloseReasonText(resolveMultipathResolution("No fit")) ?? "No fit") === "No fit",
   "composed marker-to-words mapping covers codes, prose, and persons",
+);
+
+// 30. Downstream twin-exclusion: a same-record accept lands in both
+//     the invitation feed (decision rows) and member history
+//     (downstream) — the downstream twin drops by key so the winning
+//     event renders once. Sibling wins never match and always ride.
+const twinDecision = [
+  feedEntry({ id: 61, action: "joined", invitation_id: 9, timestamp: "2026-11-05T10:00:00Z" }),
+];
+const twinDownstream = [
+  feedEntry({ id: 61, action: "joined", invitation_id: 9, timestamp: "2026-11-05T10:00:00Z" }),
+  feedEntry({ id: 62, action: "revoked", timestamp: "2026-11-06T10:00:00Z" }),
+];
+assert(
+  excludeTimelineTwins(twinDownstream, twinDecision).map((e) => e.id).join(",") === "62" &&
+    excludeTimelineTwins(twinDownstream, []).length === 2,
+  "downstream twins of decision rows drop by key; the rest ride",
 );
 
 // 28. Join-expired pair verdict: the row's own marker, then past its
