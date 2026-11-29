@@ -295,6 +295,30 @@ assert(
   cancelledImmune.entries.every((e) => (e as { multipathResolution?: string }).multipathResolution == null),
   "superseded rejected rows never enter cancelled lineage",
 );
+// Machine-code closes (SYS_CLOSE:*) exclude exactly like the prose
+// pair: never a real rejection, reason suppressed, resolution
+// annotated for the tier notice.
+const codeClosed = resolveCumulativeRequestLifecycleTimeline(
+  [
+    request({ join_request_id: 74, status: "rejected", rejection_reason: "No fit", decided_at: "2026-09-02T10:00:00Z" }),
+    request({
+      join_request_id: 75,
+      status: "rejected",
+      rejection_reason: "SYS_CLOSE:JOIN_APPROVE",
+      submitted_at: "2026-09-10T10:00:00Z",
+      created_at: "2026-09-10T10:00:00Z",
+      decided_at: "2026-09-11T10:00:00Z",
+    }),
+  ],
+  { kind: "rejected" },
+);
+const codeClosedRow = codeClosed.entries.find((e) => e.action === "rejected" && e.timestamp === "2026-09-11T10:00:00Z");
+assert(
+  codeClosed.terminal === false &&
+    codeClosedRow?.reason == null &&
+    (codeClosedRow as { multipathResolution?: string }).multipathResolution === "approved",
+  "code-closed joins never count as real rejections",
+);
 
 if (failures > 0) {
   console.error(`\n${failures} assertion(s) failed`);

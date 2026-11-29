@@ -862,21 +862,29 @@ assert(
   "fallback resolves the newest actionable row with its ambient",
 );
 
-// 21. Multipath supersession (U-055): the locked marker set matches
-//     exactly, resolutions map per resolver, and the resolved-elsewhere
-//     copy is verbatim per viewer.
+// 21. Multipath supersession (U-055): the locked marker set (machine
+//     codes plus the transitional prose pair) matches exactly,
+//     resolutions map per resolver, and the resolved-elsewhere copy is
+//     verbatim per viewer.
 const RESOLVED_MARKER = "Auto-closed: membership resolved through another path.";
 const APPROVED_MARKER = "Auto-closed: membership approved through another path.";
+const INVITE_ACCEPT_CODE = "SYS_CLOSE:INVITE_ACCEPT";
+const JOIN_APPROVE_CODE = "SYS_CLOSE:JOIN_APPROVE";
 assert(
   isMultipathSupersededReason(RESOLVED_MARKER) &&
     isMultipathSupersededReason(APPROVED_MARKER) &&
+    isMultipathSupersededReason(INVITE_ACCEPT_CODE) &&
+    isMultipathSupersededReason(JOIN_APPROVE_CODE) &&
     !isMultipathSupersededReason("Agency withdrew the invitation") &&
+    !isMultipathSupersededReason("SYS_CLOSE:OTHER") &&
     !isMultipathSupersededReason(null),
-  "marker set matches exactly the two locked reasons",
+  "marker set matches exactly the codes plus the prose pair",
 );
 assert(
   resolveMultipathResolution(RESOLVED_MARKER) === "accepted" &&
     resolveMultipathResolution(APPROVED_MARKER) === "approved" &&
+    resolveMultipathResolution(INVITE_ACCEPT_CODE) === "accepted" &&
+    resolveMultipathResolution(JOIN_APPROVE_CODE) === "approved" &&
     resolveMultipathResolution("No fit") === null,
   "marker resolves to its winning resolver (accept vs approve)",
 );
@@ -884,6 +892,9 @@ assert(
   resolveInvitationMultipathResolution([
     feedEntry({ id: 1, action: "withdrawn", reason: APPROVED_MARKER }),
   ]) === "approved" &&
+    resolveInvitationMultipathResolution([
+      feedEntry({ id: 3, action: "withdrawn", reason: INVITE_ACCEPT_CODE }),
+    ]) === "accepted" &&
     resolveInvitationMultipathResolution([
       feedEntry({ id: 2, action: "withdrawn", reason: "Agency withdrew the invitation" }),
     ]) === null &&

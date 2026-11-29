@@ -975,17 +975,25 @@ export interface CumulativeRequestMatch {
   cycle_number?: number | null;
 }
 
-/* Multipath supersession markers (U-055 cross-repo contract — exact
-   strings copied from backend agencies.py MULTIPATH_CLOSE_REASON and
-   MULTIPATH_CLOSE_REASON_APPROVE). Every row closed by
-   _close_multipath_pending_rows carries exactly one: the plain reason
-   when invitation-accept resolved the pair, the approve reason when
-   join-approve did. Frontend exact-matches the set (isLegacyMachineReason
-   precedent) to exclude superseded rows from U-034b counting and CTAs.
-   Never reword without a coordinated change. */
+/* Multipath supersession markers (U-055 cross-repo contract). Closing
+   audit rows and closed-row reason fields carry exactly one machine
+   code: SYS_CLOSE:INVITE_ACCEPT when invitation-accept resolved the
+   pair, SYS_CLOSE:JOIN_APPROVE when join-approve did. The original
+   prose pair is still matched (transition — staging and production
+   hold zero marker rows, so purely defensive). Frontend exact-matches
+   the set (isLegacyMachineReason precedent) to exclude superseded
+   rows from U-034b counting and CTAs. Never reword without a
+   coordinated change. */
 const MULTIPATH_SUPERSEDED_REASONS: ReadonlySet<string> = new Set([
   "Auto-closed: membership resolved through another path.",
   "Auto-closed: membership approved through another path.",
+  "SYS_CLOSE:INVITE_ACCEPT",
+  "SYS_CLOSE:JOIN_APPROVE",
+]);
+
+const MULTIPATH_APPROVE_REASONS: ReadonlySet<string> = new Set([
+  "Auto-closed: membership approved through another path.",
+  "SYS_CLOSE:JOIN_APPROVE",
 ]);
 
 export function isMultipathSupersededReason(reason: string | null | undefined): boolean {
@@ -996,7 +1004,7 @@ export type MultipathResolution = "accepted" | "approved";
 
 export function resolveMultipathResolution(reason: string | null | undefined): MultipathResolution | null {
   if (reason == null || !MULTIPATH_SUPERSEDED_REASONS.has(reason)) return null;
-  return reason === "Auto-closed: membership approved through another path." ? "approved" : "accepted";
+  return MULTIPATH_APPROVE_REASONS.has(reason) ? "approved" : "accepted";
 }
 
 /* Multipath invitation scan lives HERE ONLY (one scan). Invitations carry
