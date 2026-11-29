@@ -1656,23 +1656,24 @@ export function MyJoinRequestsClient() {
               </div>
             ) : (
               expiredRequestGroups.map((group) => {
-                // U-054: one card, one merged timeline (single reveal),
-                // one ambient, one action slot — from the latest
-                // ACTIONABLE record (group order ascends, so the scan
-                // runs newest-first explicitly). Rows are expired-lifecycle
-                // scoped (U-054 §2); the cover note rides its submitted
-                // anchor via the shared tier slot.
-                const history = group.requests.flatMap((request) =>
-                  resolveExpiredNarrativeTimeline(
+                // U-054: one card per agency — header, one ambient plus
+                // one action slot from the latest record, then one
+                // simple-tier timeline per request, all newest-first.
+                // Mirrors the invitation Expired skeleton exactly
+                // (lead E1); rows are expired-lifecycle scoped
+                // (U-054 §2). Cover notes are not rendered here (the
+                // simple tier carries no message slots); they surface
+                // on the same request's other tabs.
+                const requestHistories = [...group.requests].reverse().map((request) => ({
+                  request,
+                  stage: resolveJoinRequestReactivationStage(request, user?.user_id ?? null, true),
+                  history: resolveExpiredNarrativeTimeline(
                     request,
                     { viewerUserId: user?.user_id ?? null, viewerIsApplicant: true },
                   ),
-                );
-                const orderedStages = [...group.requests].reverse().map((request) => ({
-                  request,
-                  stage: resolveJoinRequestReactivationStage(request, user?.user_id ?? null, true),
                 }));
-                const resolved = resolvePairAmbientForRecords(orderedStages, ({ request, stage }) => {
+                const rowTotal = requestHistories.reduce((n, t) => n + t.history.length, 0);
+                const resolved = resolvePairAmbientForRecords(requestHistories, ({ request, stage }) => {
                   // Resolve rule: an approved-with-expired-history row
                   // resolves the pair — older pending requests are moot
                   // and must not render above it. (Rejected rows resolve
@@ -1708,19 +1709,17 @@ export function MyJoinRequestsClient() {
                         name={group.agencyName}
                         verified={group.requests[0]?.is_verified}
                         applicationStatus={resolveExpiredPairBadgeStatus()}
-                        eventCount={history.length}
+                        eventCount={rowTotal}
                         href={resolveAgencyHref(group.agencyId)}
                       />
                       {ambient ? (
                         <PairAmbientText text={ambient.text} tone={ambient.tone} size="sm" />
                       ) : null}
-                      <MembershipTimeline
-                        tier="rich"
-                        history={history}
-                        showHeader={false}
-                        emptyTitle="No events"
-                        emptyDescription=""
-                      />
+                      {requestHistories.map(({ request, history }) => (
+                        <div key={request.join_request_id} className="mt-3 space-y-2">
+                          <MembershipTimeline tier="simple" history={history} showHeader={false} />
+                        </div>
+                      ))}
                       {resolved != null && resolved.row.stage === "agency_requested" ? (
                         <div className="flex flex-wrap items-center gap-2">
                           <Button

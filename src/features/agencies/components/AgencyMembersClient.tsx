@@ -1307,22 +1307,24 @@ export function AgencyMembersClient() {
                   <div className="space-y-4">
                     {expiredCycleGroups.map((group) => {
                       const member = historyMemberById.get(group.userId);
-                      // U-054: one card, one merged timeline (single reveal),
-                      // one ambient, one action slot — from the latest
-                      // ACTIONABLE record (group order ascends, so the scan
-                      // runs newest-first explicitly). Rows are
-                      // expired-lifecycle scoped (U-054 §2).
-                      const history = group.requests.flatMap((request) =>
-                        resolveExpiredNarrativeTimeline(
+                      // U-054: one card per seeker — header, one ambient plus
+                      // one action slot from the latest record, then one
+                      // simple-tier timeline per request, all newest-first.
+                      // Mirrors the invitation Expired skeleton exactly
+                      // (lead E1); rows are expired-lifecycle scoped
+                      // (U-054 §2). Cover notes are not rendered here (the
+                      // simple tier carries no message slots); they surface
+                      // on the same request's other tabs.
+                      const requestHistories = [...group.requests].reverse().map((request) => ({
+                        request,
+                        stage: resolveJoinRequestReactivationStage(request, user?.user_id ?? null, false),
+                        history: resolveExpiredNarrativeTimeline(
                           request,
                           { viewerUserId: user?.user_id ?? null, viewerIsApplicant: false },
                         ),
-                      );
-                      const orderedStages = [...group.requests].reverse().map((request) => ({
-                        request,
-                        stage: resolveJoinRequestReactivationStage(request, user?.user_id ?? null, false),
                       }));
-                      const resolved = resolvePairAmbientForRecords(orderedStages, ({ request, stage }) => {
+                      const rowTotal = requestHistories.reduce((n, t) => n + t.history.length, 0);
+                      const resolved = resolvePairAmbientForRecords(requestHistories, ({ request, stage }) => {
                         // Resolve rule: an approved-with-expired-history row
                         // resolves the pair — older pending requests are
                         // moot and must not render above it. (Rejected rows
@@ -1364,7 +1366,7 @@ export function AgencyMembersClient() {
                           lastSeen={member?.lastSeen}
                           qualifiers={member?.qualifiers}
                           applicationStatus={resolveExpiredPairBadgeStatus()}
-                          eventCount={history.length}
+                          eventCount={rowTotal}
                           href={resolvePersonProfileHref(member?.profileId)}
                         />
                         {ambient ? (
@@ -1372,15 +1374,11 @@ export function AgencyMembersClient() {
                             <PairAmbientText text={ambient.text} tone={ambient.tone} size="xs" />
                           </div>
                         ) : null}
-                        <div className="mt-3 space-y-2">
-                          <MembershipTimeline
-                            tier="rich"
-                            history={history}
-                            showHeader={false}
-                            emptyTitle="No events"
-                            emptyDescription=""
-                          />
-                        </div>
+                        {requestHistories.map(({ request, history }) => (
+                          <div key={request.join_request_id} className="mt-3 space-y-2">
+                            <MembershipTimeline tier="simple" history={history} showHeader={false} />
+                          </div>
+                        ))}
                         {resolved != null && resolved.row.stage === "initial" ? (
                           <div className="mt-3 space-y-2">
                             <Button
