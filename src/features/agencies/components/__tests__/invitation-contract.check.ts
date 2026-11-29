@@ -876,11 +876,15 @@ const RESOLVED_MARKER = "Auto-closed: membership resolved through another path."
 const APPROVED_MARKER = "Auto-closed: membership approved through another path.";
 const INVITE_ACCEPT_CODE = "SYS_CLOSE:INVITE_ACCEPT";
 const JOIN_APPROVE_CODE = "SYS_CLOSE:JOIN_APPROVE";
+const REINSTATE_CODE = "SYS_CLOSE:REINSTATE";
+const BLOCK_CODE = "SYS_CLOSE:BLOCK";
 assert(
   isMultipathSupersededReason(RESOLVED_MARKER) &&
     isMultipathSupersededReason(APPROVED_MARKER) &&
     isMultipathSupersededReason(INVITE_ACCEPT_CODE) &&
     isMultipathSupersededReason(JOIN_APPROVE_CODE) &&
+    isMultipathSupersededReason(REINSTATE_CODE) &&
+    isMultipathSupersededReason(BLOCK_CODE) &&
     !isMultipathSupersededReason("Agency withdrew the invitation") &&
     !isMultipathSupersededReason("SYS_CLOSE:OTHER") &&
     !isMultipathSupersededReason(null),
@@ -891,8 +895,10 @@ assert(
     resolveMultipathResolution(APPROVED_MARKER) === "approved" &&
     resolveMultipathResolution(INVITE_ACCEPT_CODE) === "accepted" &&
     resolveMultipathResolution(JOIN_APPROVE_CODE) === "approved" &&
+    resolveMultipathResolution(REINSTATE_CODE) === "reinstated" &&
+    resolveMultipathResolution(BLOCK_CODE) === "blocked" &&
     resolveMultipathResolution("No fit") === null,
-  "marker resolves to its winning resolver (accept vs approve)",
+  "marker resolves to its winning resolver (accept vs approve vs reinstated vs blocked)",
 );
 assert(
   resolveInvitationMultipathResolution([
@@ -947,6 +953,42 @@ assert(
     seekerName: "Zed",
   }) === "This application was resolved in Approved. Zed is now a member.",
   "resolved copy is verbatim for agency approve",
+);
+assert(
+  resolveMultipathResolvedCopy({
+    viewerIsApplicant: true,
+    kind: "application",
+    resolution: "reinstated",
+    agencyName: "Beta",
+  }) === "This application was reinstated. Membership is active again.",
+  "resolved copy is verbatim for seeker reinstatement",
+);
+assert(
+  resolveMultipathResolvedCopy({
+    viewerIsApplicant: false,
+    kind: "application",
+    resolution: "reinstated",
+    seekerName: "Zed",
+  }) === "This application was reinstated. Zed is a member again.",
+  "resolved copy is verbatim for agency reinstatement",
+);
+assert(
+  resolveMultipathResolvedCopy({
+    viewerIsApplicant: true,
+    kind: "invitation",
+    resolution: "blocked",
+    agencyName: "Beta",
+  }) === "This invitation was blocked. No further action is available.",
+  "resolved copy is verbatim for seeker block",
+);
+assert(
+  resolveMultipathResolvedCopy({
+    viewerIsApplicant: false,
+    kind: "invitation",
+    resolution: "blocked",
+    seekerName: "Zed",
+  }) === "This invitation was blocked. Zed is blocked.",
+  "resolved copy is verbatim for agency block",
 );
 assert(
   pendingDuplicateNounForKind("join_request") === "application" &&
@@ -1174,6 +1216,11 @@ assert(
     resolveMachineCloseReasonText("approved", { reactivated: true }) ===
       "Membership resolved through approved application",
   "reactivated flavor applies to invitation accepts only, never approvals",
+);
+assert(
+  resolveMachineCloseReasonText("reinstated") === "Membership reinstated and active" &&
+    resolveMachineCloseReasonText("blocked") === "Membership blocked. No further action is available",
+  "reinstatement and block reason lines state what happened plus current state",
 );
 const flavoredFeed = [
   feedEntry({ id: 71, action: "withdrawn", reason: "SYS_CLOSE:INVITE_ACCEPT", timestamp: "2026-11-05T10:00:00Z" }),

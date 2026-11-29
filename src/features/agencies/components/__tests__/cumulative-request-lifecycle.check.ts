@@ -319,6 +319,41 @@ assert(
     (codeClosedRow as { multipathResolution?: string }).multipathResolution === "approved",
   "code-closed joins never count as real rejections",
 );
+// Extension codes (REINSTATE/BLOCK) exclude exactly like the original
+// pair: never a real rejection, reason suppressed, resolution
+// annotated for the tier notice.
+const extensionClosed = resolveCumulativeRequestLifecycleTimeline(
+  [
+    request({ join_request_id: 76, status: "rejected", rejection_reason: "No fit", decided_at: "2026-09-02T10:00:00Z" }),
+    request({
+      join_request_id: 77,
+      status: "rejected",
+      rejection_reason: "SYS_CLOSE:REINSTATE",
+      submitted_at: "2026-09-10T10:00:00Z",
+      created_at: "2026-09-10T10:00:00Z",
+      decided_at: "2026-09-11T10:00:00Z",
+    }),
+    request({
+      join_request_id: 78,
+      status: "rejected",
+      rejection_reason: "SYS_CLOSE:BLOCK",
+      submitted_at: "2026-09-12T10:00:00Z",
+      created_at: "2026-09-12T10:00:00Z",
+      decided_at: "2026-09-13T10:00:00Z",
+    }),
+  ],
+  { kind: "rejected" },
+);
+const reinstatedRow = extensionClosed.entries.find((e) => e.action === "rejected" && e.timestamp === "2026-09-11T10:00:00Z");
+const blockedRow = extensionClosed.entries.find((e) => e.action === "rejected" && e.timestamp === "2026-09-13T10:00:00Z");
+assert(
+  extensionClosed.terminal === false &&
+    reinstatedRow?.reason == null &&
+    (reinstatedRow as { multipathResolution?: string }).multipathResolution === "reinstated" &&
+    blockedRow?.reason == null &&
+    (blockedRow as { multipathResolution?: string }).multipathResolution === "blocked",
+  "reinstate/block-closed joins never count as real rejections",
+);
 
 if (failures > 0) {
   console.error(`\n${failures} assertion(s) failed`);

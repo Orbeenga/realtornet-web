@@ -1017,20 +1017,23 @@ export interface CumulativeRequestMatch {
   cycle_number?: number | null;
 }
 
-/* Multipath supersession markers (U-055 cross-repo contract). Closing
-   audit rows and closed-row reason fields carry exactly one machine
-   code: SYS_CLOSE:INVITE_ACCEPT when invitation-accept resolved the
-   pair, SYS_CLOSE:JOIN_APPROVE when join-approve did. The original
-   prose pair is still matched (transition — staging and production
-   hold zero marker rows, so purely defensive). Frontend exact-matches
-   the set (isLegacyMachineReason precedent) to exclude superseded
-   rows from U-034b counting and CTAs. Never reword without a
-   coordinated change. */
+/* Multipath supersession markers (U-055 cross-repo contract, extended).
+   Closing audit rows and closed-row reason fields carry exactly one
+   machine code: SYS_CLOSE:INVITE_ACCEPT (invitation-accept),
+   SYS_CLOSE:JOIN_APPROVE (join-approve), SYS_CLOSE:REINSTATE (review
+   accept that reinstated the member), SYS_CLOSE:BLOCK (terminal
+   block). The original prose pair is still matched (transition —
+   staging and production hold zero marker rows, so purely defensive).
+   Frontend exact-matches the set (isLegacyMachineReason precedent) to
+   exclude superseded rows from U-034b counting and CTAs. Never reword
+   without a coordinated change. */
 const MULTIPATH_SUPERSEDED_REASONS: ReadonlySet<string> = new Set([
   "Auto-closed: membership resolved through another path.",
   "Auto-closed: membership approved through another path.",
   "SYS_CLOSE:INVITE_ACCEPT",
   "SYS_CLOSE:JOIN_APPROVE",
+  "SYS_CLOSE:REINSTATE",
+  "SYS_CLOSE:BLOCK",
 ]);
 
 const MULTIPATH_APPROVE_REASONS: ReadonlySet<string> = new Set([
@@ -1042,10 +1045,12 @@ export function isMultipathSupersededReason(reason: string | null | undefined): 
   return reason != null && MULTIPATH_SUPERSEDED_REASONS.has(reason);
 }
 
-export type MultipathResolution = "accepted" | "approved";
+export type MultipathResolution = "accepted" | "approved" | "reinstated" | "blocked";
 
 export function resolveMultipathResolution(reason: string | null | undefined): MultipathResolution | null {
   if (reason == null || !MULTIPATH_SUPERSEDED_REASONS.has(reason)) return null;
+  if (reason === "SYS_CLOSE:REINSTATE") return "reinstated";
+  if (reason === "SYS_CLOSE:BLOCK") return "blocked";
   return MULTIPATH_APPROVE_REASONS.has(reason) ? "approved" : "accepted";
 }
 

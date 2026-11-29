@@ -572,17 +572,22 @@ export function resolvePendingDuplicateToast(
     : `${counterpartyName} already has a pending ${noun}.`;
 }
 
-/* Resolved-elsewhere copy lives HERE ONLY (U-055). Rows the multipath
-   closer retired render this instead of any ambient or CTA. The table
-   names the resolving tab from the resolution (never parsed text);
-   the seeker sentence names the created membership with no resolved
-   verb (lead staging correction). Restoration ("reinstated") has no
-   marker producer — reinstatement paths are not multipath triggers —
-   so no arm exists yet; add one with its marker if that ever changes. */
+/* Resolved-elsewhere copy lives HERE ONLY (U-055, extended). Rows the
+   multipath closer retired render this instead of any ambient or CTA.
+   Accept/approve resolutions name their tab (never parsed text); the
+   seeker sentence names the created membership with no resolved verb
+   (lead staging correction). Reinstatement and block have no
+   resolution tab, so they read as plain what-happened plus current
+   state — a blocked pair is terminal, so its sentence also closes the
+   next step ("no further action"). Every sentence states what
+   happened, the current state, and any next step — never generic. */
 export type MultipathResolvedKind = "application" | "invitation" | "reconsideration";
-export type MultipathCopyResolution = "accepted" | "approved";
+export type MultipathCopyResolution = "accepted" | "approved" | "reinstated" | "blocked";
 
-const MULTIPATH_RESOLUTION_TAB: Record<MultipathCopyResolution, string> = {
+const MULTIPATH_RESOLUTION_TAB: Record<
+  Exclude<MultipathCopyResolution, "reinstated" | "blocked">,
+  string
+> = {
   accepted: "Accepted",
   approved: "Approved",
 };
@@ -594,6 +599,16 @@ export function resolveMultipathResolvedCopy(params: {
   agencyName?: string | null;
   seekerName?: string | null;
 }): string {
+  if (params.resolution === "reinstated") {
+    return params.viewerIsApplicant
+      ? `This ${params.kind} was reinstated. Membership is active again.`
+      : `This ${params.kind} was reinstated. ${params.seekerName ?? "This seeker"} is a member again.`;
+  }
+  if (params.resolution === "blocked") {
+    return params.viewerIsApplicant
+      ? `This ${params.kind} was blocked. No further action is available.`
+      : `This ${params.kind} was blocked. ${params.seekerName ?? "This seeker"} is blocked.`;
+  }
   const tab = MULTIPATH_RESOLUTION_TAB[params.resolution];
   return params.viewerIsApplicant
     ? `This ${params.kind} was resolved in ${tab}. Membership created with ${params.agencyName ?? "the agency"}.`
@@ -619,6 +634,8 @@ export function resolveMachineCloseReasonText(
       ? "Membership resolved through reactivated invitation"
       : "Membership resolved through accepted invitation";
   }
+  if (resolution === "reinstated") return "Membership reinstated and active";
+  if (resolution === "blocked") return "Membership blocked. No further action is available";
   return "Membership resolved through approved application";
 }
 
