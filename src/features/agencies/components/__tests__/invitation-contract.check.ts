@@ -24,6 +24,7 @@ import {
   resolveInvitationWithdrawnInterestSeekerText,
   resolveInvitationWithdrawnSeekerText,
   resolveInviteeName,
+  resolveMachineCloseReasonText,
   resolveMultipathResolvedCopy,
   resolvePairAmbient,
   resolvePairAmbientForRecords,
@@ -1146,6 +1147,24 @@ assert(
     !isMachineClosedInvitation([feedEntry({ id: 43, action: "withdrawn", reason: "Agency withdrew the invitation" })]) &&
     !isMachineClosedInvitation([]),
   "machine-close predicate matches coded and prose closes only",
+);
+
+// 29. Machine-close reason text: History rows retired by the closer
+//     name the resolving path in words — never the raw marker or code.
+//     Person-written reasons pass through untouched.
+assert(
+  resolveMachineCloseReasonText("accepted") === "Membership resolved through accepted invitation" &&
+    resolveMachineCloseReasonText("approved") === "Membership resolved through approved application" &&
+    resolveMachineCloseReasonText(null) === null,
+  "machine-close reasons map to resolving-path words, persons pass through",
+);
+assert(
+  resolveMachineCloseReasonText(resolveMultipathResolution("SYS_CLOSE:INVITE_ACCEPT")) ===
+    "Membership resolved through accepted invitation" &&
+    resolveMachineCloseReasonText(resolveMultipathResolution("Auto-closed: membership approved through another path.")) ===
+      "Membership resolved through approved application" &&
+    (resolveMachineCloseReasonText(resolveMultipathResolution("No fit")) ?? "No fit") === "No fit",
+  "composed marker-to-words mapping covers codes, prose, and persons",
 );
 
 // 28. Join-expired pair verdict: the row's own marker, then past its

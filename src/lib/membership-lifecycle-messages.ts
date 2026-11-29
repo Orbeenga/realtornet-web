@@ -600,6 +600,22 @@ export function resolveMultipathResolvedCopy(params: {
     : `This ${params.kind} was resolved in ${tab}. ${params.seekerName ?? "This seeker"} is now a member.`;
 }
 
+/* Machine-close reason text lives HERE ONLY (one mapping). History rows
+   retired by the multipath closer carry the machine marker as their
+   reason; rendering it raw leaks backend copy ("Auto-closed: ...") and
+   codes ("SYS_CLOSE:...") to users. This names the resolving path in
+   words instead. Null resolution (a person-written reason) passes
+   through — callers fall back with ??. No trailing period: renders as
+   row text beside the auto-closed badge, quoted verbatim. */
+export function resolveMachineCloseReasonText(
+  resolution: MultipathCopyResolution | null,
+): string | null {
+  if (resolution == null) return null;
+  return resolution === "accepted"
+    ? "Membership resolved through accepted invitation"
+    : "Membership resolved through approved application";
+}
+
 /* Central pair-ambient dispatcher lives HERE ONLY (Rule 20 SSOT — one
    module). Every pair card ambient resolves through this function as
    data: kind + viewer role + latest-record fields in, one {text, tone}

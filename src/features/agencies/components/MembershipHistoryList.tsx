@@ -6,6 +6,7 @@ import { Badge, Button, EmptyState, ErrorState, LoadingState } from "@/component
 import {
   ambientTextToneClass,
   isLegacyMachineReason,
+  resolveMachineCloseReasonText,
   resolveMultipathResolvedCopy,
   resolveReapplyPendingNotice,
   resolveReapplyPendingSeekerAmbient,
@@ -18,6 +19,7 @@ import {
   annotateApprovalOrigins,
   formatMembershipDate,
   isMultipathSupersededReason,
+  resolveMultipathResolution,
   timelineEntryKey,
   type ApprovalOrigin,
   type ApprovalOriginRow,
@@ -744,7 +746,7 @@ export function MembershipTimeline({
                 <p className="mt-2 whitespace-pre-wrap text-gray-600 dark:text-gray-400">{(entry as ExpiredNarrativeEntry).narrative_text}</p>
               ) : null}
               {entry.reason && !isLegacyMachineReason(entry.reason) ? (
-                <p className="mt-2 whitespace-pre-wrap text-gray-600 dark:text-gray-400">{entry.reason}</p>
+                <p className="mt-2 whitespace-pre-wrap text-gray-600 dark:text-gray-400">{resolveMachineCloseReasonText(resolveMultipathResolution(entry.reason)) ?? entry.reason}</p>
               ) : null}
             {entry.cover_note ? (
               <p className="mt-2 whitespace-pre-wrap text-gray-600 dark:text-gray-400">{entry.cover_note}</p>
