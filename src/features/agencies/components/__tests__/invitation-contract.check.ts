@@ -39,6 +39,7 @@ import {
   getInvitationSubsequentApplications,
   groupAgencyInvitationCycles,
   groupMyInvitationCycles,
+  isMachineClosedInvitation,
   isMultipathSupersededReason,
   normalizeInviteeEmail,
   resolveAcceptedInvitationTimeline,
@@ -1130,6 +1131,17 @@ assert(
   flagged(synthesizedRequested.find((e) => e.action === "joined")!) &&
     !flagged(synthesizedFresh.find((e) => e.action === "joined")!),
   "legacy synthesis tags the accept only after a reactivation request",
+);
+
+// 27. Withdrawn routing (finding b): machine-closed invitation rows
+//     (marker on the withdrawn audit row) are system events — the
+//     Withdrawn tab excludes them via one predicate (History only).
+assert(
+  isMachineClosedInvitation([feedEntry({ id: 41, action: "withdrawn", reason: "SYS_CLOSE:INVITE_ACCEPT" })]) &&
+    isMachineClosedInvitation([feedEntry({ id: 42, action: "withdrawn", reason: "Auto-closed: membership resolved through another path." })]) &&
+    !isMachineClosedInvitation([feedEntry({ id: 43, action: "withdrawn", reason: "Agency withdrew the invitation" })]) &&
+    !isMachineClosedInvitation([]),
+  "machine-close predicate matches coded and prose closes only",
 );
 
 if (failures > 0) {

@@ -74,6 +74,7 @@ import {
   getRevokedMembershipHistory,
   groupAgencyInvitationCycles,
   groupAgencyRequestCycles,
+  isMachineClosedInvitation,
   resolveAcceptedInvitationTimeline,
   resolveCumulativeRequestLifecycleTimeline,
   resolveExpiredNarrativeTimeline,
@@ -655,6 +656,20 @@ export function AgencyMembersClient() {
   const withdrawnMemberHistoryByInvitationId = new Map(
     withdrawnInvitationEventIds.map((invitationId, index) => [invitationId, withdrawnMemberHistoryQueries[index]?.data ?? []] as const),
   );
+  // Withdrawn routing (staging finding b): machine closures are system
+  // events, not human withdraws — the tab renders only invitations no
+  // multipath marker closed (the auto-close appears in History only).
+  // Feed-dependent: machine rows drop once their feed arrives. The
+  // counter, empty guard, and cards below all read these visible
+  // groups, never the raw withdrawn groups.
+  const visibleWithdrawnInvitationGroups = withdrawnInvitationGroups
+    .map((group) => ({
+      ...group,
+      invitations: group.invitations.filter(
+        (invitation) => !isMachineClosedInvitation(withdrawnInvitationEventsById.get(invitation.invitation_id) ?? []),
+      ),
+    }))
+    .filter((group) => group.invitations.length > 0);
   // Rejected downstream (U-030 pattern): per-invitee member history so
   // later membership events ride the card and flip resolved rows.
   // Tab-gated like the sibling batches above.
@@ -1900,7 +1915,7 @@ export function AgencyMembersClient() {
                 { value: "accepted" as const, label: `Accepted (${acceptedInvitationGroups.length})` },
                 { value: "rejected" as const, label: `Rejected (${rejectedInvitationGroups.length})` },
                 { value: "expired" as const, label: `Expired (${expiredInvitationGroups.length})` },
-                { value: "withdrawn" as const, label: `Withdrawn (${withdrawnInvitationGroups.length})` },
+                { value: "withdrawn" as const, label: `Withdrawn (${visibleWithdrawnInvitationGroups.length})` },
               ].map(({ value, label }) => (
                 <Button key={value} type="button" variant={invitationSubTab === value ? "primary" : "ghost"} size="sm" onClick={() => setInvitationSubTab(value)}>
                   {label}
@@ -2175,10 +2190,10 @@ export function AgencyMembersClient() {
               </div>
             ) : invitationSubTab === "withdrawn" ? (
               <div className="space-y-3">
-                {withdrawnInvitationGroups.length === 0 ? (
+                {visibleWithdrawnInvitationGroups.length === 0 ? (
                   <p className="text-sm text-gray-500 dark:text-gray-400">No withdrawn invitations.</p>
                 ) : (
-                  withdrawnInvitationGroups.map((group) => {
+                  visibleWithdrawnInvitationGroups.map((group) => {
                     const member = group.userId != null ? historyMemberById.get(group.userId) : undefined;
                     // U-054: one card per invitee with a per-invitation
                     // section each; the count equals all rows. Sections run
@@ -2205,8 +2220,10 @@ export function AgencyMembersClient() {
                       return {
                         invitation,
                         history,
+                        // No marker arm: machine-closed rows are filtered at
+                        // the group level above, so only same-record and
+                        // downstream signals reach this builder.
                         ambientResolution: resolveRowAmbientResolution({
-                          multipathResolution: resolveInvitationMultipathResolution(feed),
                           sameRecordResolution: invitation.status === "accepted" ? "accepted" : null,
                           downstream,
                         }),

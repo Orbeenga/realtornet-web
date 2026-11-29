@@ -1061,6 +1061,16 @@ export function resolveInvitationMultipathResolution(
   return closing ? resolveMultipathResolution(closing.reason) : null;
 }
 
+/* Machine-close predicate lives HERE ONLY (one predicate). An invitation
+   row is machine-closed when its withdrawn audit row carries the
+   multipath marker (code or transitional prose): a system event, not a
+   human withdraw. Both Withdrawn cards filter their groups through this
+   (the auto-close appears in History only) — nothing branches marker
+   presence inline. */
+export function isMachineClosedInvitation(feed: MembershipTimelineEntry[]): boolean {
+  return resolveInvitationMultipathResolution(feed) != null;
+}
+
 /* Downstream-derived resolution lives HERE ONLY (one derivation).
    Names the resolving tab from EVENTS, never stored state: an
    invitation-linked joined row proves the accept path; anything else

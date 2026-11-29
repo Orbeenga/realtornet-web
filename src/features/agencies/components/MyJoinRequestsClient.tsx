@@ -22,6 +22,7 @@ import {
   getRevokedMembershipHistory,
   groupMyInvitationCycles,
   groupMyJoinRequestCycles,
+  isMachineClosedInvitation,
   isMultipathSupersededReason,
   resolveAcceptedInvitationTimeline,
   resolveAgencyIsVerified,
@@ -521,6 +522,20 @@ export function MyJoinRequestsClient() {
   const withdrawnInvitationEventsById = new Map(
     withdrawnInvitationEventIds.map((invitationId, index) => [invitationId, withdrawnInvitationEventQueries[index]?.data ?? []] as const),
   );
+  // Withdrawn routing (staging finding b): machine closures are system
+  // events, not human withdraws — the tab renders only invitations no
+  // multipath marker closed (the auto-close appears in History only).
+  // Feed-dependent: machine rows drop once their feed arrives. The
+  // counter, empty guard, and cards below all read these visible
+  // groups, never the raw withdrawn groups.
+  const visibleWithdrawnInvitationGroups = withdrawnInvitationGroups
+    .map((group) => ({
+      ...group,
+      invitations: group.invitations.filter(
+        (invitation) => !isMachineClosedInvitation(withdrawnInvitationEventsById.get(invitation.invitation_id) ?? []),
+      ),
+    }))
+    .filter((group) => group.invitations.length > 0);
 
   if (authLoading) {
     return <LoadingState />;
@@ -667,7 +682,7 @@ export function MyJoinRequestsClient() {
               { value: "accepted" as const, label: `Accepted (${acceptedInvitationGroups.length})` },
               { value: "rejected" as const, label: `Rejected (${rejectedInvitationGroups.length})` },
               { value: "expired" as const, label: `Expired (${expiredInvitationGroups.length})` },
-              { value: "withdrawn" as const, label: `Withdrawn (${withdrawnInvitationGroups.length})` },
+              { value: "withdrawn" as const, label: `Withdrawn (${visibleWithdrawnInvitationGroups.length})` },
             ].map(({ value, label }) => (
               <Button key={value} type="button" variant={invitationSubTab === value ? "primary" : "ghost"} size="sm" onClick={() => setInvitationSubTab(value)}>
                 {label}
@@ -1006,12 +1021,12 @@ export function MyJoinRequestsClient() {
             </div>
           ) : invitationSubTab === "withdrawn" ? (
             <div className="grid gap-5 md:grid-cols-2 xl:grid-cols-3">
-              {withdrawnInvitationGroups.length === 0 ? (
+              {visibleWithdrawnInvitationGroups.length === 0 ? (
                 <div className="md:col-span-2 xl:col-span-3">
                   <EmptyState title="No withdrawn invitations" description="Invitations that ever passed through the withdrawn state will appear here." />
                 </div>
               ) : (
-                withdrawnInvitationGroups.map((group) => {
+                visibleWithdrawnInvitationGroups.map((group) => {
                   // U-054: one card per agency with a per-invitation
                   // section each; the count equals all rows. Sections run
                   // newest-first, so the badge reads the first row's live
@@ -1037,8 +1052,10 @@ export function MyJoinRequestsClient() {
                     return {
                       invitation,
                       history,
+                      // No marker arm: machine-closed rows are filtered at
+                      // the group level above, so only same-record and
+                      // downstream signals reach this builder.
                       ambientResolution: resolveRowAmbientResolution({
-                        multipathResolution: resolveInvitationMultipathResolution(feed),
                         sameRecordResolution: invitation.status === "accepted" ? "accepted" : null,
                         downstream,
                       }),
