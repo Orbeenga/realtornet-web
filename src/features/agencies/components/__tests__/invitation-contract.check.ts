@@ -43,6 +43,7 @@ import {
   groupMyInvitationCycles,
   isMachineClosedInvitation,
   isMultipathSupersededReason,
+  isReactivationFlavoredClose,
   normalizeInviteeEmail,
   resolveAcceptedInvitationTimeline,
   resolveAgencyIsVerified,
@@ -1166,6 +1167,39 @@ assert(
       "Membership resolved through approved application" &&
     (resolveMachineCloseReasonText(resolveMultipathResolution("No fit")) ?? "No fit") === "No fit",
   "composed marker-to-words mapping covers codes, prose, and persons",
+);
+assert(
+  resolveMachineCloseReasonText("accepted", { reactivated: true }) ===
+    "Membership resolved through reactivated invitation" &&
+    resolveMachineCloseReasonText("approved", { reactivated: true }) ===
+      "Membership resolved through approved application",
+  "reactivated flavor applies to invitation accepts only, never approvals",
+);
+const flavoredFeed = [
+  feedEntry({ id: 71, action: "withdrawn", reason: "SYS_CLOSE:INVITE_ACCEPT", timestamp: "2026-11-05T10:00:00Z" }),
+  {
+    ...feedEntry({ id: 72, action: "joined", invitation_id: 9, timestamp: "2026-11-05T10:00:00Z" }),
+    reactivationAccepted: true,
+  } as MembershipTimelineEntry,
+];
+assert(
+  isReactivationFlavoredClose(flavoredFeed, flavoredFeed[0]!) === true,
+  "flagged win at the close flavors the invitation close",
+);
+assert(
+  isReactivationFlavoredClose(
+    [flavoredFeed[0]!],
+    flavoredFeed[0]!,
+  ) === false &&
+    isReactivationFlavoredClose(
+      flavoredFeed,
+      feedEntry({ id: 73, action: "rejected", reason: "SYS_CLOSE:JOIN_APPROVE", timestamp: "2026-11-05T10:00:00Z" }),
+    ) === false &&
+    isReactivationFlavoredClose(
+      flavoredFeed,
+      feedEntry({ id: 74, action: "withdrawn", reason: "Agency withdrew the invitation", timestamp: "2026-11-05T10:00:00Z" }),
+    ) === false,
+  "flavor needs an invite-accept marker plus a flagged win at or after the close",
 );
 
 // 30. Downstream twin-exclusion: a same-record accept lands in both

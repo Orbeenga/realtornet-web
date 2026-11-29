@@ -19,6 +19,7 @@ import {
   annotateApprovalOrigins,
   formatMembershipDate,
   isMultipathSupersededReason,
+  isReactivationFlavoredClose,
   resolveMultipathResolution,
   timelineEntryKey,
   type ApprovalOrigin,
@@ -786,7 +787,7 @@ export function MembershipTimeline({
                 <p className="mt-2 whitespace-pre-wrap text-gray-600 dark:text-gray-400">{(entry as ExpiredNarrativeEntry).narrative_text}</p>
               ) : null}
               {entry.reason && !isLegacyMachineReason(entry.reason) ? (
-                <p className="mt-2 whitespace-pre-wrap text-gray-600 dark:text-gray-400">{resolveMachineCloseReasonText(resolveMultipathResolution(entry.reason)) ?? entry.reason}</p>
+                <p className="mt-2 whitespace-pre-wrap text-gray-600 dark:text-gray-400">{resolveMachineCloseReasonText(resolveMultipathResolution(entry.reason), { reactivated: isReactivationFlavoredClose(entries, entry) }) ?? entry.reason}</p>
               ) : null}
             {entry.cover_note ? (
               <p className="mt-2 whitespace-pre-wrap text-gray-600 dark:text-gray-400">{entry.cover_note}</p>

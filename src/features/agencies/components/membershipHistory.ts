@@ -1073,6 +1073,27 @@ export function isMachineClosedInvitation(feed: MembershipTimelineEntry[]): bool
   return resolveInvitationMultipathResolution(feed) != null;
 }
 
+/* Reactivation-flavored close detection lives HERE ONLY (one rule). A
+   close reads "reactivated invitation" when the resolving accept
+   followed a reactivation request: the closed row carries an
+   invite-accept marker and the same feed holds a flagged joined row
+   at or after the close (the closer runs in the resolving accept's
+   transaction, so the win is timestamp-proximate). Feeds at
+   marker-rendering mounts are pair-scoped, so no pair filter is
+   needed. Join-approve resolutions never flavor (lead scope). */
+export function isReactivationFlavoredClose(
+  entries: MembershipTimelineEntry[],
+  closed: MembershipTimelineEntry,
+): boolean {
+  if (resolveMultipathResolution(closed.reason) !== "accepted") return false;
+  const closeTime = new Date(closed.timestamp).getTime();
+  return entries.some(
+    (entry) =>
+      (entry as { reactivationAccepted?: boolean }).reactivationAccepted === true &&
+      new Date(entry.timestamp).getTime() >= closeTime,
+  );
+}
+
 /* Downstream-derived resolution lives HERE ONLY (one derivation).
    Names the resolving tab from EVENTS, never stored state: an
    invitation-linked joined row proves the accept path; anything else

@@ -604,16 +604,22 @@ export function resolveMultipathResolvedCopy(params: {
    retired by the multipath closer carry the machine marker as their
    reason; rendering it raw leaks backend copy ("Auto-closed: ...") and
    codes ("SYS_CLOSE:...") to users. This names the resolving path in
-   words instead. Null resolution (a person-written reason) passes
+   words instead: an accept that followed a reactivation request reads
+   "reactivated invitation" (derived from the winning row — the marker
+   never changes). Null resolution (a person-written reason) passes
    through — callers fall back with ??. No trailing period: renders as
    row text beside the auto-closed badge, quoted verbatim. */
 export function resolveMachineCloseReasonText(
   resolution: MultipathCopyResolution | null,
+  opts?: { reactivated?: boolean },
 ): string | null {
   if (resolution == null) return null;
-  return resolution === "accepted"
-    ? "Membership resolved through accepted invitation"
-    : "Membership resolved through approved application";
+  if (resolution === "accepted") {
+    return opts?.reactivated === true
+      ? "Membership resolved through reactivated invitation"
+      : "Membership resolved through accepted invitation";
+  }
+  return "Membership resolved through approved application";
 }
 
 /* Central pair-ambient dispatcher lives HERE ONLY (Rule 20 SSOT — one
