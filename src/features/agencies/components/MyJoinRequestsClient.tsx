@@ -819,6 +819,7 @@ export function MyJoinRequestsClient() {
                             tier="simple"
                             history={history}
                             showHeader={false}
+                            labelScope="invitation"
                           />
                         </div>
                       ))}
@@ -907,6 +908,7 @@ export function MyJoinRequestsClient() {
                               tier="rich"
                               history={history}
                               showHeader={false}
+                              labelScope="invitation"
                             />
                           </div>
                         ))}
@@ -999,7 +1001,7 @@ export function MyJoinRequestsClient() {
                       ) : null}
                       {invitationHistories.map(({ invitation, history }) => (
                         <div key={invitation.invitation_id} className="mt-3 space-y-2">
-                          <MembershipTimeline tier="simple" history={history} showHeader={false} />
+                          <MembershipTimeline tier="simple" history={history} showHeader={false} labelScope="invitation" />
                         </div>
                       ))}
                       {resolved != null &&
@@ -1109,7 +1111,7 @@ export function MyJoinRequestsClient() {
                       ) : null}
                       {invitationHistories.map(({ invitation, history }) => (
                         <div key={invitation.invitation_id} className="mt-3 space-y-2">
-                          <MembershipTimeline tier="simple" history={history} showHeader={false} />
+                          <MembershipTimeline tier="simple" history={history} showHeader={false} labelScope="invitation" />
                         </div>
                       ))}
                       {resolved != null &&
@@ -1560,6 +1562,7 @@ export function MyJoinRequestsClient() {
                               tier="simple"
                               history={history}
                               showHeader={false}
+                              labelScope="application"
                             />
                             {reactivationStage !== "terminal" ? (
                             <div className="space-y-1.5 pt-1">
@@ -1661,6 +1664,7 @@ export function MyJoinRequestsClient() {
                       tier="rich"
                       history={[...cumulative.entries, ...appealRows]}
                       showHeader={false}
+                      labelScope="application"
                       multipathResolvedNotice={{
                         viewerIsApplicant: true,
                         agencyName: group.agencyName,
@@ -1762,7 +1766,7 @@ export function MyJoinRequestsClient() {
                       ) : null}
                       {requestHistories.map(({ request, history }) => (
                         <div key={request.join_request_id} className="mt-3 space-y-2">
-                          <MembershipTimeline tier="simple" history={history} showHeader={false} />
+                          <MembershipTimeline tier="simple" history={history} showHeader={false} labelScope="application" />
                         </div>
                       ))}
                       {resolved != null && resolved.row.stage === "agency_requested" ? (
@@ -1845,6 +1849,7 @@ export function MyJoinRequestsClient() {
                         tier="rich"
                         history={cumulative.entries}
                         showHeader={false}
+                        labelScope="application"
                         pendingReapplyNotice={{
                           viewerIsApplicant: true,
                           name: group.agencyName,

@@ -54,6 +54,14 @@ interface MembershipTimelineProps {
       the map renders the bare verb. (Replaces labelStage: origin decides,
       not the surface.) */
   originRows?: ApprovalOriginRow[];
+  /** Ambient lifecycle scope for shared-concept labels (reactivation):
+      a set scope renders them bare (the parent tab disambiguates),
+      omitted scope renders them artifact-qualified (mixed surfaces
+      like History need the origin). Join tabs pass "application",
+      invitation tabs pass "invitation"; History and mixed surfaces
+      omit it. Affects reactivation rows only — every other label is
+      scope-independent. */
+  labelScope?: TimelineLabelScope | null;
   /** Application-level status badge rendered top-right on the header, independent
       of the membership-status qualifier below. Used where application status and
       membership status need to coexist (e.g., Approved tab showing "approved"
@@ -131,22 +139,33 @@ const REDUNDANT_ACTIONS = new Set(["joined", "submitted"]);
    invitation queue-accept renders Restored (owner acted for invitee),
    restoration renders Reinstated, machine closures render Invitation/
    Application auto-closed (artifact by close action). Reactivation
-   rows qualify by artifact (three words — invitation and application
-   reactivations share History): accepts landing after their
-   invitation's reactivation request render Invitation reactivation
-   accepted; requested/accepted rows read Invitation vs Application
-   by invitation context. Origin arrives annotated on the entry
+   rows render bare inside their parent tab (the tab's lifecycle
+   disambiguates) and artifact-qualified outside it (History and
+   other mixed surfaces need the origin): the labelScope param
+   carries the ambient lifecycle, and omitted scope means mixed, so
+   unknown surfaces stay unambiguous. Requested/accepted rows read
+   Invitation vs Application by invitation context when unscoped;
+   annotated accepts render Invitation reactivation accepted.
+   Origin arrives annotated on the entry
    (annotateApprovalOrigins); invitation origin derives from invitation_id
    (C2); fresh/origin-less renders the qualified verb. The audit action
    enum is unchanged (U-014 pattern). Never render "Invitation accepted"
    for an agency decision. labelStage was removed: origin decides, not the
    surface. */
+/* Ambient label scope: the lifecycle a timeline is rendered under.
+   Parent tabs declare it ("application" on join tabs, "invitation" on
+   invitation tabs); mixed surfaces (History, review queues) omit it.
+   Lifecycle-shared concepts (reactivation) render bare under a scope
+   and artifact-qualified without one. */
+export type TimelineLabelScope = "application" | "invitation";
+
 export function resolveTimelineLabel(
   entry: MembershipTimelineEntry & {
     reapplied_from_request_id?: number | null;
     approvalOrigin?: ApprovalOrigin | null;
     reactivationAccepted?: boolean;
   },
+  labelScope?: TimelineLabelScope | null,
 ): string {
   if (entry.action) {
     // Machine closures (U-055) are system events, never human verdicts:
@@ -163,13 +182,13 @@ export function resolveTimelineLabel(
       if (entry.invitation_id != null) {
         // Reactivation accepted (staging findings a/c): an accept landing
         // strictly after its invitation's reactivation request resolves
-        // the reactivation — name it, whoever acted. Three words: two
-        // reactivation lifecycles exist (invitation, application), so
-        // the bare form is ambiguous outside its parent tab (History).
+        // the reactivation — name it, whoever acted. Three words outside
+        // the parent tab (two reactivation lifecycles share History, so
+        // the bare form is ambiguous there); bare under a scope.
         // Annotated upstream (decision filter, Accepted synthesis,
         // History feeds).
         if (entry.reactivationAccepted === true) {
-          return "Invitation reactivation accepted";
+          return labelScope == null ? "Invitation reactivation accepted" : "Reactivation accepted";
         }
         // Queue-accepted interest restores the membership: someone else
         // (the agency owner) acted for the invitee. Self-accepts stay
@@ -198,13 +217,21 @@ export function resolveTimelineLabel(
     if (entry.action === "expired") {
       return entry.invitation_id != null ? "Invitation expired" : "Application expired";
     }
-    // Reactivation rows qualify by artifact like expired rows: invitation
-    // context proves the invitation lifecycle, absence reads application.
+    // Reactivation rows render bare inside their parent tab (the tab's
+    // lifecycle disambiguates) and artifact-qualified outside it
+    // (History and other mixed surfaces need the origin). The scope is
+    // ambient to the render, never stored on the row; omitted scope
+    // means mixed, so unknown surfaces stay unambiguous. Unscoped rows
+    // read Invitation vs Application by invitation context, like
+    // expired rows.
     if (entry.action === "reactivation_requested" || entry.action === "reactivation_accepted") {
       const verb = entry.action === "reactivation_requested" ? "requested" : "accepted";
-      return entry.invitation_id != null
-        ? `Invitation reactivation ${verb}`
-        : `Application reactivation ${verb}`;
+      if (labelScope == null) {
+        return entry.invitation_id != null
+          ? `Invitation reactivation ${verb}`
+          : `Application reactivation ${verb}`;
+      }
+      return `Reactivation ${verb}`;
     }
     const raw = entry.action.replace(/_/g, " ");
     if (entry.action === "review_requested") return "Review requested";
@@ -456,6 +483,7 @@ export function MembershipTimeline({
   verified,
   lastSeen,
   originRows,
+  labelScope,
   applicationStatus,
   email,
   avatarUrl,
@@ -508,7 +536,7 @@ export function MembershipTimeline({
     const visible = sorted.filter((entry) => !isRedundant(entry, sorted));
 
     const headerName = defaultUserDisplayName ?? sorted[0]?.user_display_name ?? sorted[0]?.agency_name ?? "Unknown";
-    const headerStatus = status ?? (sorted[0]?.action ? resolveTimelineLabel(sorted[0]) : "");
+    const headerStatus = status ?? (sorted[0]?.action ? resolveTimelineLabel(sorted[0], labelScope) : "");
     const eventCount = sorted.length;
 
     return (
@@ -539,7 +567,7 @@ export function MembershipTimeline({
             {/* Shared zebra banding lives HERE ONLY (canonical timeline component).
                 Light pair: transparent / gray-50. Dark pair: transparent / white/5. */}
 
-            {resolveTimelineLabel(entry)} - {formatMembershipDate(entry.timestamp)}
+            {resolveTimelineLabel(entry, labelScope)} - {formatMembershipDate(entry.timestamp)}
           </p>
         ))}
       </div>
@@ -563,7 +591,7 @@ export function MembershipTimeline({
   const hasMoreEntries = sortedHistory.length > 2;
 
   const headerName = defaultUserDisplayName ?? sortedHistory[0]?.user_display_name ?? sortedHistory[0]?.agency_name ?? "Unknown";
-  const headerStatus = status ?? (sortedHistory[0]?.action ? resolveTimelineLabel(sortedHistory[0]) : "");
+  const headerStatus = status ?? (sortedHistory[0]?.action ? resolveTimelineLabel(sortedHistory[0], labelScope) : "");
   const eventCount = sortedHistory.length;
 
   return (
@@ -586,7 +614,7 @@ export function MembershipTimeline({
       ) : null}
       {visibleEntries.map((entry, index) => {
         const entryId = timelineEntryKey(entry);
-        const label = resolveTimelineLabel(entry);
+        const label = resolveTimelineLabel(entry, labelScope);
         /* Pending-review NOTICE — OPT-IN (pendingReviewHighlight, consumed
            only by the agency Revoked tab). Per the locked design spec: the
            event row is ALWAYS canonical — same zebra banding, same neutral

@@ -334,6 +334,40 @@ assert(
     "Invitation reactivation accepted",
   "approved-action accepts share the reactivation naming",
 );
+// Ambient label scope: reactivation rows render bare inside their
+// parent tab and artifact-qualified outside it. Omitted scope means
+// mixed (unknown surfaces stay unambiguous); every other label is
+// scope-independent.
+assert(
+  resolveTimelineLabel(entry({ source_type: "audit_event", action: "reactivation_requested", invitation_id: 9 }), "invitation") ===
+    "Reactivation requested",
+  "scoped invitation request renders bare",
+);
+assert(
+  resolveTimelineLabel(entry({ source_type: "audit_event", action: "reactivation_requested" }), "application") ===
+    "Reactivation requested",
+  "scoped application request renders bare",
+);
+assert(
+  resolveTimelineLabel(entry({ source_type: "audit_event", action: "reactivation_accepted", invitation_id: 9 }), "invitation") ===
+    "Reactivation accepted",
+  "scoped invitation accept renders bare",
+);
+assert(
+  resolveTimelineLabel(entry({ source_type: "audit_event", action: "joined", invitation_id: 9, reactivationAccepted: true }), "invitation") ===
+    "Reactivation accepted",
+  "scoped annotated accept renders bare",
+);
+assert(
+  resolveTimelineLabel(entry({ source_type: "audit_event", action: "reactivation_requested", invitation_id: 9 }), null) ===
+    "Invitation reactivation requested",
+  "explicit null scope qualifies like omitted scope",
+);
+assert(
+  resolveTimelineLabel(entry({ source_type: "audit_event", action: "joined" }), "invitation") === "Application approved" &&
+    resolveTimelineLabel(entry({ source_type: "audit_event", action: "expired", invitation_id: 7 }), "application") === "Invitation expired",
+  "non-reactivation labels ignore scope",
+);
 
 if (failures > 0) {
   console.error(`${failures} assertion(s) failed`);

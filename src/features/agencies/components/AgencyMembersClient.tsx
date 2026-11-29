@@ -1225,6 +1225,7 @@ export function AgencyMembersClient() {
                               tier="simple"
                               history={history}
                               showHeader={false}
+                              labelScope="application"
                             />
                         {reactivationStage !== "terminal" ? (
                          <div className="mt-2 space-y-1 rounded-lg bg-gray-50 p-2 dark:bg-gray-950/40">
@@ -1302,6 +1303,7 @@ export function AgencyMembersClient() {
                             tier="rich"
                             history={[...cumulative.entries, ...appealRows]}
                             showHeader={false}
+                            labelScope="application"
                             pendingReconsiderationNotice={{
                               seekerName: member?.displayName ?? group.seekerName,
                             }}
@@ -1407,7 +1409,7 @@ export function AgencyMembersClient() {
                         ) : null}
                         {requestHistories.map(({ request, history }) => (
                           <div key={request.join_request_id} className="mt-3 space-y-2">
-                            <MembershipTimeline tier="simple" history={history} showHeader={false} />
+                            <MembershipTimeline tier="simple" history={history} showHeader={false} labelScope="application" />
                           </div>
                         ))}
                         {resolved != null && resolved.row.stage === "initial" ? (
@@ -1488,6 +1490,7 @@ export function AgencyMembersClient() {
                             tier="rich"
                             history={cumulative.entries}
                             showHeader={false}
+                            labelScope="application"
                             pendingReapplyNotice={{
                               viewerIsApplicant: false,
                               name: group.seekerName,
@@ -1995,6 +1998,7 @@ export function AgencyMembersClient() {
                             tier="simple"
                             history={history}
                             showHeader={false}
+                            labelScope="invitation"
                           />
                         </div>
                       ))}
@@ -2083,6 +2087,7 @@ export function AgencyMembersClient() {
                               tier="rich"
                               history={history}
                               showHeader={false}
+                              labelScope="invitation"
                             />
                           </div>
                         ))}
@@ -2178,7 +2183,7 @@ export function AgencyMembersClient() {
                       ) : null}
                       {invitationHistories.map(({ invitation, history }) => (
                         <div key={invitation.invitation_id} className="mt-3 space-y-2">
-                          <MembershipTimeline tier="simple" history={history} showHeader={false} />
+                          <MembershipTimeline tier="simple" history={history} showHeader={false} labelScope="invitation" />
                         </div>
                       ))}
                       {resolved != null &&
@@ -2288,7 +2293,7 @@ export function AgencyMembersClient() {
                       ) : null}
                       {invitationHistories.map(({ invitation, history }) => (
                         <div key={invitation.invitation_id} className="mt-3 space-y-2">
-                          <MembershipTimeline tier="simple" history={history} showHeader={false} />
+                          <MembershipTimeline tier="simple" history={history} showHeader={false} labelScope="invitation" />
                         </div>
                       ))}
                     </div>
