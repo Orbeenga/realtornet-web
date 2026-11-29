@@ -426,12 +426,46 @@ const INVITATION_DECISION_ACTIONS: ReadonlySet<string> = new Set([
   "joined",
 ]);
 
+/* Reactivation-accept annotation lives HERE ONLY (one annotator).
+   Tags joined rows whose invitation carried a reactivation request
+   strictly before the accept: the accept resolves the reactivation,
+   so the shared map names it "Reactivation accepted" instead of the
+   bare accept. Evidence is the invitation row's columns (reliable),
+   never feed order. Pure: returns new objects, never mutates. Applied
+   by the decision filter (cards), the Accepted synthesis (legacy),
+   and the History groups (feeds + invitation list). */
+export interface ReactivationInvitationRef {
+  invitation_id: number;
+  reactivation_requested_at?: string | null;
+}
+
+export function annotateReactivationAcceptedJoins(
+  entries: MembershipTimelineEntry[],
+  invitations: Array<ReactivationInvitationRef>,
+): Array<MembershipTimelineEntry & { reactivationAccepted?: boolean }> {
+  const requestedAtById = new Map<number, number>();
+  for (const invitation of invitations) {
+    if (invitation.reactivation_requested_at == null) continue;
+    requestedAtById.set(invitation.invitation_id, new Date(invitation.reactivation_requested_at).getTime());
+  }
+  if (requestedAtById.size === 0) return entries;
+  return entries.map((entry) => {
+    if (entry.action !== "joined" || entry.invitation_id == null) return entry;
+    const requestedAt = requestedAtById.get(entry.invitation_id);
+    if (requestedAt == null || new Date(entry.timestamp).getTime() <= requestedAt) return entry;
+    return { ...entry, reactivationAccepted: true };
+  });
+}
+
 export function getInvitationDecisionResults(
   history: MembershipTimelineEntry[],
+  invitation?: ReactivationInvitationRef,
 ): MembershipTimelineEntry[] {
-  return history.filter(
+  const rows = history.filter(
     (entry) => entry.action != null && INVITATION_DECISION_ACTIONS.has(entry.action),
   );
+  if (invitation == null) return rows;
+  return annotateReactivationAcceptedJoins(rows, [invitation]);
 }
 
 /* Rejected-then-apply correlation lives HERE ONLY (shared helper, both
@@ -683,11 +717,13 @@ export function resolveAcceptedInvitationTimeline(
     ...resolveInvitationColumnTimeline(invitation),
     ...getInvitationDecisionResults(
       history.filter((entry) => entry.invitation_id === invitation.invitation_id),
+      invitation,
     ),
     ...getAcceptedInvitationDownstreamEvents(history, invitation, viewer),
   ];
   if (invitation.accepted_at && !rows.some((entry) => entry.action === "joined")) {
-    rows.push({
+    const requestedAt = invitation.reactivation_requested_at;
+    const synthesized: MembershipTimelineEntry & { reactivationAccepted?: boolean } = {
       source_type: "audit_event",
       action: "joined",
       author_role: "seeker",
@@ -696,7 +732,11 @@ export function resolveAcceptedInvitationTimeline(
       agency_name: invitation.agency_name ?? undefined,
       user_id: invitation.invited_user_id ?? undefined,
       invitation_id: invitation.invitation_id,
-    });
+    };
+    if (requestedAt != null && new Date(invitation.accepted_at).getTime() > new Date(requestedAt).getTime()) {
+      synthesized.reactivationAccepted = true;
+    }
+    rows.push(synthesized);
   }
   return rows.sort(
     (a, b) => new Date(a.timestamp).getTime() - new Date(b.timestamp).getTime(),

@@ -11,6 +11,7 @@ import { AgencyDirectoryClient } from "@/features/agencies/components/AgencyDire
 import { MembershipTimeline, PairAmbientText, resolveAgencyHref, TimelineHeader } from "@/features/agencies/components/MembershipHistoryList";
 import { ConfirmDestructiveDialog } from "@/components/ui/ConfirmDestructiveDialog";
 import {
+  annotateReactivationAcceptedJoins,
   countDistinctEntities,
   getApprovedRequestCycleHistory,
   getInvitationDecisionResults,
@@ -32,6 +33,7 @@ import {
   resolveRejectedInvitationTimeline,
   resolveRowAmbientResolution,
   type ApprovalOriginRow,
+  type ReactivationInvitationRef,
 } from "./membershipHistory";
 import type { AgencyInvitationResponse } from "@/types";
 import {
@@ -100,10 +102,12 @@ function SeekerAgencyHistoryGroup({
   agency,
   enabled,
   originRows,
+  invitations,
 }: {
   agency: { agency_id: number; agency_name: string; status?: string; is_verified?: boolean };
   enabled: boolean;
   originRows?: ApprovalOriginRow[];
+  invitations?: ReactivationInvitationRef[];
 }) {
   const feed = useMembershipHistory(enabled && Boolean(agency.agency_id), agency.agency_id);
   const [expanded, setExpanded] = useState(false);
@@ -119,7 +123,7 @@ function SeekerAgencyHistoryGroup({
         tier="rich"
         entity="agency"
         verified={agency.is_verified}
-        history={feed.data}
+        history={annotateReactivationAcceptedJoins(feed.data ?? [], invitations ?? [])}
         originRows={originRows}
         isLoading={feed.isLoading}
         isError={feed.isError}
@@ -912,7 +916,7 @@ export function MyJoinRequestsClient() {
                     const feed = expiredInvitationEventsById.get(invitation.invitation_id) ?? [];
                     const history = [
                       ...resolveInvitationColumnTimeline(invitation),
-                      ...getInvitationDecisionResults(feed),
+                      ...getInvitationDecisionResults(feed, invitation),
                     ];
                     // Resolve rule: a later membership on the pair (sibling
                     // accept/approve after this row's expiry) flips the
@@ -1016,7 +1020,7 @@ export function MyJoinRequestsClient() {
                     const feed = withdrawnInvitationEventsById.get(invitation.invitation_id) ?? [];
                     const history = [
                       ...resolveInvitationColumnTimeline(invitation),
-                      ...getInvitationDecisionResults(feed),
+                      ...getInvitationDecisionResults(feed, invitation),
                     ];
                     // Resolve rule: a later membership on the pair (sibling
                     // accept/approve after this row's withdrawal) flips the
@@ -1406,6 +1410,7 @@ export function MyJoinRequestsClient() {
                     }}
                     enabled={canViewAgencyMemberships}
                     originRows={requests}
+                    invitations={invitations}
                   />
                 ))
               )}

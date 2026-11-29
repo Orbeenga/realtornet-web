@@ -128,8 +128,9 @@ const REDUNDANT_ACTIONS = new Set(["joined", "submitted"]);
    (+ origin stem), invitation self-accept renders Invitation accepted,
    invitation queue-accept renders Restored (owner acted for invitee),
    restoration renders Reinstated, machine closures render Invitation/
-   Application auto-closed (artifact by close action). Origin arrives
-   annotated on the entry
+   Application auto-closed (artifact by close action), accepts landing
+   after their invitation's reactivation request render Reactivation
+   accepted. Origin arrives annotated on the entry
    (annotateApprovalOrigins); invitation origin derives from invitation_id
    (C2); fresh/origin-less renders the qualified verb. The audit action
    enum is unchanged (U-014 pattern). Never render "Invitation accepted"
@@ -139,6 +140,7 @@ export function resolveTimelineLabel(
   entry: MembershipTimelineEntry & {
     reapplied_from_request_id?: number | null;
     approvalOrigin?: ApprovalOrigin | null;
+    reactivationAccepted?: boolean;
   },
 ): string {
   if (entry.action) {
@@ -154,6 +156,13 @@ export function resolveTimelineLabel(
     }
     if (entry.action === "joined" || entry.action === "approved") {
       if (entry.invitation_id != null) {
+        // Reactivation accepted (staging findings a/c): an accept landing
+        // strictly after its invitation's reactivation request resolves
+        // the reactivation — name it, whoever acted. Annotated upstream
+        // (decision filter, Accepted synthesis, History feeds).
+        if (entry.reactivationAccepted === true) {
+          return "Reactivation accepted";
+        }
         // Queue-accepted interest restores the membership: someone else
         // (the agency owner) acted for the invitee. Self-accepts stay
         // Invitation accepted. Unknown actors fall through to Invitation accepted.

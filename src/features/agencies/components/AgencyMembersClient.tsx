@@ -63,6 +63,7 @@ import {
   resolvePriorInvitationContextLine,
 } from "@/lib/membership-lifecycle-messages";
 import {
+  annotateReactivationAcceptedJoins,
   countDistinctEntities,
   getApprovedRequestCycleHistory,
   getInvitationDecisionResults,
@@ -83,6 +84,7 @@ import {
   resolveRejectedInvitationTimeline,
   resolveRowAmbientResolution,
   type ApprovalOriginRow,
+  type ReactivationInvitationRef,
 } from "./membershipHistory";
 import {
   MembershipTimeline,
@@ -406,11 +408,13 @@ function AgencyMemberHistoryGroup({
   member,
   enabled,
   originRows,
+  invitations,
 }: {
   agencyId?: number;
   member: AgencyHistoryMember;
   enabled: boolean;
   originRows?: ApprovalOriginRow[];
+  invitations?: ReactivationInvitationRef[];
 }) {
   const feed = useAgencyMembershipHistory(agencyId, member.userId, Boolean(agencyId) && enabled);
   const [expanded, setExpanded] = useState(false);
@@ -423,7 +427,7 @@ function AgencyMemberHistoryGroup({
       <MembershipTimeline
         tier="rich"
         entity="person"
-        history={feed.data}
+        history={annotateReactivationAcceptedJoins(feed.data ?? [], invitations ?? [])}
         originRows={originRows}
         isLoading={feed.isLoading}
         isError={feed.isError}
@@ -2076,7 +2080,7 @@ export function AgencyMembersClient() {
                       const feed = expiredInvitationEventsById.get(invitation.invitation_id) ?? [];
                       const history = [
                         ...resolveInvitationColumnTimeline(invitation),
-                        ...getInvitationDecisionResults(feed),
+                        ...getInvitationDecisionResults(feed, invitation),
                       ];
                       // Resolve rule: a later membership on the pair (sibling
                       // accept/approve after this row's expiry) flips the
@@ -2184,7 +2188,7 @@ export function AgencyMembersClient() {
                       const feed = withdrawnInvitationEventsById.get(invitation.invitation_id) ?? [];
                       const history = [
                         ...resolveInvitationColumnTimeline(invitation),
-                        ...getInvitationDecisionResults(feed),
+                        ...getInvitationDecisionResults(feed, invitation),
                       ];
                       // Resolve rule: a later membership on the pair (sibling
                       // accept/approve after this row's withdrawal) flips the
@@ -2573,6 +2577,7 @@ export function AgencyMembersClient() {
                     member={member}
                     enabled={activeTab === "history"}
                     originRows={joinRequests}
+                    invitations={invitations}
                   />
                 ))}
               </div>

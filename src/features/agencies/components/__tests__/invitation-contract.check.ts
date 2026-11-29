@@ -31,6 +31,7 @@ import {
   type PairAmbientInput,
 } from "@/lib/membership-lifecycle-messages";
 import {
+  annotateReactivationAcceptedJoins,
   countDistinctEntities,
   getAcceptedInvitationDownstreamEvents,
   getInvitationDecisionResults,
@@ -1059,6 +1060,71 @@ const rejectedShortCircuit = resolvePairAmbientForRecords(
 assert(
   rejectedShortCircuit?.ambient.text === "This invitation was resolved in Accepted. Beta accepted your membership.",
   "resolved row short-circuits the rejected ambient (finding 4)",
+);
+
+// 26. Reactivation-accept annotation: joined rows whose invitation
+//     carried a reactivation request strictly before the accept are
+//     tagged (the shared map names them Reactivation accepted).
+const reactivationEntries = [
+  feedEntry({ id: 21, action: "joined", invitation_id: 9, timestamp: "2026-11-05T10:00:00Z" }),
+  feedEntry({ id: 22, action: "joined", invitation_id: 9, timestamp: "2026-10-20T10:00:00Z" }),
+  feedEntry({ id: 23, action: "joined", timestamp: "2026-11-06T10:00:00Z" }),
+  feedEntry({ id: 24, action: "approved", invitation_id: 9, timestamp: "2026-11-06T10:00:00Z" }),
+];
+const flagged = (e: MembershipTimelineEntry) => (e as { reactivationAccepted?: boolean }).reactivationAccepted === true;
+const annotatedReactivation = annotateReactivationAcceptedJoins(reactivationEntries, [
+  { invitation_id: 9, reactivation_requested_at: "2026-11-01T10:00:00Z" },
+  { invitation_id: 10, reactivation_requested_at: null },
+]);
+assert(
+  flagged(annotatedReactivation[0]!) && !flagged(annotatedReactivation[1]!) && !flagged(annotatedReactivation[2]!) && !flagged(annotatedReactivation[3]!),
+  "annotator tags only joined rows strictly after their invitation's request",
+);
+assert(
+  annotateReactivationAcceptedJoins(reactivationEntries, []).every((e) => !flagged(e)) &&
+    annotateReactivationAcceptedJoins(reactivationEntries, [{ invitation_id: 11, reactivation_requested_at: "2026-10-01T10:00:00Z" }]).every((e) => !flagged(e)),
+  "annotator tags nothing without a matching requested invitation",
+);
+const decisionFeed = [
+  feedEntry({ id: 31, action: "reactivation_rejected", invitation_id: 9, timestamp: "2026-11-02T10:00:00Z" }),
+  feedEntry({ id: 32, action: "joined", invitation_id: 9, timestamp: "2026-11-05T10:00:00Z" }),
+];
+assert(
+  flagged(getInvitationDecisionResults(decisionFeed, { invitation_id: 9, reactivation_requested_at: "2026-11-01T10:00:00Z" })[1]!) &&
+    !flagged(getInvitationDecisionResults(decisionFeed)[1]!),
+  "decision filter tags joined rows when the invitation was requested",
+);
+const synthesizedRequested = resolveAcceptedInvitationTimeline(
+  {
+    invitation_id: 9,
+    agency_id: 42,
+    agency_name: "Beta",
+    created_at: "2026-10-01T10:00:00Z",
+    expires_at: "2026-10-31T10:00:00Z",
+    status: "accepted",
+    accepted_at: "2026-11-05T10:00:00Z",
+    reactivation_requested_at: "2026-11-01T10:00:00Z",
+  },
+  [],
+  { viewerUserId: null, viewerIsApplicant: false },
+);
+const synthesizedFresh = resolveAcceptedInvitationTimeline(
+  {
+    invitation_id: 10,
+    agency_id: 42,
+    agency_name: "Beta",
+    created_at: "2026-10-01T10:00:00Z",
+    expires_at: "2026-10-31T10:00:00Z",
+    status: "accepted",
+    accepted_at: "2026-11-05T10:00:00Z",
+  },
+  [],
+  { viewerUserId: null, viewerIsApplicant: false },
+);
+assert(
+  flagged(synthesizedRequested.find((e) => e.action === "joined")!) &&
+    !flagged(synthesizedFresh.find((e) => e.action === "joined")!),
+  "legacy synthesis tags the accept only after a reactivation request",
 );
 
 if (failures > 0) {
