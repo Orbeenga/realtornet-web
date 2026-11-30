@@ -73,6 +73,7 @@ import {
   resolvePairAmbient,
   resolvePairAmbientForRecords,
 } from "@/lib/membership-lifecycle-messages";
+import { qualifierFor } from "@/lib/request-qualifier-vocabulary";
 import { notify } from "@/lib/toast";
 import { ApiError } from "@/lib/api/client";
 
@@ -1521,9 +1522,9 @@ export function MyJoinRequestsClient() {
                 <Card key={request.join_request_id}>
                   <CardBody className="space-y-4">
                     <TimelineHeader entity="agency" name={request.agency_name} verified={request.is_verified} applicationStatus="pending" href={resolveAgencyHref(request.agency_id)} />
-                    {/* DEF-U-REAPPLY-BADGE-001: surface reapplication lineage on pending cards */}
+                    {/* DEF-U-REAPPLY-BADGE-001: surface reapplication lineage on pending cards (qualifier vocabulary) */}
                     {request.reapplied_from_request_id != null ? (
-                      <Badge variant="outline">reapplied</Badge>
+                      <Badge variant="outline">{qualifierFor("cancelled")}</Badge>
                     ) : null}
                     <p className="text-sm text-gray-500 dark:text-gray-400">
                       Submitted {formatDate(request.submitted_at)}

@@ -798,7 +798,7 @@ assert(
     viewerIsApplicant: false,
     stage: "seeker_requested",
     seekerName: "Zed",
-  })?.text === "Reactivation request from Zed is pending in review requests for a decision.",
+  })?.text === "Application reactivation request from Zed is pending in review requests for a decision.",
   "agency requested reactivation copy is verbatim",
 );
 assert(
@@ -1465,11 +1465,12 @@ assert(
   "card-level close resolves without an anchor",
 );
 
-// 32. Close-wording annotation: a membership appeal close is not an
-//     "Application" — suspended reads appeal, revoked/left/blocked
-//     read membership, generic applicant appeals read application.
-//     Kind joins loaded review rows on the reason code plus pair;
-//     roster standing approximates only when the join misses.
+// 32. Close-wording annotation: tokens come from the qualifier
+//     vocabulary — suspended reads appeal, revoked reads review, left
+//     reads rejoin, blocked keeps terminal membership, generic
+//     applicant appeals read application. Kind joins loaded review
+//     rows on the reason code plus pair; roster standing approximates
+//     only when the join misses.
 const wordingFeed = [
   feedEntry({ id: 91, action: "review_declined", agency_id: 42, user_id: 7, reason: "SYS_CLOSE:BLOCK" }),
   feedEntry({ id: 92, action: "review_declined", agency_id: 42, user_id: 7, reason: "No fit" }),
@@ -1487,21 +1488,22 @@ const revokedReview = { ...suspendedReview, prior_membership_status: "revoked" }
 const genericReview = { ...suspendedReview, source_type: "review_request", prior_membership_status: null };
 assert(
   wordingOf(annotateCloseWording(wordingFeed, { memberStatus: "revoked", reviews: [suspendedReview] })[0]!) === "appeal" &&
-    wordingOf(annotateCloseWording(wordingFeed, { memberStatus: "suspended", reviews: [revokedReview] })[0]!) === "membership" &&
+    wordingOf(annotateCloseWording(wordingFeed, { memberStatus: "suspended", reviews: [revokedReview] })[0]!) === "review" &&
     wordingOf(annotateCloseWording(wordingFeed, { memberStatus: "revoked", reviews: [genericReview] })[0]!) === "application",
   "joined review rows decide wording over roster standing",
 );
 assert(
   wordingOf(annotateCloseWording(wordingFeed, { memberStatus: "suspended" })[0]!) === "appeal" &&
-    wordingOf(annotateCloseWording(wordingFeed, { memberStatus: "revoked" })[0]!) === "membership" &&
-    wordingOf(annotateCloseWording(wordingFeed, { memberStatus: "left" })[0]!) === "membership" &&
+    wordingOf(annotateCloseWording(wordingFeed, { memberStatus: "revoked" })[0]!) === "review" &&
+    wordingOf(annotateCloseWording(wordingFeed, { memberStatus: "left" })[0]!) === "rejoin" &&
+    wordingOf(annotateCloseWording(wordingFeed, { memberStatus: "blocked" })[0]!) === "membership" &&
     wordingOf(annotateCloseWording(wordingFeed, { memberStatus: "active" })[0]!) === "application" &&
     wordingOf(annotateCloseWording(wordingFeed, {})[0]!) === "application",
-  "roster fallback splits suspended, membership, and generic",
+  "roster fallback splits appeal, review, rejoin, membership, generic",
 );
 assert(
   annotateCloseWording(wordingFeed, { memberStatus: "revoked", reviews: [revokedReview] }).every(
-    (e, i) => (i === 0 ? wordingOf(e) === "membership" : wordingOf(e) == null),
+    (e, i) => (i === 0 ? wordingOf(e) === "review" : wordingOf(e) == null),
   ),
   "human reasons and non-review actions pass through unannotated",
 );

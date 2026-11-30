@@ -6,6 +6,10 @@ import {
   resolvePairAmbient,
   type AmbientTextTone,
 } from "@/lib/membership-lifecycle-messages";
+import {
+  membershipCloseWording,
+  type RequestCloseWording,
+} from "@/lib/request-qualifier-vocabulary";
 import type {
   AgencyInvitationResponse,
   AgencyJoinRequestResponse,
@@ -1208,16 +1212,16 @@ export function isMachineClosedInvitation(feed: MembershipTimelineEntry[]): bool
 }
 
 /* Close-wording annotation lives HERE ONLY (one annotator). A
-   membership appeal close is not an "Application": suspended members'
-   appeals read "Appeal auto-closed", revoked/left/blocked members'
-   read "Membership auto-closed", generic applicant appeals read
-   "Application auto-closed". Kind comes from joining loaded review
+   membership appeal close is not an "Application": tokens come from
+   the request-qualifier vocabulary (suspended reads appeal, revoked
+   reads review, left reads rejoin); blocked keeps the terminal
+   membership wording (no qualifier exists) and generic applicant
+   appeals read application. Kind comes from joining loaded review
    rows on the reason code plus pair (robust — never role-sniffing);
    where no review data is loaded (seeker side) or the join misses,
-   roster standing approximates (suspended splits appeal, other
-   standings read membership, absent reads application). Pure:
+   roster standing approximates through the same mapping. Pure:
    returns new objects, never mutates. */
-export type AutoCloseWording = "application" | "appeal" | "membership";
+export type AutoCloseWording = RequestCloseWording;
 
 export interface CloseWordingReviewRow {
   reason?: string | null;
@@ -1246,19 +1250,10 @@ export function annotateCloseWording(
     );
     if (joined != null) {
       if (joined.source_type !== "membership_review_request") return { ...entry, closeWording: "application" as const };
-      const wording: AutoCloseWording =
-        joined.prior_membership_status === "suspended" ? "appeal" : "membership";
-      return { ...entry, closeWording: wording };
+      const wording = membershipCloseWording(joined.prior_membership_status);
+      return { ...entry, closeWording: wording === "application" ? "membership" : wording };
     }
-    if (input.memberStatus === "suspended") return { ...entry, closeWording: "appeal" as const };
-    if (
-      input.memberStatus === "revoked" ||
-      input.memberStatus === "left" ||
-      input.memberStatus === "blocked"
-    ) {
-      return { ...entry, closeWording: "membership" as const };
-    }
-    return { ...entry, closeWording: "application" as const };
+    return { ...entry, closeWording: membershipCloseWording(input.memberStatus) };
   });
 }
 

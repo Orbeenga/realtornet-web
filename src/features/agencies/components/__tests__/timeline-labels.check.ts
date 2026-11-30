@@ -5,7 +5,7 @@
  * expired/accepted). Join_request rows carrying reapplied_from_request_id
  * render "Application reapplied"; agency decisions render Application
  * approved (+ origin stem); restoration renders Reinstated; machine
- * closures render Invitation/Application/Appeal/Membership auto-closed;
+ * closures render Invitation/Application/Appeal/Review/Rejoin/Membership auto-closed;
  * reactivation rows
  * qualify by artifact outside parent tabs (Invitation vs Application
  * reactivation requested/accepted/rejected, Invitation vs Application
@@ -95,8 +95,8 @@ assert(
 assert(
   resolveTimelineLabel(
     entry({ source_type: "audit_event", action: "joined", approvalOrigin: "reactivation" }),
-  ) === "Reactivation approved",
-  "reactivation origin renders Reactivation approved",
+  ) === "Application reactivation approved",
+  "reactivation origin renders Application reactivation approved",
 );
 assert(
   resolveTimelineLabel(
@@ -338,9 +338,19 @@ assert(
   "suspended appeal close renders Appeal auto-closed",
 );
 assert(
+  resolveTimelineLabel(entry({ source_type: "audit_event", action: "review_declined", reason: "SYS_CLOSE:BLOCK", closeWording: "review" })) ===
+    "Review auto-closed",
+  "revoked appeal close renders Review auto-closed",
+);
+assert(
+  resolveTimelineLabel(entry({ source_type: "audit_event", action: "review_declined", reason: "SYS_CLOSE:BLOCK", closeWording: "rejoin" })) ===
+    "Rejoin auto-closed",
+  "left appeal close renders Rejoin auto-closed",
+);
+assert(
   resolveTimelineLabel(entry({ source_type: "audit_event", action: "review_declined", reason: "SYS_CLOSE:BLOCK", closeWording: "membership" })) ===
     "Membership auto-closed",
-  "revoked appeal close renders Membership auto-closed",
+  "blocked appeal close keeps terminal Membership auto-closed",
 );
 assert(
   resolveTimelineLabel(entry({ source_type: "audit_event", action: "review_declined", reason: "SYS_CLOSE:JOIN_APPROVE" })) ===

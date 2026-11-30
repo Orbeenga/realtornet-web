@@ -64,6 +64,12 @@ import {
   resolvePriorInvitationContextLine,
 } from "@/lib/membership-lifecycle-messages";
 import {
+  LEGACY_UNKNOWN_QUALIFIER,
+  legacyUnknownRequestEvent,
+  qualifierFor,
+  requestEventFor,
+} from "@/lib/request-qualifier-vocabulary";
+import {
   annotateCloseWording,
   annotateReactivationAcceptedJoins,
   countDistinctEntities,
@@ -221,17 +227,19 @@ function getMembershipDecisionLabel(action: MembershipDecisionAction) {
   return labels[action];
 }
 
-/* DEF-U-REVIEWQUEUE-SOURCE-LABEL-001 (tier 2, origin precision — vocabulary
-   locked by lead sign-off 2026-11-19): one-word labels, Review Requests tab
-   ONLY. review_request rows resolve by Q1b origin; join_request rows by the
-   split rule (reactivation_requested_by set wins over reapplied_from);
-   membership rows by served prior status (blocked has no return path, so no
-   badge); invitation rows resolve by served origin (withdrawn_interest or
-   reactivation). The lifecycle narrative beside the badge lives in
-   reviewQueueNarrativeEvent. Two-word forms live everywhere else;
-   never import this map outside the queue. Unlinked review rows and unknown
-   prior states fall back to the generic word of their family — legacy data
-   only, since conforming rows always link. */
+/* DEF-U-REVIEWQUEUE-SOURCE-LABEL-001 (tier 2, origin precision — the
+   2026-11-19 one-word lock is SUPERSEDED by the request-qualifier
+   vocabulary, U-051 amended): badges render the table qualifier
+   verbatim (some span two words), narrative events render the
+   table's qualifier-plus-request-verb. review_request rows resolve
+   by Q1b origin; join_request rows by the split rule
+   (reactivation_requested_by set wins over reapplied_from);
+   membership rows by served prior status (blocked generates no
+   request, so no badge); invitation rows by served origin
+   (withdrawn_interest or reactivation). No local strings: every arm
+   reads the shared module, and unlinked/unknown rows take the
+   module's legacy fallback — legacy data only, since conforming
+   rows always link. */
 export interface ReviewQueuePresentation {
   label: string | null;
   narrativeEvent: string | null;
@@ -246,53 +254,51 @@ export function resolveReviewQueuePresentation(
   let label: string | null = null;
   if (row.source_type === "review_request") {
     label = row.origin_status === "rejected"
-      ? "Reconsideration"
+      ? qualifierFor("rejected")
       : row.origin_status === "expired"
-        ? "Reactivation"
-        : "Review";
+        ? qualifierFor("expired-application")
+        : LEGACY_UNKNOWN_QUALIFIER;
   } else if (row.source_type === "join_request") {
-    label = row.reactivation_requested_by != null ? "Reactivation" : "Reapplication";
+    label = row.reactivation_requested_by != null ? qualifierFor("expired-application") : qualifierFor("cancelled");
   } else if (row.source_type === "membership_review_request") {
     label = row.prior_membership_status === "revoked"
-      ? "Review"
+      ? qualifierFor("revoked")
       : row.prior_membership_status === "suspended"
-        ? "Reinstatement"
+        ? qualifierFor("suspended")
         : row.prior_membership_status === "left"
-          ? "Return"
+          ? qualifierFor("left")
           : row.prior_membership_status === "blocked"
             ? null
-            : "Reinstatement";
+            : LEGACY_UNKNOWN_QUALIFIER;
   } else if (row.source_type === "invitation") {
     label = row.origin === "withdrawn_interest"
-      ? "Interest"
+      ? qualifierFor("withdrawn")
       : row.origin === "reactivation"
-        ? "Reactivation"
-        : "Review";
+        ? qualifierFor("expired-invitation")
+        : LEGACY_UNKNOWN_QUALIFIER;
   }
 
   /* Narrative events mirror the badge arms one for one (null badge ⟺
-     null event): invitation and application reactivations share the
-     Reactivation badge, so the event carries the lifecycle word that
-     tells them apart. */
+     null event), each composed from the same table row as its badge. */
   let narrativeEvent: string | null = null;
   if (row.source_type === "invitation") {
-    if (row.origin === "withdrawn_interest") narrativeEvent = "Interest expressed";
-    else if (row.origin === "reactivation") narrativeEvent = "Invitation reactivation requested";
-    else narrativeEvent = "Review requested";
+    if (row.origin === "withdrawn_interest") narrativeEvent = requestEventFor("withdrawn");
+    else if (row.origin === "reactivation") narrativeEvent = requestEventFor("expired-invitation");
+    else narrativeEvent = legacyUnknownRequestEvent();
   } else if (row.source_type === "join_request") {
     narrativeEvent =
       row.reactivation_requested_by != null
-        ? "Application reactivation requested"
-        : "Reapplication submitted";
+        ? requestEventFor("expired-application")
+        : requestEventFor("cancelled");
   } else if (row.source_type === "review_request") {
-    if (row.origin_status === "rejected") narrativeEvent = "Reconsideration requested";
-    else if (row.origin_status === "expired") narrativeEvent = "Application reactivation requested";
-    else narrativeEvent = "Review requested";
+    if (row.origin_status === "rejected") narrativeEvent = requestEventFor("rejected");
+    else if (row.origin_status === "expired") narrativeEvent = requestEventFor("expired-application");
+    else narrativeEvent = legacyUnknownRequestEvent();
   } else if (row.source_type === "membership_review_request") {
-    if (row.prior_membership_status === "suspended") narrativeEvent = "Reinstatement requested";
-    else if (row.prior_membership_status === "left") narrativeEvent = "Return requested";
-    else if (row.prior_membership_status === "revoked") narrativeEvent = "Review requested";
-    else if (row.prior_membership_status !== "blocked") narrativeEvent = "Reinstatement requested";
+    if (row.prior_membership_status === "suspended") narrativeEvent = requestEventFor("suspended");
+    else if (row.prior_membership_status === "left") narrativeEvent = requestEventFor("left");
+    else if (row.prior_membership_status === "revoked") narrativeEvent = requestEventFor("revoked");
+    else if (row.prior_membership_status !== "blocked") narrativeEvent = legacyUnknownRequestEvent();
   }
 
   return { label, narrativeEvent };

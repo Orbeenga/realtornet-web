@@ -15,6 +15,7 @@ import {
   resolveStatusBadge,
   type AmbientTextTone,
 } from "@/lib/membership-lifecycle-messages";
+import { composeQualifierOutcome } from "@/lib/request-qualifier-vocabulary";
 import {
   annotateApprovalOrigins,
   formatMembershipDate,
@@ -51,10 +52,10 @@ interface MembershipTimelineProps {
   verified?: boolean;
   lastSeen?: string;
   /** Join rows for approval-origin annotation (U-053 verb rule): approved
-      entries correlate to their anchoring row for origin stems
-      ("Reapplication/Reactivation/Reconsideration approved"). Without rows
-      the map renders the bare verb. (Replaces labelStage: origin decides,
-      not the surface.) */
+      entries correlate to their anchoring row for origin stems composed
+      from the request-qualifier vocabulary. Without rows the map renders
+      the bare verb. (Replaces labelStage: origin decides, not the
+      surface.) */
   originRows?: ApprovalOriginRow[];
   /** Ambient lifecycle scope for shared-concept labels (reactivation):
       a set scope renders them bare (the parent tab disambiguates),
@@ -203,9 +204,10 @@ export function resolveTimelineLabel(
     // a close action carrying the multipath marker (code or transitional
     // prose) renders auto-closed. Invitation closes withdraw; join closes
     // reject; reactivation closes qualify by invitation context; review
-    // closes read the annotated wording (generic appeals are
-    // applications, suspended members' appeals are appeals, revoked
-    // members' are memberships — default application when unannotated).
+    // closes read the annotated qualifier token (appeal/review/rejoin
+    // from the shared vocabulary, membership for blocked-terminal,
+    // application for generic appeals — default application when
+    // unannotated).
     // NOTE: no bare "declined" action exists anywhere (backend closes
     // write review_declined; verified across app code and migrations),
     // so none is matched here.
@@ -249,13 +251,15 @@ export function resolveTimelineLabel(
         }
         return "Invitation accepted";
       }
+      // Origin stems compose qualifier + agency outcome from the shared
+      // vocabulary (approval origins are join-side and agency-decided).
       switch (entry.approvalOrigin) {
         case "reapplication":
-          return "Reapplication approved";
+          return composeQualifierOutcome("cancelled", "agency");
         case "reactivation":
-          return "Reactivation approved";
+          return composeQualifierOutcome("expired-application", "agency");
         case "reconsideration":
-          return "Reconsideration approved";
+          return composeQualifierOutcome("rejected", "agency");
         default:
           return "Application approved";
       }

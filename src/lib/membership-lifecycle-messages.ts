@@ -1,3 +1,5 @@
+import { qualifierFor } from "./request-qualifier-vocabulary";
+
 function fmtAmbientDate(value: string) {
   return new Intl.DateTimeFormat("en", {
     month: "short",
@@ -745,7 +747,7 @@ export function resolvePairAmbient(input: PairAmbientInput): { text: string; ton
         case "agency_requested":
           return { text: `Request is pending a response from ${input.seekerName ?? "the applicant"}.`, tone: "caution" };
         case "seeker_requested":
-          return { text: `Reactivation request from ${seeker} is pending in review requests for a decision.`, tone: "caution" };
+          return { text: `${qualifierFor("expired-application")} request from ${seeker} is pending in review requests for a decision.`, tone: "caution" };
         default:
           return {
             text: `Application from ${input.seekerName ?? "the applicant"} has expired. Request them to reactivate the application.`,
