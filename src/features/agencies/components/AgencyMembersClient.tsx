@@ -406,9 +406,11 @@ interface AgencyHistoryMember {
   email?: string;
   avatarUrl?: string | null;
   lastSeen?: string;
-  /* Canonical person-header qualifier lines (specialization, listing count,
-     license, decision reason) — derived here from the roster record and passed
-     through the shared MembershipTimeline/TimelineHeader SSOT. */
+  /* Canonical person-header qualifier lines (experience, license, listing
+     count) — derived here from the roster record and passed through the
+     shared MembershipTimeline/TimelineHeader SSOT. Phone and
+     specialization render on the roster tab only (it owns its own
+     header builder); every other tab reads this map. */
   qualifiers?: string[];
   profileId?: number | null;
 }
@@ -1038,7 +1040,7 @@ export function AgencyMembersClient() {
         displayName: a.display_name || a.company_name || `User ${a.user_id}`,
         role: a.user_role,
         status: formatMembershipStatus(a.membership_status),
-        email: a.phone_number ? `${a.email} - ${a.phone_number}` : a.email,
+        email: a.email,
         avatarUrl: a.profile_image_url,
         lastSeen: a.last_login ? fmtTimeAgo(a.last_login) : "Never logged in",
         profileId: a.profile_id ?? null,
@@ -1047,7 +1049,8 @@ export function AgencyMembersClient() {
           // identity slots; decision metadata (status_reason / status_decided_at)
           // is intentionally NOT repeated here — the history events carry it, and
           // an acceptance/restore carries a message, not a "Decision reason".
-          ...(a.specialization ? [a.specialization] : []),
+          // Phone and specialization stay out: roster-only lines (the roster
+          // tab builds its own headers with them).
           ...(a.years_experience != null ? [`${a.years_experience} years experience`] : []),
           ...(a.license_number ? [`License ${a.license_number}`] : []),
           `${a.listing_count} active listing${a.listing_count !== 1 ? "s" : ""}.`,
