@@ -73,6 +73,30 @@ export function composeQualifierDecline(origin: RequestOrigin): string {
   return `${REQUEST_QUALIFIERS[origin].qualifier} rejected`;
 }
 
+/** Requester CTA labels per origin (Title Case render). Shapes follow
+    the action, not the qualifier noun: suspended appeals its
+    suspension, left asks to rejoin, expired rows stay scope-bare
+    (their tabs disambiguate), withdrawn expresses. Cancelled is
+    deliberately absent — "Apply Again" stays until the lead rules on
+    the "Reapply" reframe (locked CTA, cooldown-integrated). Agency
+    offer-side labels ("Reactivate Application/Invitation") live
+    outside this table: the agency offers, it does not request. */
+export type CtaOrigin = Exclude<RequestOrigin, "cancelled">;
+
+export const REQUESTER_CTAS: Record<CtaOrigin, string> = {
+  suspended: "Appeal suspension",
+  revoked: "Request review",
+  left: "Request to rejoin",
+  rejected: "Request reconsideration",
+  "expired-application": "Request reactivation",
+  "expired-invitation": "Request reactivation",
+  withdrawn: "Express interest",
+};
+
+export function requesterCtaFor(origin: CtaOrigin): string {
+  return REQUESTER_CTAS[origin];
+}
+
 /** Legacy fallback (unresolvable origin only). "Review" is the family
     word every queue fallback shared before the table existed. */
 export const LEGACY_UNKNOWN_QUALIFIER = "Review";

@@ -73,7 +73,7 @@ import {
   resolvePairAmbient,
   resolvePairAmbientForRecords,
 } from "@/lib/membership-lifecycle-messages";
-import { qualifierFor } from "@/lib/request-qualifier-vocabulary";
+import { qualifierFor, requesterCtaFor } from "@/lib/request-qualifier-vocabulary";
 import { notify } from "@/lib/toast";
 import { ApiError } from "@/lib/api/client";
 
@@ -355,7 +355,7 @@ export function MyJoinRequestsClient() {
       };
     },
     invoke: (invitationId) => requestReactivation.mutateAsync(invitationId),
-    title: "Request reactivation",
+    title: requesterCtaFor("expired-invitation"),
     successToast: "Reactivation requested",
     errorFallback: "Could not request reactivation",
   });
@@ -399,7 +399,7 @@ export function MyJoinRequestsClient() {
     },
     invoke: (requestId) =>
       requestJoinRequestReactivationAsApplicant.mutateAsync({ requestId }),
-    title: "Request reactivation",
+    title: requesterCtaFor("expired-application"),
     successToast: "Reactivation requested — awaiting agency response.",
     errorFallback: "Could not request reactivation",
   });
@@ -431,7 +431,7 @@ export function MyJoinRequestsClient() {
           agencyId: seed.agencyId,
           payload: { message: values.message, join_request_id: seed.joinRequestId },
         }),
-      title: "Request reconsideration",
+      title: requesterCtaFor("rejected"),
       successToast: "Reconsideration requested — it will appear in the agency's Review Requests queue.",
       errorFallback: "Could not request reconsideration",
     },
@@ -473,15 +473,23 @@ export function MyJoinRequestsClient() {
   const membershipReviewGate = useGatedAction<MembershipReviewSeed>("membership_review_request", {
     buildContext: buildMembershipReviewContext,
     invoke: invokeMembershipReviewRequest,
-    title: "Request review",
+    title: requesterCtaFor("revoked"),
     successToast: "Your request has been submitted.",
     errorFallback: "Could not submit review request",
     mapError: mapMembershipReviewError,
   });
-  const reinstatementGate = useGatedAction<MembershipReviewSeed>("membership_review_request", {
+  const appealGate = useGatedAction<MembershipReviewSeed>("membership_review_request", {
     buildContext: buildMembershipReviewContext,
     invoke: invokeMembershipReviewRequest,
-    title: "Request reinstatement",
+    title: requesterCtaFor("suspended"),
+    successToast: "Your request has been submitted.",
+    errorFallback: "Could not submit review request",
+    mapError: mapMembershipReviewError,
+  });
+  const rejoinGate = useGatedAction<MembershipReviewSeed>("membership_review_request", {
+    buildContext: buildMembershipReviewContext,
+    invoke: invokeMembershipReviewRequest,
+    title: requesterCtaFor("left"),
     successToast: "Your request has been submitted.",
     errorFallback: "Could not submit review request",
     mapError: mapMembershipReviewError,
@@ -1045,7 +1053,7 @@ export function MyJoinRequestsClient() {
                             inviteReactivationGate.attempt(resolved.row.invitation.invitation_id)
                           }
                         >
-                          Request Reactivation
+                          {requesterCtaFor("expired-invitation")}
                         </Button>
                       ) : null}
                     </CardBody>
@@ -1164,7 +1172,7 @@ export function MyJoinRequestsClient() {
                             inviteReactivationGate.attempt(resolved.row.invitation.invitation_id)
                           }
                         >
-                          Express Interest
+                          {requesterCtaFor("withdrawn")}
                         </Button>
                       ) : null}
                     </CardBody>
@@ -1272,14 +1280,14 @@ export function MyJoinRequestsClient() {
                         type="button"
                         size="sm"
                         onClick={() =>
-                          membershipReviewGate.attempt({
+                          appealGate.attempt({
                             agencyId: membership.agency_id,
                             membershipId: membership.membership_id,
                             pendingReviewRequestId: membership.pending_review_request_id,
                           })
                         }
                       >
-                        Request Review
+                        {requesterCtaFor("suspended")}
                       </Button>
                     </CardBody>
                   </Card>
@@ -1328,14 +1336,14 @@ export function MyJoinRequestsClient() {
                         type="button"
                         size="sm"
                         onClick={() =>
-                          reinstatementGate.attempt({
+                          rejoinGate.attempt({
                             agencyId: membership.agency_id,
                             membershipId: membership.membership_id,
                             pendingReviewRequestId: membership.pending_review_request_id,
                           })
                         }
                       >
-                        Request Reinstatement
+                        {requesterCtaFor("left")}
                       </Button>
                     </CardBody>
                   </Card>
@@ -1399,7 +1407,7 @@ export function MyJoinRequestsClient() {
                               })
                             }
                           >
-                            Request Review
+                            {requesterCtaFor("revoked")}
                           </Button>
                         ) : null}
                       </CardBody>
@@ -1763,7 +1771,7 @@ export function MyJoinRequestsClient() {
                           type="button" size="sm"
                           onClick={() => reconsiderGate.attempt({ agencyId, joinRequestId: latestRequest.join_request_id })}
                         >
-                          Request Reconsideration
+                          {requesterCtaFor("rejected")}
                         </Button>
                       </div>
                     ) : null}
@@ -1885,7 +1893,7 @@ export function MyJoinRequestsClient() {
                           type="button" size="sm"
                           onClick={() => reactivationGate.attempt(resolved.row.request.join_request_id)}
                         >
-                          Request Reactivation
+                          {requesterCtaFor("expired-application")}
                         </Button>
                       ) : null}
                     </CardBody>
@@ -2020,7 +2028,8 @@ export function MyJoinRequestsClient() {
         }
       />
       <ConfirmDestructiveDialog {...membershipReviewGate.dialogProps} tokens={{}} />
-      <ConfirmDestructiveDialog {...reinstatementGate.dialogProps} tokens={{}} />
+      <ConfirmDestructiveDialog {...appealGate.dialogProps} tokens={{}} />
+      <ConfirmDestructiveDialog {...rejoinGate.dialogProps} tokens={{}} />
       <ConfirmDestructiveDialog
         {...cancelGate.dialogProps}
         tokens={{}}

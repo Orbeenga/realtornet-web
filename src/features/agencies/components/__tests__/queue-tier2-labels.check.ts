@@ -10,6 +10,8 @@ import {
   composeQualifierDecline,
   composeQualifierOutcome,
   LEGACY_UNKNOWN_QUALIFIER,
+  REQUESTER_CTAS,
+  requesterCtaFor,
   legacyUnknownRequestEvent,
   membershipCloseWording,
   qualifierFor,
@@ -390,6 +392,17 @@ assert(
     composeQualifierDecline("expired-application") === "Application reactivation rejected" &&
     composeQualifierDecline("expired-invitation") === "Invitation reactivation rejected",
   "declines compose qualifier plus rejected (R4)",
+);
+assert(
+  requesterCtaFor("suspended") === "Appeal suspension" &&
+    requesterCtaFor("revoked") === "Request review" &&
+    requesterCtaFor("left") === "Request to rejoin" &&
+    requesterCtaFor("rejected") === "Request reconsideration" &&
+    requesterCtaFor("expired-application") === "Request reactivation" &&
+    requesterCtaFor("expired-invitation") === "Request reactivation" &&
+    requesterCtaFor("withdrawn") === "Express interest" &&
+    !("cancelled" in REQUESTER_CTAS),
+  "requester CTAs are table-fixed; cancelled held for lead",
 );
 assert(
   !("blocked" in REQUEST_QUALIFIERS) &&
