@@ -63,19 +63,23 @@ export function isPairActive(membershipStatus: string | null | undefined): boole
 
 /* Active-pair ambient lives HERE ONLY (one branch — Expired yardstick).
    For active pairs with downstream evidence, the ambient names the win
-   (the same resolved copy Expired renders); active pairs without
-   evidence read the member sentence; inactive pairs return null so
-   lifecycle ambients render. Every record-tab ambient with a standing
-   flip funnels through this — nothing branches win-vs-standing inline. */
+   (the same resolved copy Expired renders); where the tab's own feed
+   holds no win, the pair verdict (sibling records past the card
+   anchor) names it instead; active pairs with neither read the member
+   sentence; inactive pairs return null so lifecycle ambients render.
+   Every record-tab ambient with a standing flip funnels through this —
+   nothing branches win-vs-standing inline. */
 export function resolveActivePairAmbient(input: {
   pairActive: boolean;
   downstream: MembershipTimelineEntry[];
   viewerIsApplicant: boolean;
   agencyName?: string | null;
   seekerName?: string | null;
+  pairResolution?: MultipathResolution | null;
 }): { text: string; tone: AmbientTextTone } | null {
   if (!input.pairActive) return null;
-  const winResolution = resolveDownstreamResolution(input.downstream);
+  const winResolution =
+    resolveDownstreamResolution(input.downstream) ?? input.pairResolution ?? null;
   return resolvePairAmbient(
     winResolution != null
       ? {
@@ -1326,26 +1330,34 @@ export function resolveRowAmbientResolution(input: {
   );
 }
 
-/* Join-expired pair verdict lives HERE ONLY (one scan). Resolves a
-   join-Expired row from the pair's already-loaded records — no new
-   queries (lead ruling; cross-lifecycle reads are accepted here
-   because the pair's records are in hand). Signals, in order: the
-   row's own close verdict (a marker on its reason field needs no
-   anchor — it closed this row); then, past the row's own expiry
-   anchor, the latest of a sibling approved join, a sibling accepted
-   invitation, a History marker row, or an extension-terminated
-   reactivation (a marker-carrying reactivation_rejected for the pair
-   past the request moment — the pair resolved elsewhere, so the
-   marker names where). The marker requirement keeps human declines
-   on their existing path. Pair matching mirrors the
-   subsequent-applications arms (agency stamped-only, applicant
-   NULL-attests within its own lists — never email across tables).
-   Missing anchor with no own verdict means null (legacy rows stay
-   conservative). */
+/* Join pair verdict lives HERE ONLY (one scan). Resolves a join row
+   or card from the pair's already-loaded records — no new queries
+   (lead ruling; cross-lifecycle reads are accepted here because the
+   pair's records are in hand). Signals, in order: the row's own close
+   verdict (a marker on its reason field needs no anchor — it closed
+   this row); then, past the caller's anchor, the latest of a sibling
+   approved join, a sibling accepted invitation, a History marker row,
+   or an extension-terminated reactivation (a marker-carrying
+   reactivation_rejected for the pair past the request moment — the
+   pair resolved elsewhere, so the marker names where). The marker
+   requirement keeps human declines on their existing path. Pair
+   matching mirrors the subsequent-applications arms (agency
+   stamped-only, applicant NULL-attests within its own lists — never
+   email across tables). Missing anchor with no own verdict means null
+   (legacy rows stay conservative). All four join tabs share this
+   scan; each passes its own anchor. */
 export interface JoinExpiredPairRow {
   user_id?: number | null;
   agency_id?: number | null;
   originally_expired_at?: string | null;
+  reactivation_requested_at?: string | null;
+  rejection_reason?: string | null;
+}
+
+export interface JoinPairVerdictInput {
+  user_id?: number | null;
+  agency_id?: number | null;
+  anchor_at?: string | null;
   reactivation_requested_at?: string | null;
   rejection_reason?: string | null;
 }
@@ -1364,8 +1376,8 @@ export interface JoinExpiredSiblingInvitation {
   accepted_at?: string | null;
 }
 
-export function resolveJoinExpiredPairResolution(
-  row: JoinExpiredPairRow,
+export function resolveJoinPairResolution(
+  row: JoinPairVerdictInput,
   joins: Array<JoinExpiredSiblingJoin>,
   invitations: Array<JoinExpiredSiblingInvitation>,
   viewer: { viewerUserId: number | null; viewerIsApplicant: boolean },
@@ -1373,8 +1385,8 @@ export function resolveJoinExpiredPairResolution(
 ): MultipathResolution | null {
   const own = resolveMultipathResolution(row.rejection_reason);
   if (own != null) return own;
-  if (row.originally_expired_at == null) return null;
-  const anchorTime = new Date(row.originally_expired_at).getTime();
+  if (row.anchor_at == null) return null;
+  const anchorTime = new Date(row.anchor_at).getTime();
   const entryMatchesPair = (entry: MembershipTimelineEntry): boolean => {
     if ((entry.agency_id ?? null) !== (row.agency_id ?? null)) return false;
     if (viewer.viewerIsApplicant) {
@@ -1428,6 +1440,80 @@ export function resolveJoinExpiredPairResolution(
     }
   }
   return best == null ? null : best.resolution;
+}
+
+/* Expired anchor arm lives HERE ONLY (one delegation). The Expired
+   row's own expiry moment is its anchor; the scan above does the
+   work. Behavior is identical to the pre-generalization function —
+   its pins hold unchanged. */
+export function resolveJoinExpiredPairResolution(
+  row: JoinExpiredPairRow,
+  joins: Array<JoinExpiredSiblingJoin>,
+  invitations: Array<JoinExpiredSiblingInvitation>,
+  viewer: { viewerUserId: number | null; viewerIsApplicant: boolean },
+  historyFeed: MembershipTimelineEntry[] = [],
+): MultipathResolution | null {
+  return resolveJoinPairResolution(
+    {
+      user_id: row.user_id,
+      agency_id: row.agency_id,
+      anchor_at: row.originally_expired_at,
+      reactivation_requested_at: row.reactivation_requested_at,
+      rejection_reason: row.rejection_reason,
+    },
+    joins,
+    invitations,
+    viewer,
+    historyFeed,
+  );
+}
+
+/* Join card verdict lives HERE ONLY (one builder). Cumulative and
+   grouped join cards (Approved/Rejected/Cancelled) resolve their
+   ambient win through the shared scan with the card's own anchor
+   (the terminal anchor across the card's requests), the first
+   marker-carrying reason in the card (a close needs no anchor),
+   and the latest reactivation request moment for the termination
+   arm. Callers pass their full loaded lists — no new queries. */
+export interface JoinCardVerdictRequest {
+  rejection_reason?: string | null;
+  reactivation_requested_at?: string | null;
+  decided_at?: string | null;
+  submitted_at?: string | null;
+  created_at?: string | null;
+}
+
+export function resolveJoinCardPairResolution(input: {
+  userId: number | null;
+  agencyId: number | null;
+  requests: Array<JoinCardVerdictRequest>;
+  joins: Array<JoinExpiredSiblingJoin>;
+  invitations: Array<JoinExpiredSiblingInvitation>;
+  viewer: { viewerUserId: number | null; viewerIsApplicant: boolean };
+  historyFeed?: MembershipTimelineEntry[];
+}): MultipathResolution | null {
+  let requestedAt: string | null = null;
+  for (const request of input.requests) {
+    const moment = request.reactivation_requested_at ?? null;
+    if (moment != null && (requestedAt == null || moment > requestedAt)) {
+      requestedAt = moment;
+    }
+  }
+  return resolveJoinPairResolution(
+    {
+      user_id: input.userId,
+      agency_id: input.agencyId,
+      anchor_at: resolveCardTerminalAnchor(input.requests),
+      reactivation_requested_at: requestedAt,
+      rejection_reason:
+        input.requests.map((request) => request.rejection_reason ?? null).find(isMultipathSupersededReason) ??
+        null,
+    },
+    input.joins,
+    input.invitations,
+    input.viewer,
+    input.historyFeed ?? [],
+  );
 }
 
 export interface CumulativeRequestLifecycle {

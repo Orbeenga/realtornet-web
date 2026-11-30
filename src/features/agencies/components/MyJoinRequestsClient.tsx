@@ -39,6 +39,7 @@ import {
   resolveInvitationColumnTimeline,
   resolveInvitationDecided,
   resolveInvitationMultipathResolution,
+  resolveJoinCardPairResolution,
   resolveJoinExpiredPairResolution,
   resolveRejectedInvitationTimeline,
   resolveRowAmbientResolution,
@@ -1595,6 +1596,15 @@ export function MyJoinRequestsClient() {
                             downstream: group.requests.flatMap((request) =>
                               getApprovedDownstreamEvents(historyQuery.data ?? [], request),
                             ),
+                            pairResolution: resolveJoinCardPairResolution({
+                              userId: user?.user_id ?? null,
+                              agencyId: group.agencyId,
+                              requests: group.requests,
+                              joins: requests,
+                              invitations,
+                              viewer: { viewerUserId: user?.user_id ?? null, viewerIsApplicant: true },
+                              historyFeed: historyQuery.data ?? [],
+                            }),
                             viewerIsApplicant: true,
                             agencyName: group.agencyName,
                           });
@@ -1706,6 +1716,15 @@ export function MyJoinRequestsClient() {
                       const ambient = resolveActivePairAmbient({
                         pairActive,
                         downstream,
+                        pairResolution: resolveJoinCardPairResolution({
+                          userId: user?.user_id ?? null,
+                          agencyId: group.agencyId,
+                          requests: groupRequests,
+                          joins: requests,
+                          invitations,
+                          viewer: { viewerUserId: user?.user_id ?? null, viewerIsApplicant: true },
+                          historyFeed: historyQuery.data ?? [],
+                        }),
                         viewerIsApplicant: true,
                         agencyName: group.agencyName,
                       }) ?? (cumulative.hasReturningAppealRejection
@@ -1917,6 +1936,15 @@ export function MyJoinRequestsClient() {
                       const ambient = resolveActivePairAmbient({
                         pairActive,
                         downstream,
+                        pairResolution: resolveJoinCardPairResolution({
+                          userId: user?.user_id ?? null,
+                          agencyId: group.agencyId,
+                          requests: group.requests,
+                          joins: requests,
+                          invitations,
+                          viewer: { viewerUserId: user?.user_id ?? null, viewerIsApplicant: true },
+                          historyFeed: historyQuery.data ?? [],
+                        }),
                         viewerIsApplicant: true,
                         agencyName: group.agencyName,
                       }) ?? resolvePairAmbient({

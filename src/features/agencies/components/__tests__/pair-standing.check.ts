@@ -186,6 +186,27 @@ assert(
   "extracted downstream matches the composer's appended rows",
 );
 
+// 6. Pair-verdict fallback: where the tab's own feed holds no win,
+//    the verdict (sibling records past the card anchor) names it —
+//    the Approved/Rejected/Cancelled yardstick fix. The tab feed
+//    still wins on conflict, and inactive pairs stay null.
+assert(
+  resolveActivePairAmbient({ pairActive: true, downstream: [], pairResolution: "approved", viewerIsApplicant: false, seekerName: "Zed" })?.text ===
+    "This application was resolved in Approved. Zed is now a member." &&
+    resolveActivePairAmbient({ pairActive: true, downstream: [], pairResolution: "accepted", viewerIsApplicant: true, agencyName: "Beta" })?.text ===
+      "This application was resolved in Accepted. Membership created with Beta.",
+  "pair verdict names the win when the tab feed holds none",
+);
+assert(
+  resolveActivePairAmbient({ pairActive: true, downstream: winFeed, pairResolution: "approved", viewerIsApplicant: true, agencyName: "Beta" })?.text ===
+    "This application was resolved in Accepted. Membership created with Beta.",
+  "tab-feed win beats the pair verdict on conflict",
+);
+assert(
+  resolveActivePairAmbient({ pairActive: false, downstream: [], pairResolution: "approved", viewerIsApplicant: true, agencyName: "Beta" }) === null,
+  "inactive pairs ignore the verdict and fall through",
+);
+
 if (failures > 0) {
   console.error(`\n${failures} assertion(s) failed`);
   process.exit(1);

@@ -91,6 +91,7 @@ import {
   resolveInvitationDecided,
   resolveInvitationMultipathResolution,
   resolveInviteeHeaderQualifiers,
+  resolveJoinCardPairResolution,
   resolveJoinExpiredPairResolution,
   resolveRejectedInvitationTimeline,
   resolveRowAmbientResolution,
@@ -1276,6 +1277,17 @@ export function AgencyMembersClient() {
                             downstream: group.requests.flatMap((request) =>
                               getApprovedDownstreamEvents(approvedHistoryByRequestId.get(request.join_request_id) ?? [], request),
                             ),
+                            pairResolution: resolveJoinCardPairResolution({
+                              userId: group.userId,
+                              agencyId,
+                              requests: group.requests,
+                              joins: joinRequests,
+                              invitations,
+                              viewer: { viewerUserId: user?.user_id ?? null, viewerIsApplicant: false },
+                              historyFeed: group.requests.flatMap((request) =>
+                                approvedHistoryByRequestId.get(request.join_request_id) ?? [],
+                              ),
+                            }),
                             viewerIsApplicant: false,
                             seekerName: member?.displayName ?? group.seekerName,
                           });
@@ -1368,6 +1380,15 @@ export function AgencyMembersClient() {
                           const ambient = resolveActivePairAmbient({
                             pairActive,
                             downstream,
+                            pairResolution: resolveJoinCardPairResolution({
+                              userId: group.userId,
+                              agencyId,
+                              requests: group.requests,
+                              joins: joinRequests,
+                              invitations,
+                              viewer: { viewerUserId: user?.user_id ?? null, viewerIsApplicant: false },
+                              historyFeed: rejectedHistoryByUserId.get(group.userId) ?? [],
+                            }),
                             viewerIsApplicant: false,
                             seekerName: member?.displayName ?? group.seekerName,
                           }) ?? (cumulative.hasReturningAppealRejection
@@ -1575,6 +1596,15 @@ export function AgencyMembersClient() {
                           const ambient = resolveActivePairAmbient({
                             pairActive,
                             downstream,
+                            pairResolution: resolveJoinCardPairResolution({
+                              userId: group.userId,
+                              agencyId,
+                              requests: group.requests,
+                              joins: joinRequests,
+                              invitations,
+                              viewer: { viewerUserId: user?.user_id ?? null, viewerIsApplicant: false },
+                              historyFeed: cancelledJoinHistoryByUserId.get(group.userId) ?? [],
+                            }),
                             viewerIsApplicant: false,
                             seekerName: member?.displayName ?? group.seekerName,
                           }) ?? resolvePairAmbient({

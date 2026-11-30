@@ -55,7 +55,9 @@ import {
   resolveInvitationDecided,
   resolveInvitationMultipathResolution,
   resolveInviteeHeaderQualifiers,
+  resolveJoinCardPairResolution,
   resolveJoinExpiredPairResolution,
+  resolveJoinPairResolution,
   resolveMultipathResolution,
   resolveRejectedInvitationTimeline,
   resolveRowAmbientResolution,
@@ -1421,6 +1423,46 @@ assert(
     [feedEntry({ id: 84, action: "reactivation_rejected", agency_id: 42, user_id: 7, invitation_id: 9, reason: "SYS_CLOSE:BLOCK", timestamp: "2026-11-04T10:00:00Z" })],
   ) === null,
   "invitation-linked declines belong to the invitation-side rule",
+);
+
+// 31b. Generalized verdict: the Expired wrapper delegates with the
+//      expiry moment as anchor (identical behavior), and the card
+//      builder anchors on the card's own terminal moment across its
+//      requests, with a card-level close needing no anchor.
+assert(
+  resolveJoinExpiredPairResolution(
+    pairRow, [approvedSibling], [acceptedSibling], { viewerUserId: null, viewerIsApplicant: false },
+  ) === resolveJoinPairResolution(
+    { user_id: 7, agency_id: 42, anchor_at: "2026-11-01T10:00:00Z", rejection_reason: null },
+    [approvedSibling], [acceptedSibling], { viewerUserId: null, viewerIsApplicant: false },
+  ),
+  "expired wrapper delegates to the shared scan unchanged",
+);
+const cardRequests = [
+  { decided_at: "2026-11-01T10:00:00Z", submitted_at: "2026-10-20T10:00:00Z", created_at: null, rejection_reason: null, reactivation_requested_at: null },
+  { decided_at: null, submitted_at: "2026-10-25T10:00:00Z", created_at: null, rejection_reason: null, reactivation_requested_at: null },
+];
+assert(
+  resolveJoinCardPairResolution({
+    userId: 7, agencyId: 42, requests: cardRequests,
+    joins: [approvedSibling], invitations: [],
+    viewer: { viewerUserId: null, viewerIsApplicant: false },
+  }) === "approved" &&
+    resolveJoinCardPairResolution({
+      userId: 7, agencyId: 42, requests: cardRequests,
+      joins: [{ ...approvedSibling, decided_at: "2026-10-20T10:00:00Z" }], invitations: [],
+      viewer: { viewerUserId: null, viewerIsApplicant: false },
+    }) === null,
+  "card verdict anchors on the card's latest moment",
+);
+assert(
+  resolveJoinCardPairResolution({
+    userId: 7, agencyId: 42,
+    requests: [{ ...cardRequests[0], rejection_reason: "SYS_CLOSE:JOIN_APPROVE" }],
+    joins: [], invitations: [],
+    viewer: { viewerUserId: null, viewerIsApplicant: false },
+  }) === "approved",
+  "card-level close resolves without an anchor",
 );
 
 // 32. Close-wording annotation: a membership appeal close is not an
