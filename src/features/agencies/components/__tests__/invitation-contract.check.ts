@@ -1056,17 +1056,35 @@ assert(
   "no anchor means no downstream",
 );
 
-// 23. Downstream-derived resolution + row precedence: an
-//     invitation-linked joined row proves the accept path; anything
-//     else renders the agency-decided default (shared-map origin-less
-//     precedent); empty means none. Marker beats same-record beats
-//     downstream; null when nothing resolves.
+// 23. Downstream-derived resolution + row precedence: the latest
+//     downstream row decides (an invitation-linked join proves the
+//     accept path, a reinstatement proves restoration, a bare join
+//     renders the agency-decided default); a revoked-latest or empty
+//     downstream proves no win, so it resolves nothing — never claim
+//     a membership was created for a revoked pair. Marker beats
+//     same-record beats downstream; null when nothing resolves.
 assert(
   resolveDownstreamResolution([feedEntry({ id: 1, action: "joined", invitation_id: 9 })]) === "accepted" &&
     resolveDownstreamResolution([feedEntry({ id: 1, action: "joined" })]) === "approved" &&
-    resolveDownstreamResolution([feedEntry({ id: 2, action: "revoked" })]) === "approved" &&
+    resolveDownstreamResolution([feedEntry({ id: 2, action: "reinstated" })]) === "reinstated" &&
+    resolveDownstreamResolution([feedEntry({ id: 2, action: "revoked" })]) === null &&
     resolveDownstreamResolution([]) === null,
-  "downstream derivation is invitation-linked accepted, else approved, else null",
+  "downstream derivation classifies the win, never a bare revocation",
+);
+assert(
+  resolveDownstreamResolution([
+    feedEntry({ id: 3, action: "joined", invitation_id: 9, timestamp: "2026-11-02T10:00:00Z" }),
+    feedEntry({ id: 4, action: "revoked", timestamp: "2026-11-03T10:00:00Z" }),
+  ]) === null &&
+    resolveDownstreamResolution([
+      feedEntry({ id: 6, action: "reinstated", timestamp: "2026-11-03T10:00:00Z" }),
+      feedEntry({ id: 5, action: "revoked", timestamp: "2026-11-02T10:00:00Z" }),
+    ]) === "reinstated" &&
+    resolveDownstreamResolution([
+      feedEntry({ id: 7, action: "revoked", timestamp: "2026-11-02T10:00:00Z" }),
+      feedEntry({ id: 8, action: "joined", timestamp: "2026-11-03T10:00:00Z" }),
+    ]) === "approved",
+  "latest downstream row wins regardless of input order",
 );
 const precedenceDownstream = [feedEntry({ id: 1, action: "joined", invitation_id: 9 })];
 assert(

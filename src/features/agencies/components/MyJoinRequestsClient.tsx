@@ -15,6 +15,7 @@ import {
   annotateReactivationAcceptedJoins,
   countDistinctEntities,
   excludeTimelineTwins,
+  getApprovedDownstreamEvents,
   getApprovedRequestCycleHistory,
   getInvitationDecisionResults,
   getInvitationPostAnchorDownstreamEvents,
@@ -30,6 +31,7 @@ import {
   isPairActive,
   resolveAcceptedInvitationTimeline,
   resolveAgencyIsVerified,
+  resolveActivePairAmbient,
   resolveCardTerminalAnchor,
   resolveCumulativeRequestLifecycleTimeline,
   resolveExpiredNarrativeTimeline,
@@ -1588,9 +1590,11 @@ export function MyJoinRequestsClient() {
                           href={resolveAgencyHref(group.agencyId)}
                         />
                         {(() => {
-                          if (!pairActive) return null;
-                          const ambient = resolvePairAmbient({
-                            kind: "member-standing",
+                          const ambient = resolveActivePairAmbient({
+                            pairActive,
+                            downstream: group.requests.flatMap((request) =>
+                              getApprovedDownstreamEvents(historyQuery.data ?? [], request),
+                            ),
                             viewerIsApplicant: true,
                             agencyName: group.agencyName,
                           });
@@ -1699,21 +1703,20 @@ export function MyJoinRequestsClient() {
                       // — a live appeal beside a second real row is terminal,
                       // which suppresses this branch — but latest-only is the
                       // rule, so the rule is written plainly).
-                      const ambient = pairActive
-                        ? resolvePairAmbient({
-                            kind: "member-standing",
-                            viewerIsApplicant: true,
-                            agencyName: group.agencyName,
-                          })
-                        : cumulative.hasReturningAppealRejection
-                          ? resolvePairAmbient({ kind: "terminal", viewerIsApplicant: true })
-                          : !cumulative.terminal && latestRequest?.pending_appeal
+                      const ambient = resolveActivePairAmbient({
+                        pairActive,
+                        downstream,
+                        viewerIsApplicant: true,
+                        agencyName: group.agencyName,
+                      }) ?? (cumulative.hasReturningAppealRejection
+                        ? resolvePairAmbient({ kind: "terminal", viewerIsApplicant: true })
+                        : !cumulative.terminal && latestRequest?.pending_appeal
                           ? resolvePairAmbient({
                               kind: "pending-awaiting",
                               viewerIsApplicant: true,
                               agencyName: group.agencyName,
                             })
-                          : null;
+                          : null);
                       return ambient ? (
                         <PairAmbientText text={ambient.text} tone={ambient.tone} size="sm" />
                       ) : null;
@@ -1911,18 +1914,17 @@ export function MyJoinRequestsClient() {
                       href={resolveAgencyHref(group.agencyId)}
                     />
                     {(() => {
-                      const ambient = pairActive
-                        ? resolvePairAmbient({
-                            kind: "member-standing",
-                            viewerIsApplicant: true,
-                            agencyName: group.agencyName,
-                          })
-                        : resolvePairAmbient({
-                            kind: "cancelled",
-                            viewerIsApplicant: true,
-                            agencyName: group.agencyName,
-                            applyAgainDate,
-                          });
+                      const ambient = resolveActivePairAmbient({
+                        pairActive,
+                        downstream,
+                        viewerIsApplicant: true,
+                        agencyName: group.agencyName,
+                      }) ?? resolvePairAmbient({
+                        kind: "cancelled",
+                        viewerIsApplicant: true,
+                        agencyName: group.agencyName,
+                        applyAgainDate,
+                      });
                       return ambient ? (
                         <PairAmbientText text={ambient.text} tone={ambient.tone} size="sm" />
                       ) : null;

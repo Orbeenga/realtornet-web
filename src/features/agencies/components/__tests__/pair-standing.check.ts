@@ -8,8 +8,10 @@
  * Run: pnpm exec tsx src/features/agencies/components/__tests__/pair-standing.check.ts
  */
 import {
+  getApprovedDownstreamEvents,
   getApprovedRequestCycleHistory,
   isPairActive,
+  resolveActivePairAmbient,
 } from "../membershipHistory";
 import { resolvePairAmbient } from "@/lib/membership-lifecycle-messages";
 import type { MembershipTimelineEntry } from "@/types";
@@ -140,6 +142,48 @@ assert(
     approvedRequest({}),
   ).some((entry) => entry.action === "reinstated"),
   "reinstatement rides the Approved card like revocation",
+);
+
+// 4. Active-pair ambient: downstream wins name the resolution (the
+//    Expired yardstick); active pairs without evidence read the member
+//    sentence; inactive pairs fall through to lifecycle ambients.
+const winFeed = [
+  auditEntry({ id: 101, action: "revoked", timestamp: "2026-09-06T10:00:00Z" }),
+  auditEntry({ id: 102, action: "joined", invitation_id: 9, timestamp: "2026-09-07T10:00:00Z" }),
+];
+assert(
+  resolveActivePairAmbient({ pairActive: true, downstream: winFeed, viewerIsApplicant: true, agencyName: "Beta" })?.text ===
+    "This application was resolved in Accepted. Membership created with Beta.",
+  "active pair with a win names the resolution",
+);
+assert(
+  resolveActivePairAmbient({ pairActive: true, downstream: [], viewerIsApplicant: true, agencyName: "Beta" })?.text ===
+    "You are now a member of Beta.",
+  "active pair without evidence reads the member sentence",
+);
+assert(
+  resolveActivePairAmbient({ pairActive: false, downstream: winFeed, viewerIsApplicant: true, agencyName: "Beta" }) === null,
+  "inactive pairs fall through to lifecycle ambients",
+);
+assert(
+  resolveActivePairAmbient({ pairActive: true, downstream: [auditEntry({ id: 103, action: "revoked", timestamp: "2026-09-06T10:00:00Z" })], viewerIsApplicant: false, seekerName: "Zed" })?.text ===
+    "Zed is now a member.",
+  "revoked-only downstream never claims a win",
+);
+
+// 5. Approved downstream extraction: the shared selector feeds both
+//    the composer timelines and the ambient win derivation.
+const extractedRows = getApprovedDownstreamEvents(
+  [auditEntry({ id: 111, action: "revoked", timestamp: "2026-09-10T10:00:00Z" })],
+  approvedRequest({}),
+);
+assert(
+  extractedRows.length === 1 &&
+    getApprovedRequestCycleHistory(
+      [auditEntry({ id: 111, action: "revoked", timestamp: "2026-09-10T10:00:00Z" })],
+      approvedRequest({}),
+    ).some((entry) => entry.id === 111),
+  "extracted downstream matches the composer's appended rows",
 );
 
 if (failures > 0) {

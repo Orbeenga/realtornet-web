@@ -3,6 +3,8 @@ import {
   hasWithdrawnHistory,
   isAgencyRequestedExpiredInvitation,
   resolveInviteeName,
+  resolvePairAmbient,
+  type AmbientTextTone,
 } from "@/lib/membership-lifecycle-messages";
 import type {
   AgencyInvitationResponse,
@@ -59,6 +61,40 @@ export function isPairActive(membershipStatus: string | null | undefined): boole
   return membershipStatus === "active";
 }
 
+/* Active-pair ambient lives HERE ONLY (one branch — Expired yardstick).
+   For active pairs with downstream evidence, the ambient names the win
+   (the same resolved copy Expired renders); active pairs without
+   evidence read the member sentence; inactive pairs return null so
+   lifecycle ambients render. Every record-tab ambient with a standing
+   flip funnels through this — nothing branches win-vs-standing inline. */
+export function resolveActivePairAmbient(input: {
+  pairActive: boolean;
+  downstream: MembershipTimelineEntry[];
+  viewerIsApplicant: boolean;
+  agencyName?: string | null;
+  seekerName?: string | null;
+}): { text: string; tone: AmbientTextTone } | null {
+  if (!input.pairActive) return null;
+  const winResolution = resolveDownstreamResolution(input.downstream);
+  return resolvePairAmbient(
+    winResolution != null
+      ? {
+          kind: "resolved",
+          viewerIsApplicant: input.viewerIsApplicant,
+          rowKind: "application",
+          resolution: winResolution,
+          agencyName: input.agencyName,
+          seekerName: input.seekerName,
+        }
+      : {
+          kind: "member-standing",
+          viewerIsApplicant: input.viewerIsApplicant,
+          agencyName: input.agencyName,
+          seekerName: input.seekerName,
+        },
+  );
+}
+
 export interface RequestLifecycleMatch {
   status?: string | null;
   submitted_at?: string | null;
@@ -80,6 +116,33 @@ export interface RequestLifecycleMatch {
    U-022d: callers serving the Expired tab pass `excludeReactivationSubEvents`
    while the record is mid-cycle, so reactivation sub-events render only via
    resolveJoinRequestReactivationTrace narrative lines, never flattened. */
+
+/* Approved downstream selector lives HERE ONLY (U-026 rule, shared by the
+   Approved composer and the ambient win derivation). Revoked/reinstated
+   audit events timestamped after the request's earliest lifecycle moment
+   (submitted/created/decided — multipath-era pairs resolve through
+   several records, so decided_at alone misses interleavings and
+   undecided rows), pair-matched. Dedup against lifecycle rows stays in
+   the composer, which owns both lists. */
+export function getApprovedDownstreamEvents(
+  history: MembershipTimelineEntry[],
+  request: RequestLifecycleMatch,
+): MembershipTimelineEntry[] {
+  const anchorMoments = [request.submitted_at, request.created_at, request.decided_at]
+    .filter((value): value is string => value != null)
+    .map((value) => new Date(value).getTime());
+  const anchorTime = anchorMoments.length > 0 ? Math.min(...anchorMoments) : null;
+  if (anchorTime == null) return [];
+  return history.filter(
+    (entry) =>
+      entry.source_type === "audit_event" &&
+      (entry.action === "revoked" || entry.action === "reinstated") &&
+      new Date(entry.timestamp).getTime() > anchorTime &&
+      !(request.agency_id != null && entry.agency_id != null && entry.agency_id !== request.agency_id) &&
+      !(request.user_id != null && entry.user_id != null && entry.user_id !== request.user_id),
+  );
+}
+
 export function getApprovedRequestCycleHistory(
   history: MembershipTimelineEntry[],
   request: RequestLifecycleMatch,
@@ -145,39 +208,17 @@ export function getApprovedRequestCycleHistory(
 
   const result = [...selected];
 
-  // U-026 (extended): downstream membership-lifecycle events. The Approved
-  // tab remains scoped to the join request's own lifecycle (U-022), but
-  // audit events `revoked`/`reinstated` timestamped after the request's
-  // earliest lifecycle moment are appended as additional rows — never
-  // renaming the terminal "Application approved" label (Rule 21
-  // append-only preserved). The anchor is the earliest of
-  // submitted/created/decided (not decided_at alone): multipath-era
-  // pairs resolve through several records, so a revocation landing
-  // between sibling resolutions — or on a row with no decided_at —
-  // still belongs to this card's downstream record. Pair match
-  // unchanged; dedup below keeps twins out.
-  const anchorMoments = [request.submitted_at, request.created_at, request.decided_at]
-    .filter((value): value is string => value != null)
-    .map((value) => new Date(value).getTime());
-  const anchorTime = anchorMoments.length > 0 ? Math.min(...anchorMoments) : null;
-  if (anchorTime != null) {
-    const downstream = history.filter(
-      (entry) =>
-        entry.source_type === "audit_event" &&
-        (entry.action === "revoked" || entry.action === "reinstated") &&
-        new Date(entry.timestamp).getTime() > anchorTime &&
-        !(request.agency_id != null && entry.agency_id != null && entry.agency_id !== request.agency_id) &&
-        !(request.user_id != null && entry.user_id != null && entry.user_id !== request.user_id),
+  // U-026 (extended): downstream rows append via the shared selector —
+  // never renaming the terminal "Application approved" label (Rule 21
+  // append-only preserved); dedup below keeps twins out.
+  for (const entry of getApprovedDownstreamEvents(history, request)) {
+    const alreadyPresent = result.some(
+      (existing) =>
+        (existing.id !== undefined && existing.id === entry.id) ||
+        (!existing.action && !entry.action) ||
+        (existing.action === entry.action && existing.timestamp === entry.timestamp),
     );
-    for (const entry of downstream) {
-      const alreadyPresent = result.some(
-        (existing) =>
-          (existing.id !== undefined && existing.id === entry.id) ||
-          (!existing.action && !entry.action) ||
-          (existing.action === entry.action && existing.timestamp === entry.timestamp),
-      );
-      if (!alreadyPresent) result.push(entry);
-    }
+    if (!alreadyPresent) result.push(entry);
   }
 
   if (!result.some((entry) => entry.source_type === "join_request")) {
@@ -1239,31 +1280,37 @@ export function isReactivationFlavoredClose(
 }
 
 /* Downstream-derived resolution lives HERE ONLY (one derivation).
-   Names the resolving tab from EVENTS, never stored state: an
-   invitation-linked joined row proves the accept path; anything else
-   (bare joined, revoked-only legacy) renders the agency-decided
-   default, the same origin-less default the shared label map uses
-   (origin-less joined renders Application approved). Empty
-   downstream means no resolution. */
+   Names the resolving tab from EVENTS, never stored state — and only
+   from a WIN: the latest downstream row decides (an invitation-linked
+   join proves the accept path, a reinstatement proves restoration, a
+   bare join renders the agency-decided default). A revoked-latest (or
+   empty) downstream proves no win, so it resolves nothing — never
+   claim a membership was created for a revoked pair. */
 export function resolveDownstreamResolution(
   downstream: MembershipTimelineEntry[],
 ): MultipathResolution | null {
   if (downstream.length === 0) return null;
-  const invitationMade = downstream.some(
-    (entry) => entry.action === "joined" && entry.invitation_id != null,
-  );
-  return invitationMade ? "accepted" : "approved";
+  const latest = [...downstream].sort(
+    (a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime(),
+  )[0];
+  if (latest == null) return null;
+  if (latest.action === "joined") {
+    return latest.invitation_id != null ? "accepted" : "approved";
+  }
+  if (latest.action === "reinstated") return "reinstated";
+  if (latest.action === "approved") return "approved";
+  return null;
 }
 
 /* Per-row ambient-resolution precedence lives HERE ONLY (one order).
    The multipath marker wins (exact server verdict), then the row's
-   own live resolution (same-record accept/approval), then downstream
-   presence (a later membership on the pair), then the join-side pair
-   verdict (sibling-list scan plus History markers — populated by
-   join-Expired builders only). Null means unresolved: the tab-kind
-   ambient renders (or the scan falls through). Every
-   Expired/Rejected/Withdrawn builder on both sides funnels through
-   this — nothing branches resolution signals inline. */
+   own live resolution (same-record accept/approval), then a downstream
+   win (a later join or reinstatement — revoked-only downstream proves
+   nothing), then the join-side pair verdict (sibling-list scan plus
+   History markers — populated by join-Expired builders only). Null
+   means unresolved: the tab-kind ambient renders (or the scan falls
+   through). Every Expired/Rejected/Withdrawn builder on both sides
+   funnels through this — nothing branches resolution signals inline. */
 export function resolveRowAmbientResolution(input: {
   multipathResolution?: MultipathResolution | null;
   sameRecordResolution?: MultipathResolution | null;

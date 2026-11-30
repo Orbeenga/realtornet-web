@@ -68,6 +68,7 @@ import {
   annotateReactivationAcceptedJoins,
   countDistinctEntities,
   excludeTimelineTwins,
+  getApprovedDownstreamEvents,
   getApprovedRequestCycleHistory,
   getInvitationDecisionResults,
   getInvitationPostAnchorDownstreamEvents,
@@ -81,6 +82,7 @@ import {
   isMachineClosedInvitation,
   isPairActive,
   resolveAcceptedInvitationTimeline,
+  resolveActivePairAmbient,
   resolveCardTerminalAnchor,
   resolveCumulativeRequestLifecycleTimeline,
   resolveExpiredNarrativeTimeline,
@@ -1269,9 +1271,11 @@ export function AgencyMembersClient() {
                           href={resolvePersonProfileHref(member?.profileId)}
                         />
                         {(() => {
-                          if (!pairActive) return null;
-                          const ambient = resolvePairAmbient({
-                            kind: "member-standing",
+                          const ambient = resolveActivePairAmbient({
+                            pairActive,
+                            downstream: group.requests.flatMap((request) =>
+                              getApprovedDownstreamEvents(approvedHistoryByRequestId.get(request.join_request_id) ?? [], request),
+                            ),
                             viewerIsApplicant: false,
                             seekerName: member?.displayName ?? group.seekerName,
                           });
@@ -1361,15 +1365,14 @@ export function AgencyMembersClient() {
                           href={resolvePersonProfileHref(member?.profileId)}
                         />
                         {(() => {
-                          const ambient = pairActive
-                            ? resolvePairAmbient({
-                                kind: "member-standing",
-                                viewerIsApplicant: false,
-                                seekerName: member?.displayName ?? group.seekerName,
-                              })
-                            : cumulative.hasReturningAppealRejection
-                              ? resolvePairAmbient({ kind: "terminal", viewerIsApplicant: false })
-                              : null;
+                          const ambient = resolveActivePairAmbient({
+                            pairActive,
+                            downstream,
+                            viewerIsApplicant: false,
+                            seekerName: member?.displayName ?? group.seekerName,
+                          }) ?? (cumulative.hasReturningAppealRejection
+                            ? resolvePairAmbient({ kind: "terminal", viewerIsApplicant: false })
+                            : null);
                           return ambient ? (
                             <div className="mt-3 space-y-2">
                               <PairAmbientText text={ambient.text} tone={ambient.tone} size="xs" />
@@ -1569,18 +1572,17 @@ export function AgencyMembersClient() {
                           href={resolvePersonProfileHref(member?.profileId)}
                         />
                         {(() => {
-                          const ambient = pairActive
-                            ? resolvePairAmbient({
-                                kind: "member-standing",
-                                viewerIsApplicant: false,
-                                seekerName: member?.displayName ?? group.seekerName,
-                              })
-                            : resolvePairAmbient({
-                                kind: "cooldown",
-                                viewerIsApplicant: false,
-                                seekerName: group.seekerName,
-                                cooldownDate,
-                              });
+                          const ambient = resolveActivePairAmbient({
+                            pairActive,
+                            downstream,
+                            viewerIsApplicant: false,
+                            seekerName: member?.displayName ?? group.seekerName,
+                          }) ?? resolvePairAmbient({
+                            kind: "cooldown",
+                            viewerIsApplicant: false,
+                            seekerName: group.seekerName,
+                            cooldownDate,
+                          });
                           return ambient ? (
                             <div className="mt-3 space-y-2">
                               <PairAmbientText text={ambient.text} tone={ambient.tone} size="xs" />
