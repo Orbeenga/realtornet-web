@@ -162,6 +162,33 @@ const REDUNDANT_ACTIONS = new Set(["joined", "submitted"]);
    and artifact-qualified without one. */
 export type TimelineLabelScope = "application" | "invitation";
 
+/* History reason-line resolver lives HERE ONLY (one rule). Legacy machine
+   text suppresses; multipath markers on CLOSE entries map to the resolving
+   path in words (with reactivation flavor from the winning row); the same
+   marker anywhere else (a human request row the closer stamped) suppresses
+   — machine copy never merges into human rows. Persons render raw. Returns
+   null to suppress the line. */
+export function resolveHistoryReasonText(
+  entry: MembershipTimelineEntry,
+  entries: MembershipTimelineEntry[],
+): string | null {
+  if (entry.reason == null || isLegacyMachineReason(entry.reason)) return null;
+  const resolution = resolveMultipathResolution(entry.reason);
+  if (resolution == null) return entry.reason;
+  if (
+    entry.source_type !== "audit_event" ||
+    (entry.action !== "withdrawn" &&
+      entry.action !== "rejected" &&
+      entry.action !== "reactivation_rejected" &&
+      entry.action !== "review_declined")
+  ) {
+    return null;
+  }
+  return resolveMachineCloseReasonText(resolution, {
+    reactivated: isReactivationFlavoredClose(entries, entry),
+  });
+}
+
 export function resolveTimelineLabel(
   entry: MembershipTimelineEntry & {
     reapplied_from_request_id?: number | null;
@@ -646,6 +673,7 @@ export function MembershipTimeline({
       {visibleEntries.map((entry, index) => {
         const entryId = timelineEntryKey(entry);
         const label = resolveTimelineLabel(entry, labelScope);
+        const reasonText = resolveHistoryReasonText(entry, entries);
         /* Pending-review NOTICE — OPT-IN (pendingReviewHighlight, consumed
            only by the agency Revoked tab). Per the locked design spec: the
            event row is ALWAYS canonical — same zebra banding, same neutral
@@ -804,8 +832,8 @@ export function MembershipTimeline({
               {(entry as ExpiredNarrativeEntry).narrative_text ? (
                 <p className="mt-2 whitespace-pre-wrap text-gray-600 dark:text-gray-400">{(entry as ExpiredNarrativeEntry).narrative_text}</p>
               ) : null}
-              {entry.reason && !isLegacyMachineReason(entry.reason) ? (
-                <p className="mt-2 whitespace-pre-wrap text-gray-600 dark:text-gray-400">{resolveMachineCloseReasonText(resolveMultipathResolution(entry.reason), { reactivated: isReactivationFlavoredClose(entries, entry) }) ?? entry.reason}</p>
+              {reasonText != null ? (
+                <p className="mt-2 whitespace-pre-wrap text-gray-600 dark:text-gray-400">{reasonText}</p>
               ) : null}
             {entry.cover_note ? (
               <p className="mt-2 whitespace-pre-wrap text-gray-600 dark:text-gray-400">{entry.cover_note}</p>

@@ -86,6 +86,7 @@ import {
   resolveExpiredNarrativeTimeline,
   resolveExpiredPairBadgeStatus,
   resolveInvitationColumnTimeline,
+  resolveInvitationDecided,
   resolveInvitationMultipathResolution,
   resolveInviteeHeaderQualifiers,
   resolveJoinExpiredPairResolution,
@@ -2249,9 +2250,7 @@ export function AgencyMembersClient() {
                           sameRecordResolution: invitation.status === "accepted" ? "accepted" : null,
                           downstream,
                         }),
-                        decided:
-                          invitation.status === "accepted" ||
-                          history.some((entry) => entry.action === "reactivation_rejected"),
+                        decided: resolveInvitationDecided(invitation, feed),
                       };
                     });
                     const rowTotal = invitationHistories.reduce((n, t) => n + t.history.length, 0);
@@ -2374,9 +2373,7 @@ export function AgencyMembersClient() {
                           sameRecordResolution: invitation.status === "accepted" ? "accepted" : null,
                           downstream,
                         }),
-                        decided:
-                          invitation.status === "accepted" ||
-                          history.some((entry) => entry.action === "reactivation_rejected"),
+                        decided: resolveInvitationDecided(invitation, feed),
                       };
                     });
                     const rowTotal = invitationHistories.reduce((n, t) => n + t.history.length, 0);

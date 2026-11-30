@@ -52,6 +52,7 @@ import {
   resolveCardTerminalAnchor,
   resolveDownstreamResolution,
   resolveInvitationColumnTimeline,
+  resolveInvitationDecided,
   resolveInvitationMultipathResolution,
   resolveInviteeHeaderQualifiers,
   resolveJoinExpiredPairResolution,
@@ -198,6 +199,27 @@ assert(
 assert(
   getInvitationDecisionResults([feedEntry({ id: 6, action: "reactivated" })]).length === 0,
   "reactivation lifecycle rows stay out of results",
+);
+assert(
+  getInvitationDecisionResults([
+    feedEntry({ id: 7, action: "reactivation_rejected", reason: "SYS_CLOSE:BLOCK" }),
+    feedEntry({ id: 8, action: "reactivation_rejected", reason: "Not a fit" }),
+    feedEntry({ id: 9, action: "joined", reason: "SYS_CLOSE:BLOCK" }),
+  ]).map((r) => r.id).join(",") === "8,9",
+  "machine reactivation declines leave decision rows; human declines and wins ride",
+);
+assert(
+  resolveInvitationDecided({ status: "accepted" }, []) === true &&
+    resolveInvitationDecided(
+      { status: "expired" },
+      [feedEntry({ id: 10, action: "reactivation_rejected", reason: "SYS_CLOSE:BLOCK" })],
+    ) === true &&
+    resolveInvitationDecided(
+      { status: "expired" },
+      [feedEntry({ id: 11, action: "reactivation_rejected", reason: "Not a fit" })],
+    ) === true &&
+    resolveInvitationDecided({ status: "expired" }, []) === false,
+  "decided reads live status plus any feed decline, human or machine",
 );
 
 // 5. Prior-invitation context line (agency Pending card), verbatim.

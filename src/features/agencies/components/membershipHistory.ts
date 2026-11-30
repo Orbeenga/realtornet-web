@@ -483,11 +483,34 @@ export function getInvitationDecisionResults(
   history: MembershipTimelineEntry[],
   invitation?: ReactivationInvitationRef,
 ): MembershipTimelineEntry[] {
+  // Machine closes never render as decision rows (History only, like
+  // every record tab): a reactivation decline carrying the multipath
+  // marker is terminality evidence, not a display row. Joined rows
+  // always pass — wins are never machine closes, so a marker there
+  // would be data corruption, never grounds to hide the win.
   const rows = history.filter(
-    (entry) => entry.action != null && INVITATION_DECISION_ACTIONS.has(entry.action),
+    (entry) =>
+      entry.action != null &&
+      INVITATION_DECISION_ACTIONS.has(entry.action) &&
+      (entry.action !== "reactivation_rejected" || !isMultipathSupersededReason(entry.reason)),
   );
   if (invitation == null) return rows;
   return annotateReactivationAcceptedJoins(rows, [invitation]);
+}
+
+/* Invitation decided detection lives HERE ONLY (one predicate). A row is
+   decided when its live status is accepted or its feed carries a
+   reactivation decline — human or machine alike (terminality doesn't
+   care who declined; only RENDERING excludes machine rows). Cards read
+   this, never the composed (machine-filtered) timeline. */
+export function resolveInvitationDecided(
+  invitation: { status?: string | null },
+  feed: MembershipTimelineEntry[],
+): boolean {
+  return (
+    invitation.status === "accepted" ||
+    feed.some((entry) => entry.action === "reactivation_rejected")
+  );
 }
 
 /* Rejected-then-apply correlation lives HERE ONLY (shared helper, both
@@ -1870,7 +1893,7 @@ export function getRevokedMembershipHistory(
   // Join-linked reconsideration appeals belong to Rejected cards
   // (getRejectedAppealHistory), never here.
   const reviewRows: MembershipTimelineEntryWithResolution[] = history
-    .filter((entry) => entry.source_type === "review_request" && entry.join_request_id == null && entityMatch(entry))
+    .filter((entry) => entry.source_type === "review_request" && entry.join_request_id == null && entityMatch(entry) && !isMultipathSupersededReason(entry.reason))
     .map((entry) => {
       const entityTime = (x: MembershipTimelineEntry) => new Date(x.timestamp).getTime();
 
@@ -1906,7 +1929,8 @@ export function getRevokedMembershipHistory(
     (entry) =>
       entry.source_type === "audit_event" &&
       (entry.action === "reinstated" || entry.action === "review_declined") &&
-      entityMatch(entry),
+      entityMatch(entry) &&
+      !isMultipathSupersededReason(entry.reason),
   );
 
   // Single uniform chronological sort by each row's OWN timestamp, descending

@@ -35,6 +35,7 @@ import {
   resolveExpiredNarrativeTimeline,
   resolveExpiredPairBadgeStatus,
   resolveInvitationColumnTimeline,
+  resolveInvitationDecided,
   resolveInvitationMultipathResolution,
   resolveJoinExpiredPairResolution,
   resolveRejectedInvitationTimeline,
@@ -979,9 +980,7 @@ export function MyJoinRequestsClient() {
                         sameRecordResolution: invitation.status === "accepted" ? "accepted" : null,
                         downstream,
                       }),
-                      decided:
-                        invitation.status === "accepted" ||
-                        history.some((entry) => entry.action === "reactivation_rejected"),
+                      decided: resolveInvitationDecided(invitation, feed),
                     };
                   });
                   const rowTotal = invitationHistories.reduce((n, t) => n + t.history.length, 0);
@@ -1102,9 +1101,7 @@ export function MyJoinRequestsClient() {
                         sameRecordResolution: invitation.status === "accepted" ? "accepted" : null,
                         downstream,
                       }),
-                      decided:
-                        invitation.status === "accepted" ||
-                        history.some((entry) => entry.action === "reactivation_rejected"),
+                      decided: resolveInvitationDecided(invitation, feed),
                     };
                   });
                   const rowTotal = invitationHistories.reduce((n, t) => n + t.history.length, 0);

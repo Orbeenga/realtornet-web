@@ -16,6 +16,7 @@
  */
 import {
   resolveAgencyHref,
+  resolveHistoryReasonText,
   resolvePersonProfileHref,
   resolveTimelineLabel,
 } from "../MembershipHistoryList";
@@ -419,6 +420,43 @@ assert(
   resolveTimelineLabel(entry({ source_type: "audit_event", action: "reactivated", invitation_id: 9 }), "invitation") ===
     "Reactivated",
   "scoped reactivated renders bare",
+);
+// History reason lines: markers map on close entries only; the same
+// marker on human request rows suppresses (never merged); legacy
+// suppresses; persons render raw.
+const reasonFeed = [
+  entry({ source_type: "audit_event", action: "withdrawn", reason: "SYS_CLOSE:INVITE_ACCEPT" }),
+];
+assert(
+  resolveHistoryReasonText(reasonFeed[0] as MembershipTimelineEntry, reasonFeed as MembershipTimelineEntry[]) ===
+    "Membership resolved through accepted invitation",
+  "marker on a close entry maps to the resolving path",
+);
+assert(
+  resolveHistoryReasonText(
+    entry({ source_type: "review_request", action: "review_requested", reason: "SYS_CLOSE:JOIN_APPROVE" }),
+    [],
+  ) === null,
+  "marker on a human request row suppresses",
+);
+assert(
+  resolveHistoryReasonText(entry({ source_type: "audit_event", action: "joined", reason: "SYS_CLOSE:JOIN_APPROVE" }), []) ===
+    null,
+  "marker on a non-close audit row suppresses",
+);
+assert(
+  resolveHistoryReasonText(entry({ source_type: "audit_event", action: "withdrawn", reason: "Agency withdrew" }), []) ===
+    "Agency withdrew",
+  "person reasons render raw",
+);
+assert(
+  resolveHistoryReasonText(entry({ source_type: "audit_event", action: "withdrawn", reason: "Agency invitation accepted" }), []) ===
+    null,
+  "legacy machine reasons suppress",
+);
+assert(
+  resolveHistoryReasonText(entry({ source_type: "audit_event", action: "withdrawn" }), []) === null,
+  "missing reason suppresses",
 );
 
 if (failures > 0) {
