@@ -3,4 +3,3 @@ export { AgentProfileClient } from "./AgentProfileClient";
 export { AgentProfileHeader } from "./AgentProfileHeader";
 export { AgentListingsGrid } from "./AgentListingsGrid";
 export { ProfileCompletionPrompt } from "./ProfileCompletionPrompt";
-export { AgentProfileRepairForm } from "./AgentProfileRepairForm";

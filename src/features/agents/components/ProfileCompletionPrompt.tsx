@@ -13,6 +13,8 @@ interface ProfileCompletionPromptProps {
   missingFields: string[];
   /** Hide the self-referential link when rendered on the profile page. */
   showProfileLink?: boolean;
+  /** Card (headline + checklist) or a single notification line. */
+  variant?: "card" | "line";
 }
 
 /**
@@ -20,15 +22,34 @@ interface ProfileCompletionPromptProps {
  *
  * Non-dismissible by design: no dismiss affordance exists, and the banner
  * renders whenever the served `profile_complete` flag is false. Mounted on
- * the agent dashboard and the profile page.
+ * the agent dashboard, the profile page (card), and the membership page
+ * (line). Both mounts discharge on the same signal refetch.
  */
 export function ProfileCompletionPrompt({
   profileComplete,
   missingFields,
   showProfileLink = true,
+  variant = "card",
 }: ProfileCompletionPromptProps) {
   if (profileComplete) {
     return null;
+  }
+
+  if (variant === "line") {
+    return (
+      <p
+        role="status"
+        className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-200"
+      >
+        Your profile is not yet complete.{" "}
+        <Link
+          href="/account/profile"
+          className="font-medium underline underline-offset-4 hover:text-amber-900 dark:hover:text-amber-100"
+        >
+          Complete your profile
+        </Link>
+      </p>
+    );
   }
 
   return (
@@ -55,7 +76,7 @@ export function ProfileCompletionPrompt({
       </ul>
       {showProfileLink ? (
         <Link
-          href="/account/profile#agent-profile-repair"
+          href="/account/profile"
           className="inline-block text-sm font-medium text-amber-800 underline underline-offset-4 hover:text-amber-900 dark:text-amber-200 dark:hover:text-amber-100"
         >
           Go to your profile
