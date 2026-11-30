@@ -7,6 +7,7 @@
  */
 import type { AgencyReviewRequestResponse } from "@/types";
 import {
+  composeQualifierDecline,
   composeQualifierOutcome,
   LEGACY_UNKNOWN_QUALIFIER,
   legacyUnknownRequestEvent,
@@ -383,6 +384,12 @@ assert(
     composeQualifierOutcome("expired-invitation", "seeker") === "Invitation reactivation accepted" &&
     composeQualifierOutcome("left", "seeker") === "Rejoin approved",
   "outcomes follow U-053 with direction-aware Expired rows",
+);
+assert(
+  composeQualifierDecline("revoked") === "Review rejected" &&
+    composeQualifierDecline("expired-application") === "Application reactivation rejected" &&
+    composeQualifierDecline("expired-invitation") === "Invitation reactivation rejected",
+  "declines compose qualifier plus rejected (R4)",
 );
 assert(
   !("blocked" in REQUEST_QUALIFIERS) &&

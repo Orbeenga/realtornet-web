@@ -15,7 +15,13 @@ import {
   resolveStatusBadge,
   type AmbientTextTone,
 } from "@/lib/membership-lifecycle-messages";
-import { composeQualifierOutcome } from "@/lib/request-qualifier-vocabulary";
+import {
+  composeQualifierDecline,
+  composeQualifierOutcome,
+  legacyUnknownRequestEvent,
+  requestEventFor,
+  type RequestOrigin,
+} from "@/lib/request-qualifier-vocabulary";
 import {
   annotateApprovalOrigins,
   formatMembershipDate,
@@ -237,7 +243,7 @@ export function resolveTimelineLabel(
         // Annotated upstream (decision filter, Accepted synthesis,
         // History feeds).
         if (entry.reactivationAccepted === true) {
-          return labelScope == null ? "Invitation reactivation accepted" : "Reactivation accepted";
+          return labelScope == null ? composeQualifierOutcome("expired-invitation", "seeker") : "Reactivation accepted";
         }
         // Queue-accepted interest restores the membership: someone else
         // (the agency owner) acted for the invitee. Self-accepts stay
@@ -284,19 +290,26 @@ export function resolveTimelineLabel(
       entry.action === "reactivation_accepted" ||
       entry.action === "reactivation_rejected"
     ) {
+      // Unscoped rows compose through the vocabulary (invitation context
+      // picks the origin); scoped rows stay bare — the parent tab
+      // disambiguates. Accepts name the agreement (the join accept is
+      // always applicant-side; invitation accepts resolve the
+      // reactivation whoever acted), declines compose rejected (R4).
+      if (labelScope == null) {
+        const origin: RequestOrigin =
+          entry.invitation_id != null ? "expired-invitation" : "expired-application";
+        if (entry.action === "reactivation_requested") return requestEventFor(origin);
+        if (entry.action === "reactivation_accepted") return composeQualifierOutcome(origin, "seeker");
+        return composeQualifierDecline(origin);
+      }
       const verb =
         entry.action === "reactivation_requested" ? "requested"
         : entry.action === "reactivation_accepted" ? "accepted"
         : "rejected";
-      if (labelScope == null) {
-        return entry.invitation_id != null
-          ? `Invitation reactivation ${verb}`
-          : `Application reactivation ${verb}`;
-      }
       return `Reactivation ${verb}`;
     }
     const raw = entry.action.replace(/_/g, " ");
-    if (entry.action === "review_requested") return "Review requested";
+    if (entry.action === "review_requested") return legacyUnknownRequestEvent();
     return raw.charAt(0).toUpperCase() + raw.slice(1);
   }
   if (entry.source_type === "join_request") {
@@ -308,7 +321,7 @@ export function resolveTimelineLabel(
   // History, Rejected, and every other consumer. Unlinked rows keep the
   // generic membership-appeal label.
   if (entry.source_type === "review_request") {
-    return entry.join_request_id != null ? "Reconsideration requested" : "Review requested";
+    return entry.join_request_id != null ? requestEventFor("rejected") : legacyUnknownRequestEvent();
   }
   return "Event";
 }

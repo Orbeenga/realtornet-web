@@ -65,6 +65,14 @@ export function composeQualifierOutcome(origin: RequestOrigin, decider: Qualifie
   return `${entry.qualifier} ${outcome}`;
 }
 
+/** "{Qualifier} rejected" — declines read Rejected on every surface
+    (R4), composed here so no caller hardcodes the pairing. The
+    agency is the only request decliner; the seeker's in-tab
+    reactivation reject is action chrome around the same outcome. */
+export function composeQualifierDecline(origin: RequestOrigin): string {
+  return `${REQUEST_QUALIFIERS[origin].qualifier} rejected`;
+}
+
 /** Legacy fallback (unresolvable origin only). "Review" is the family
     word every queue fallback shared before the table existed. */
 export const LEGACY_UNKNOWN_QUALIFIER = "Review";
