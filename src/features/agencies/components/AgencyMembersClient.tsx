@@ -1344,6 +1344,10 @@ export function AgencyMembersClient() {
                       const cumulative = resolveCumulativeRequestLifecycleTimeline(
                         group.requests,
                         { kind: "rejected" },
+                        {
+                          historyFeed: rejectedHistoryByUserId.get(group.userId) ?? [],
+                          pair: { agency_id: agencyId, user_id: group.userId },
+                        },
                       );
                       // Rejected-tab appeal rows: real history rows (message +
                       // timestamp inline, Revoked mechanism), filtered per

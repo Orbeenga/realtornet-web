@@ -1521,6 +1521,50 @@ export interface CumulativeRequestLifecycle {
       discriminator (reactivation_requested_at). Cards render the terminal
       reactivation message for such groups. */
   hasReturningAppealRejection: boolean;
+  /** True when any origin in the group carries a declined appeal
+      (re-appeal follow-up: backend 400s a second appeal per origin, so
+      the first decline terminalizes). False without a feed. */
+  hasDeclinedAppeal: boolean;
+}
+
+/* Declined-appeal discriminator lives HERE ONLY (one scan — re-appeal
+   follow-up, U-034b). Backend counts any declined appeal per origin,
+   so the frontend matches on the RAW feed: a join-linked
+   review_request row appealing an origin in this card, followed by a
+   review_declined audit for the pair (Revoked-mechanism pairing:
+   same pair, strictly after). Machine-closed rows COUNT — no marker
+   exclusion on either side: a superseded appeal row or a coded
+   decline still terminalizes the origin. Pair match is null-tolerant
+   (NULL attests, matching the appeal filter's own convention);
+   feeds arrive pair-scoped from the caller. */
+export function groupHasDeclinedAppeal(
+  historyFeed: MembershipTimelineEntry[],
+  originIds: number[],
+  pair: { agency_id?: number | null; user_id?: number | null },
+): boolean {
+  if (originIds.length === 0) return false;
+  const origins = new Set(originIds);
+  const pairMatches = (entry: MembershipTimelineEntry): boolean =>
+    (pair.agency_id == null || entry.agency_id == null || entry.agency_id === pair.agency_id) &&
+    (pair.user_id == null || entry.user_id == null || entry.user_id === pair.user_id);
+  const appeals = historyFeed.filter(
+    (entry) =>
+      entry.source_type === "review_request" &&
+      entry.join_request_id != null &&
+      origins.has(entry.join_request_id) &&
+      pairMatches(entry),
+  );
+  return appeals.some((appeal) => {
+    if (isMultipathSupersededReason(appeal.reason)) return true;
+    const appealTime = new Date(appeal.timestamp).getTime();
+    return historyFeed.some(
+      (other) =>
+        other.source_type === "audit_event" &&
+        other.action === "review_declined" &&
+        pairMatches(other) &&
+        new Date(other.timestamp).getTime() > appealTime,
+    );
+  });
 }
 
 /** A timeline entry annotated by the cumulative emitter with its pending-
@@ -1885,6 +1929,10 @@ export function countDistinctEntities(keys: Array<string | number>): number {
 export function resolveCumulativeRequestLifecycleTimeline(
   requests: CumulativeRequestMatch[],
   entity: { kind: "cancelled" | "rejected" },
+  appeals?: {
+    historyFeed: MembershipTimelineEntry[];
+    pair: { agency_id?: number | null; user_id?: number | null };
+  },
 ): CumulativeRequestLifecycle {
   const submittedTimeOf = (request: CumulativeRequestMatch) =>
     request.submitted_at ?? request.created_at ?? new Date().toISOString();
@@ -1912,6 +1960,9 @@ export function resolveCumulativeRequestLifecycleTimeline(
   // reactivation_requested_at set) are terminal immediately; fresh requests
   // stay actionable until a second rejection lands. Multipath-superseded
   // rows (U-055 locked marker) are not real rejections and never count.
+  // A declined appeal on any origin terminalizes too (re-appeal
+  // follow-up: the backend 400s a second appeal per origin) — matched
+  // on the raw feed, machine-closed rows included.
   const rejectedRows =
     entity.kind === "rejected"
       ? lineage.filter((request) => !isMultipathSupersededReason(request.rejection_reason))
@@ -1919,9 +1970,17 @@ export function resolveCumulativeRequestLifecycleTimeline(
   const hasReturningAppealRejection = rejectedRows.some(
     (request) => request.reactivation_requested_at != null,
   );
+  const hasDeclinedAppeal =
+    entity.kind === "rejected" &&
+    appeals != null &&
+    groupHasDeclinedAppeal(
+      appeals.historyFeed,
+      lineage.map((request) => request.join_request_id),
+      appeals.pair,
+    );
   const terminal =
     entity.kind === "rejected" &&
-    (hasReturningAppealRejection || rejectedRows.length >= 2);
+    (hasReturningAppealRejection || rejectedRows.length >= 2 || hasDeclinedAppeal);
 
   const entries: CumulativeRequestLifecycleEntry[] = [];
   for (const request of lineage) {
@@ -1986,7 +2045,7 @@ export function resolveCumulativeRequestLifecycleTimeline(
   entries.sort(
     (first, second) => new Date(first.timestamp).getTime() - new Date(second.timestamp).getTime(),
   );
-  return { entries, terminal, hasReturningAppealRejection };
+  return { entries, terminal, hasReturningAppealRejection, hasDeclinedAppeal };
 }
 
 export type MembershipReviewResolutionAction = "reinstated" | "review_declined";

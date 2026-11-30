@@ -1663,6 +1663,10 @@ export function MyJoinRequestsClient() {
                 const cumulative = resolveCumulativeRequestLifecycleTimeline(
                   groupRequests,
                   { kind: "rejected" },
+                  {
+                    historyFeed: historyQuery.data ?? [],
+                    pair: { agency_id: group.agencyId, user_id: user?.user_id ?? null },
+                  },
                 );
                 // U-055: superseded rows carry no actions — the reconsider
                 // slot seeds from the latest live request, and vanishes

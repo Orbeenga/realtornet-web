@@ -11,6 +11,7 @@ import {
   timelineEntryKey,
   type CumulativeRequestMatch,
 } from "../membershipHistory";
+import type { MembershipTimelineEntry } from "@/types";
 
 let failures = 0;
 function assert(condition: boolean, message: string) {
@@ -353,6 +354,65 @@ assert(
     blockedRow?.reason == null &&
     (blockedRow as { multipathResolution?: string }).multipathResolution === "blocked",
   "reinstate/block-closed joins never count as real rejections",
+);
+
+// 12. Declined-appeal terminality (re-appeal follow-up, U-034b): the
+// backend 400s a second appeal per origin, so a declined appeal on
+// any origin terminalizes the card (Reconsider CTA hides with it).
+// Matched on the raw feed — machine-closed rows count, other pairs
+// and undecided appeals never do. No feed means no signal.
+function feedEntry(partial: Partial<MembershipTimelineEntry> & { id: number }): MembershipTimelineEntry {
+  return {
+    source_type: "audit_event",
+    author_role: "agency",
+    timestamp: "2026-09-06T10:00:00Z",
+    agency_id: 42,
+    user_id: 7,
+    ...partial,
+  } as MembershipTimelineEntry;
+}
+const declinedOrigin = [request({ join_request_id: 80, status: "rejected", decided_at: "2026-09-02T10:00:00Z" })];
+const declinedFeed = [
+  feedEntry({ id: 81, source_type: "review_request", author_role: "seeker", timestamp: "2026-09-03T10:00:00Z", join_request_id: 80 }),
+  feedEntry({ id: 82, action: "review_declined", timestamp: "2026-09-04T10:00:00Z", reason: "No fit" }),
+];
+const declined = resolveCumulativeRequestLifecycleTimeline(declinedOrigin, { kind: "rejected" }, {
+  historyFeed: declinedFeed,
+  pair: { agency_id: 42, user_id: 7 },
+});
+assert(
+  declined.terminal === true && declined.hasDeclinedAppeal === true,
+  "declined appeal on the origin terminalizes (CTA hides)",
+);
+assert(
+  resolveCumulativeRequestLifecycleTimeline(declinedOrigin, { kind: "rejected" }, {
+    historyFeed: [
+      feedEntry({ id: 83, source_type: "review_request", author_role: "seeker", timestamp: "2026-09-03T10:00:00Z", join_request_id: 80 }),
+      feedEntry({ id: 84, action: "review_declined", timestamp: "2026-09-04T10:00:00Z", reason: "SYS_CLOSE:JOIN_APPROVE" }),
+    ],
+    pair: { agency_id: 42, user_id: 7 },
+  }).terminal === true &&
+    resolveCumulativeRequestLifecycleTimeline(declinedOrigin, { kind: "rejected" }, {
+      historyFeed: [
+        feedEntry({ id: 85, source_type: "review_request", author_role: "seeker", timestamp: "2026-09-03T10:00:00Z", join_request_id: 80, reason: "SYS_CLOSE:JOIN_APPROVE" }),
+      ],
+      pair: { agency_id: 42, user_id: 7 },
+    }).terminal === true,
+  "machine-closed declines and appeals count (raw feed, R1)",
+);
+assert(
+  resolveCumulativeRequestLifecycleTimeline(declinedOrigin, { kind: "rejected" }, {
+    historyFeed: [
+      feedEntry({ id: 86, source_type: "review_request", author_role: "seeker", timestamp: "2026-09-03T10:00:00Z", join_request_id: 80 }),
+    ],
+    pair: { agency_id: 42, user_id: 7 },
+  }).terminal === false &&
+    resolveCumulativeRequestLifecycleTimeline(declinedOrigin, { kind: "rejected" }, {
+      historyFeed: declinedFeed,
+      pair: { agency_id: 42, user_id: 999 },
+    }).terminal === false &&
+    resolveCumulativeRequestLifecycleTimeline(declinedOrigin, { kind: "rejected" }).terminal === false,
+  "undecided appeals, other pairs, and missing feeds stay non-terminal",
 );
 
 if (failures > 0) {
