@@ -5,7 +5,8 @@
  * expired/accepted). Join_request rows carrying reapplied_from_request_id
  * render "Application reapplied"; agency decisions render Application
  * approved (+ origin stem); restoration renders Reinstated; machine
- * closures render Invitation/Application auto-closed; reactivation rows
+ * closures render Invitation/Application/Appeal/Membership auto-closed;
+ * reactivation rows
  * qualify by artifact outside parent tabs (Invitation vs Application
  * reactivation requested/accepted/rejected, Invitation vs Application
  * reactivated) and render bare under a scope; legacy machine reasons
@@ -317,8 +318,33 @@ assert(
 );
 assert(
   resolveTimelineLabel(entry({ source_type: "audit_event", action: "declined", reason: "SYS_CLOSE:JOIN_APPROVE" })) ===
+    "Declined",
+  "bare declined renders the generic verb (no such audit action exists)",
+);
+assert(
+  resolveTimelineLabel(entry({ source_type: "audit_event", action: "reactivation_rejected", invitation_id: 9, reason: "SYS_CLOSE:INVITE_ACCEPT" })) ===
+    "Invitation auto-closed",
+  "coded invitation reactivation decline renders Invitation auto-closed",
+);
+assert(
+  resolveTimelineLabel(entry({ source_type: "audit_event", action: "reactivation_rejected", reason: "SYS_CLOSE:JOIN_APPROVE" })) ===
     "Application auto-closed",
-  "coded review close renders Application auto-closed",
+  "coded join reactivation decline renders Application auto-closed",
+);
+assert(
+  resolveTimelineLabel(entry({ source_type: "audit_event", action: "review_declined", reason: "SYS_CLOSE:BLOCK", closeWording: "appeal" })) ===
+    "Appeal auto-closed",
+  "suspended appeal close renders Appeal auto-closed",
+);
+assert(
+  resolveTimelineLabel(entry({ source_type: "audit_event", action: "review_declined", reason: "SYS_CLOSE:BLOCK", closeWording: "membership" })) ===
+    "Membership auto-closed",
+  "revoked appeal close renders Membership auto-closed",
+);
+assert(
+  resolveTimelineLabel(entry({ source_type: "audit_event", action: "review_declined", reason: "SYS_CLOSE:JOIN_APPROVE" })) ===
+    "Application auto-closed",
+  "unannotated review close defaults to Application auto-closed",
 );
 assert(
   resolveTimelineLabel(entry({ source_type: "audit_event", action: "withdrawn", reason: "Agency withdrew the invitation" })) ===

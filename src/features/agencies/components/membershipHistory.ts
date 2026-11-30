@@ -1098,6 +1098,61 @@ export function isMachineClosedInvitation(feed: MembershipTimelineEntry[]): bool
   return resolveInvitationMultipathResolution(feed) != null;
 }
 
+/* Close-wording annotation lives HERE ONLY (one annotator). A
+   membership appeal close is not an "Application": suspended members'
+   appeals read "Appeal auto-closed", revoked/left/blocked members'
+   read "Membership auto-closed", generic applicant appeals read
+   "Application auto-closed". Kind comes from joining loaded review
+   rows on the reason code plus pair (robust — never role-sniffing);
+   where no review data is loaded (seeker side) or the join misses,
+   roster standing approximates (suspended splits appeal, other
+   standings read membership, absent reads application). Pure:
+   returns new objects, never mutates. */
+export type AutoCloseWording = "application" | "appeal" | "membership";
+
+export interface CloseWordingReviewRow {
+  reason?: string | null;
+  user_id?: number | null;
+  agency_id?: number | null;
+  source_type?: string | null;
+  prior_membership_status?: string | null;
+}
+
+export function annotateCloseWording(
+  entries: MembershipTimelineEntry[],
+  input: {
+    memberStatus?: string | null;
+    reviews?: Array<CloseWordingReviewRow>;
+  },
+): Array<MembershipTimelineEntry & { closeWording?: AutoCloseWording }> {
+  return entries.map((entry) => {
+    if (entry.action !== "review_declined" || !isMultipathSupersededReason(entry.reason)) return entry;
+    const joined = (input.reviews ?? []).find(
+      (row) =>
+        (row.source_type === "review_request" || row.source_type === "membership_review_request") &&
+        row.reason != null &&
+        row.reason === entry.reason &&
+        (row.agency_id == null || entry.agency_id == null || row.agency_id === entry.agency_id) &&
+        (row.user_id == null || entry.user_id == null || row.user_id === entry.user_id),
+    );
+    if (joined != null) {
+      if (joined.source_type !== "membership_review_request") return { ...entry, closeWording: "application" as const };
+      const wording: AutoCloseWording =
+        joined.prior_membership_status === "suspended" ? "appeal" : "membership";
+      return { ...entry, closeWording: wording };
+    }
+    if (input.memberStatus === "suspended") return { ...entry, closeWording: "appeal" as const };
+    if (
+      input.memberStatus === "revoked" ||
+      input.memberStatus === "left" ||
+      input.memberStatus === "blocked"
+    ) {
+      return { ...entry, closeWording: "membership" as const };
+    }
+    return { ...entry, closeWording: "application" as const };
+  });
+}
+
 /* Reactivation-flavored close detection lives HERE ONLY (one rule). A
    close reads "reactivated invitation" when the resolving accept
    followed a reactivation request: the closed row carries an

@@ -32,6 +32,7 @@ import {
   type PairAmbientInput,
 } from "@/lib/membership-lifecycle-messages";
 import {
+  annotateCloseWording,
   annotateReactivationAcceptedJoins,
   countDistinctEntities,
   excludeTimelineTwins,
@@ -1361,6 +1362,47 @@ assert(
     [feedEntry({ id: 84, action: "reactivation_rejected", agency_id: 42, user_id: 7, invitation_id: 9, reason: "SYS_CLOSE:BLOCK", timestamp: "2026-11-04T10:00:00Z" })],
   ) === null,
   "invitation-linked declines belong to the invitation-side rule",
+);
+
+// 32. Close-wording annotation: a membership appeal close is not an
+//     "Application" — suspended reads appeal, revoked/left/blocked
+//     read membership, generic applicant appeals read application.
+//     Kind joins loaded review rows on the reason code plus pair;
+//     roster standing approximates only when the join misses.
+const wordingFeed = [
+  feedEntry({ id: 91, action: "review_declined", agency_id: 42, user_id: 7, reason: "SYS_CLOSE:BLOCK" }),
+  feedEntry({ id: 92, action: "review_declined", agency_id: 42, user_id: 7, reason: "No fit" }),
+  feedEntry({ id: 93, action: "revoked", agency_id: 42, user_id: 7, reason: "SYS_CLOSE:BLOCK" }),
+];
+const wordingOf = (e: MembershipTimelineEntry) => (e as { closeWording?: string }).closeWording;
+const suspendedReview = {
+  reason: "SYS_CLOSE:BLOCK",
+  user_id: 7,
+  agency_id: 42,
+  source_type: "membership_review_request",
+  prior_membership_status: "suspended",
+};
+const revokedReview = { ...suspendedReview, prior_membership_status: "revoked" };
+const genericReview = { ...suspendedReview, source_type: "review_request", prior_membership_status: null };
+assert(
+  wordingOf(annotateCloseWording(wordingFeed, { memberStatus: "revoked", reviews: [suspendedReview] })[0]!) === "appeal" &&
+    wordingOf(annotateCloseWording(wordingFeed, { memberStatus: "suspended", reviews: [revokedReview] })[0]!) === "membership" &&
+    wordingOf(annotateCloseWording(wordingFeed, { memberStatus: "revoked", reviews: [genericReview] })[0]!) === "application",
+  "joined review rows decide wording over roster standing",
+);
+assert(
+  wordingOf(annotateCloseWording(wordingFeed, { memberStatus: "suspended" })[0]!) === "appeal" &&
+    wordingOf(annotateCloseWording(wordingFeed, { memberStatus: "revoked" })[0]!) === "membership" &&
+    wordingOf(annotateCloseWording(wordingFeed, { memberStatus: "left" })[0]!) === "membership" &&
+    wordingOf(annotateCloseWording(wordingFeed, { memberStatus: "active" })[0]!) === "application" &&
+    wordingOf(annotateCloseWording(wordingFeed, {})[0]!) === "application",
+  "roster fallback splits suspended, membership, and generic",
+);
+assert(
+  annotateCloseWording(wordingFeed, { memberStatus: "revoked", reviews: [revokedReview] }).every(
+    (e, i) => (i === 0 ? wordingOf(e) === "membership" : wordingOf(e) == null),
+  ),
+  "human reasons and non-review actions pass through unannotated",
 );
 
 if (failures > 0) {

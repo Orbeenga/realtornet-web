@@ -261,8 +261,8 @@ assert(
 assert(
   reviewQueueEventLine(
     queueRow({ id: 38, source_type: "review_request", origin_status: "rejected", status: "declined" }),
-  ) === `Declined ${expectedCardDate("2026-09-06T10:00:00Z")}`,
-  "declined rows keep the decision line",
+  ) === `Rejected ${expectedCardDate("2026-09-06T10:00:00Z")}`,
+  "declined rows read Rejected (a decline functions as a terminal rejection)",
 );
 
 // 3c. Invitation rows are actionable at the interest moment, not the send.

@@ -64,6 +64,7 @@ import {
   resolvePriorInvitationContextLine,
 } from "@/lib/membership-lifecycle-messages";
 import {
+  annotateCloseWording,
   annotateReactivationAcceptedJoins,
   countDistinctEntities,
   excludeTimelineTwins,
@@ -307,7 +308,7 @@ export function reviewQueueNarrativeEvent(row: AgencyReviewRequestResponse): str
 export function reviewQueueEventLine(row: AgencyReviewRequestResponse): string {
   const when = formatDate(queueRowActionableAt(row));
   if (!isQueueActionableRequest(row)) {
-    return `${row.status === "accepted" ? "Accepted" : "Declined"} ${when}`;
+    return `${row.status === "accepted" ? "Accepted" : "Rejected"} ${when}`;
   }
   const event = reviewQueueNarrativeEvent(row);
   return `${event ?? "Requested"} ${when}`;
@@ -414,12 +415,14 @@ function AgencyMemberHistoryGroup({
   enabled,
   originRows,
   invitations,
+  reviews,
 }: {
   agencyId?: number;
   member: AgencyHistoryMember;
   enabled: boolean;
   originRows?: ApprovalOriginRow[];
   invitations?: ReactivationInvitationRef[];
+  reviews?: AgencyReviewRequestResponse[];
 }) {
   const feed = useAgencyMembershipHistory(agencyId, member.userId, Boolean(agencyId) && enabled);
   const [expanded, setExpanded] = useState(false);
@@ -432,7 +435,7 @@ function AgencyMemberHistoryGroup({
       <MembershipTimeline
         tier="rich"
         entity="person"
-        history={annotateReactivationAcceptedJoins(feed.data ?? [], invitations ?? [])}
+        history={annotateCloseWording(annotateReactivationAcceptedJoins(feed.data ?? [], invitations ?? []), { memberStatus: member.status, reviews })}
         originRows={originRows}
         isLoading={feed.isLoading}
         isError={feed.isError}
@@ -763,7 +766,7 @@ export function AgencyMembersClient() {
         sourceType: seed.sourceType,
       }),
     title: "Decline review request",
-    successToast: "Review request declined. The requester has been notified.",
+    successToast: "Review request rejected. The requester has been notified.",
     errorFallback: "Could not update review request.",
   });
   /* U-033 contract guard (not a gate): the queue discriminator must be echoed
@@ -2574,7 +2577,7 @@ export function AgencyMembersClient() {
               return (
                 <MembershipTimeline
                   tier="rich"
-                  history={agentHistory}
+                  history={annotateCloseWording(agentHistory, { memberStatus: agent.membership_status, reviews: reviewRequests })}
                   entity="person"
                   avatarUrl={agent.profile_image_url}
                   defaultUserDisplayName={agent.display_name || agent.company_name || "Listing agent"}
@@ -2707,6 +2710,7 @@ export function AgencyMembersClient() {
                     enabled={activeTab === "history"}
                     originRows={joinRequests}
                     invitations={invitations}
+                    reviews={reviewRequests}
                   />
                 ))}
               </div>

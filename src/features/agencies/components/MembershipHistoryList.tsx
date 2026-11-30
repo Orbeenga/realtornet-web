@@ -24,6 +24,7 @@ import {
   timelineEntryKey,
   type ApprovalOrigin,
   type ApprovalOriginRow,
+  type AutoCloseWording,
   type CumulativeRequestLifecycleEntry,
   type ExpiredNarrativeEntry,
   type MembershipTimelineEntryWithResolution,
@@ -166,18 +167,35 @@ export function resolveTimelineLabel(
     reapplied_from_request_id?: number | null;
     approvalOrigin?: ApprovalOrigin | null;
     reactivationAccepted?: boolean;
+    closeWording?: AutoCloseWording;
   },
   labelScope?: TimelineLabelScope | null,
 ): string {
   if (entry.action) {
     // Machine closures (U-055) are system events, never human verdicts:
     // a close action carrying the multipath marker (code or transitional
-    // prose) renders auto-closed, qualified by artifact — invitation
-    // closes withdraw, application closes reject or decline.
+    // prose) renders auto-closed. Invitation closes withdraw; join closes
+    // reject; reactivation closes qualify by invitation context; review
+    // closes read the annotated wording (generic appeals are
+    // applications, suspended members' appeals are appeals, revoked
+    // members' are memberships — default application when unannotated).
+    // NOTE: no bare "declined" action exists anywhere (backend closes
+    // write review_declined; verified across app code and migrations),
+    // so none is matched here.
     if (
-      (entry.action === "withdrawn" || entry.action === "rejected" || entry.action === "declined") &&
+      (entry.action === "withdrawn" ||
+        entry.action === "rejected" ||
+        entry.action === "reactivation_rejected" ||
+        entry.action === "review_declined") &&
       isMultipathSupersededReason(entry.reason)
     ) {
+      if (entry.action === "reactivation_rejected") {
+        return entry.invitation_id != null ? "Invitation auto-closed" : "Application auto-closed";
+      }
+      if (entry.action === "review_declined") {
+        const wording = entry.closeWording ?? "application";
+        return `${wording.charAt(0).toUpperCase() + wording.slice(1)} auto-closed`;
+      }
       return entry.action === "withdrawn" ? "Invitation auto-closed" : "Application auto-closed";
     }
     if (entry.action === "joined" || entry.action === "approved") {

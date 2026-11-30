@@ -11,6 +11,7 @@ import { AgencyDirectoryClient } from "@/features/agencies/components/AgencyDire
 import { MembershipTimeline, PairAmbientText, resolveAgencyHref, TimelineHeader } from "@/features/agencies/components/MembershipHistoryList";
 import { ConfirmDestructiveDialog } from "@/components/ui/ConfirmDestructiveDialog";
 import {
+  annotateCloseWording,
   annotateReactivationAcceptedJoins,
   countDistinctEntities,
   excludeTimelineTwins,
@@ -127,7 +128,7 @@ function SeekerAgencyHistoryGroup({
         tier="rich"
         entity="agency"
         verified={agency.is_verified}
-        history={annotateReactivationAcceptedJoins(feed.data ?? [], invitations ?? [])}
+        history={annotateCloseWording(annotateReactivationAcceptedJoins(feed.data ?? [], invitations ?? []), { memberStatus: agency.status })}
         originRows={originRows}
         isLoading={feed.isLoading}
         isError={feed.isError}
@@ -1376,7 +1377,7 @@ export function MyJoinRequestsClient() {
                         {revokedTimeline.length > 0 ? (
                           <MembershipTimeline
                             tier="rich"
-                            history={revokedTimeline}
+                            history={annotateCloseWording(revokedTimeline, { memberStatus: membership.status })}
                             entity="agency"
                             defaultUserDisplayName={membership.agency_name}
                             verified={membership.is_verified}
