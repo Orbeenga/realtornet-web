@@ -704,6 +704,47 @@ export function getInvitationPostAnchorDownstreamEvents(
     );
 }
 
+/* Join post-anchor downstream lives HERE ONLY (thin join-shaped adapter
+   over the U-030-mechanics selector). Rejected/Cancelled pair cards
+   append the pair's winning downstream events (joined/revoked/
+   reinstated strictly after the card anchor); matching is equality-only
+   so the join user_id rides the invitation parameter. */
+export function getJoinPostAnchorDownstreamEvents(
+  history: MembershipTimelineEntry[],
+  match: { agency_id?: number | null; user_id?: number | null; anchor_at?: string | null },
+  viewer: { viewerUserId: number | null; viewerIsApplicant: boolean },
+): MembershipTimelineEntry[] {
+  return getInvitationPostAnchorDownstreamEvents(
+    history,
+    { agency_id: match.agency_id, invited_user_id: match.user_id, anchor_at: match.anchor_at },
+    viewer,
+  );
+}
+
+/* Card terminal anchor lives HERE ONLY (one anchor). The downstream edge
+   for merged pair cards (Rejected/Cancelled cumulative): the latest
+   lifecycle moment across the card's requests (decided, else submitted,
+   else created, per row, maxed). Moments that don't parse are skipped;
+   a card with none anchors nothing (no downstream). */
+export interface CardTerminalAnchorRow {
+  decided_at?: string | null;
+  submitted_at?: string | null;
+  created_at?: string | null;
+}
+
+export function resolveCardTerminalAnchor(rows: Array<CardTerminalAnchorRow>): string | null {
+  const moments: number[] = [];
+  for (const row of rows) {
+    for (const value of [row.decided_at, row.submitted_at, row.created_at]) {
+      if (value == null) continue;
+      const time = new Date(value).getTime();
+      if (Number.isFinite(time)) moments.push(time);
+    }
+  }
+  if (moments.length === 0) return null;
+  return new Date(Math.max(...moments)).toISOString();
+}
+
 /* Accepted-invitation full timeline lives HERE ONLY (U-030 as ruled:
    header plus full timeline; dates are rows, count equals rows). Column
    lifecycle rows plus invitation-scoped audit decision rows plus the
@@ -1880,10 +1921,12 @@ export function getRevokedMembershipHistory(
    getRevokedMembershipHistory). Returns the reconsideration-appeal history
    rows for one Rejected card: source review_request rows carrying join
    linkage (the reconsideration POST is the sole linking flow), matched by
-   user+agency. Untouched rows — the label resolves through the shared U-017
-   map, so History and Rejected render the identical row identically.
-   pending_appeal stays OUT of this filter: it is only the gate and the
-   ambient discharge signal, supplied by the caller as markLive. */
+   user+agency. Machine-closed appeals are excluded (History only, like
+   the Withdrawn tab). Untouched rows — the label resolves through the
+   shared U-017 map, so History and Rejected render the identical row
+   identically. pending_appeal stays OUT of this filter: it is only the
+   gate and the ambient discharge signal, supplied by the caller as
+   markLive. */
 export function getRejectedAppealHistory(
   history: MembershipTimelineEntry[],
   match: { agency_id?: number | null; user_id?: number | null },
@@ -1894,6 +1937,7 @@ export function getRejectedAppealHistory(
       (entry) =>
         entry.source_type === "review_request" &&
         entry.join_request_id != null &&
+        !isMultipathSupersededReason(entry.reason) &&
         (match.user_id == null || entry.user_id == null || entry.user_id === match.user_id) &&
         (match.agency_id == null || entry.agency_id == null || entry.agency_id === match.agency_id),
     )

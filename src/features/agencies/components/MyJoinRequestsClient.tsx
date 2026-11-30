@@ -19,6 +19,7 @@ import {
   getInvitationDecisionResults,
   getInvitationPostAnchorDownstreamEvents,
   getInvitationSubsequentApplications,
+  getJoinPostAnchorDownstreamEvents,
   getMembershipHistoryByAction,
   getRejectedAppealHistory,
   getRevokedMembershipHistory,
@@ -29,6 +30,7 @@ import {
   isPairActive,
   resolveAcceptedInvitationTimeline,
   resolveAgencyIsVerified,
+  resolveCardTerminalAnchor,
   resolveCumulativeRequestLifecycleTimeline,
   resolveExpiredNarrativeTimeline,
   resolveExpiredPairBadgeStatus,
@@ -1670,6 +1672,15 @@ export function MyJoinRequestsClient() {
                   { agency_id: group.agencyId },
                   hasLiveAppeal,
                 );
+                const downstream = getJoinPostAnchorDownstreamEvents(
+                  historyQuery.data ?? [],
+                  {
+                    agency_id: group.agencyId,
+                    user_id: user?.user_id ?? null,
+                    anchor_at: resolveCardTerminalAnchor(groupRequests),
+                  },
+                  { viewerUserId: user?.user_id ?? null, viewerIsApplicant: true },
+                );
                 return (
                 <Card key={agencyId}>
                   <CardBody className="space-y-4">
@@ -1681,7 +1692,7 @@ export function MyJoinRequestsClient() {
                       name={group.agencyName}
                       verified={latestRequest?.is_verified ?? groupRequests[0]?.is_verified}
                       applicationStatus="rejected"
-                      eventCount={cumulative.entries.length + appealRows.length}
+                      eventCount={cumulative.entries.length + appealRows.length + downstream.length}
                       href={resolveAgencyHref(group.agencyId)}
                     />
                     {(() => {
@@ -1712,7 +1723,7 @@ export function MyJoinRequestsClient() {
                     })()}
                     <MembershipTimeline
                       tier="rich"
-                      history={[...cumulative.entries, ...appealRows]}
+                      history={[...cumulative.entries, ...appealRows, ...downstream]}
                       showHeader={false}
                       labelScope="application"
                       multipathResolvedNotice={{
@@ -1879,6 +1890,15 @@ export function MyJoinRequestsClient() {
                   group.requests,
                   { kind: "cancelled" },
                 );
+                const downstream = getJoinPostAnchorDownstreamEvents(
+                  historyQuery.data ?? [],
+                  {
+                    agency_id: group.agencyId,
+                    user_id: user?.user_id ?? null,
+                    anchor_at: resolveCardTerminalAnchor(group.requests),
+                  },
+                  { viewerUserId: user?.user_id ?? null, viewerIsApplicant: true },
+                );
                 return (
                 <Card key={group.agencyId}>
                   <CardBody className="space-y-4">
@@ -1889,7 +1909,7 @@ export function MyJoinRequestsClient() {
                       entity="agency"
                       name={group.agencyName}
                       verified={group.requests[0]?.is_verified}
-                      eventCount={cumulative.entries.length}
+                      eventCount={cumulative.entries.length + downstream.length}
                       applicationStatus="cancelled"
                       href={resolveAgencyHref(group.agencyId)}
                     />
@@ -1913,7 +1933,7 @@ export function MyJoinRequestsClient() {
                     <div className="space-y-2">
                       <MembershipTimeline
                         tier="rich"
-                        history={cumulative.entries}
+                        history={[...cumulative.entries, ...downstream]}
                         showHeader={false}
                         labelScope="application"
                         pendingReapplyNotice={{

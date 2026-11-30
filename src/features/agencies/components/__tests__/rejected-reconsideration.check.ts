@@ -151,6 +151,18 @@ assert(
   "reconsideration notice falls back without a name",
 );
 
+// 8. Machine-closed appeals are History-only (like the Withdrawn tab);
+//    human rows still ride the Rejected card.
+const exclusionFeed = [
+  historyEntry({ id: 11, join_request_id: 9, reason: "SYS_CLOSE:BLOCK" }),
+  historyEntry({ id: 12, join_request_id: 9, reason: "Agency declined after review" }),
+];
+const exclusionRows = getRejectedAppealHistory(exclusionFeed, { user_id: 7, agency_id: 42 }, false);
+assert(
+  exclusionRows.length === 1 && exclusionRows[0]?.id === 12,
+  "marker-carrying appeals leave the Rejected card; human rows stay",
+);
+
 if (failures > 0) {
   console.error(`\n${failures} assertion(s) failed`);
   process.exit(1);

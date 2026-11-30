@@ -72,6 +72,7 @@ import {
   getInvitationDecisionResults,
   getInvitationPostAnchorDownstreamEvents,
   getInvitationSubsequentApplications,
+  getJoinPostAnchorDownstreamEvents,
   getMembershipHistoryByAction,
   getRejectedAppealHistory,
   getRevokedMembershipHistory,
@@ -80,6 +81,7 @@ import {
   isMachineClosedInvitation,
   isPairActive,
   resolveAcceptedInvitationTimeline,
+  resolveCardTerminalAnchor,
   resolveCumulativeRequestLifecycleTimeline,
   resolveExpiredNarrativeTimeline,
   resolveExpiredPairBadgeStatus,
@@ -594,6 +596,24 @@ export function AgencyMembersClient() {
   );
   const rejectedHistoryByUserId = new Map(
     rejectedHistoryUserIds.map((userId, index) => [userId, rejectedHistoryQueries[index]?.data ?? []] as const),
+  );
+  // Rejected/Cancelled downstream: per-user member history for cancelled
+  // users (rejected users reuse the batch above), so winning downstream
+  // events ride both cards. Same batch shape throughout this file.
+  const cancelledJoinHistoryUserIds = [
+    ...new Set(
+      (joinRequestsQuery.data ?? [])
+        .filter((request) => request.status === "cancelled")
+        .map((request) => request.user_id),
+    ),
+  ];
+  const cancelledJoinHistoryQueries = useAgencyMembershipHistories(
+    agencyId,
+    cancelledJoinHistoryUserIds,
+    Boolean(agencyId) && cancelledJoinHistoryUserIds.length > 0,
+  );
+  const cancelledJoinHistoryByUserId = new Map(
+    cancelledJoinHistoryUserIds.map((userId, index) => [userId, cancelledJoinHistoryQueries[index]?.data ?? []] as const),
   );
   // Extension terminality: per-user member history for the join-Expired
   // tab, so marker-carrying reactivation declines terminate the row's
@@ -1314,6 +1334,15 @@ export function AgencyMembersClient() {
                         { user_id: group.userId },
                         groupHasLiveAppeal,
                       );
+                      const downstream = getJoinPostAnchorDownstreamEvents(
+                        rejectedHistoryByUserId.get(group.userId) ?? [],
+                        {
+                          agency_id: agencyId,
+                          user_id: group.userId,
+                          anchor_at: resolveCardTerminalAnchor(group.requests),
+                        },
+                        { viewerUserId: user?.user_id ?? null, viewerIsApplicant: false },
+                      );
                       return (
                       <div key={group.userId} className="rounded-lg border border-border p-4">
                         <TimelineHeader
@@ -1327,7 +1356,7 @@ export function AgencyMembersClient() {
                           qualifiers={member?.qualifiers}
                           verified={group.requests[0]?.is_verified}
                           applicationStatus="rejected"
-                          eventCount={cumulative.entries.length + appealRows.length}
+                          eventCount={cumulative.entries.length + appealRows.length + downstream.length}
                           href={resolvePersonProfileHref(member?.profileId)}
                         />
                         {(() => {
@@ -1349,7 +1378,7 @@ export function AgencyMembersClient() {
                         <div className="mt-3 space-y-2">
                           <MembershipTimeline
                             tier="rich"
-                            history={[...cumulative.entries, ...appealRows]}
+                            history={[...cumulative.entries, ...appealRows, ...downstream]}
                             showHeader={false}
                             labelScope="application"
                             pendingReconsiderationNotice={{
@@ -1509,6 +1538,15 @@ export function AgencyMembersClient() {
                         group.requests,
                         { kind: "cancelled" },
                       );
+                      const downstream = getJoinPostAnchorDownstreamEvents(
+                        cancelledJoinHistoryByUserId.get(group.userId) ?? [],
+                        {
+                          agency_id: agencyId,
+                          user_id: group.userId,
+                          anchor_at: resolveCardTerminalAnchor(group.requests),
+                        },
+                        { viewerUserId: user?.user_id ?? null, viewerIsApplicant: false },
+                      );
                       return (
                       <div key={group.userId} className="rounded-lg border border-border p-4">
                         {/* Rich person header via the shared TimelineHeader SSOT
@@ -1526,7 +1564,7 @@ export function AgencyMembersClient() {
                           qualifiers={member?.qualifiers}
                           verified={group.requests[0]?.is_verified}
                           applicationStatus="cancelled"
-                          eventCount={cumulative.entries.length}
+                          eventCount={cumulative.entries.length + downstream.length}
                           href={resolvePersonProfileHref(member?.profileId)}
                         />
                         {(() => {
@@ -1551,7 +1589,7 @@ export function AgencyMembersClient() {
                         <div className="mt-3 space-y-2">
                           <MembershipTimeline
                             tier="rich"
-                            history={cumulative.entries}
+                            history={[...cumulative.entries, ...downstream]}
                             showHeader={false}
                             labelScope="application"
                             pendingReapplyNotice={{

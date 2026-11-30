@@ -40,6 +40,7 @@ import {
   getInvitationDecisionResults,
   getInvitationPostAnchorDownstreamEvents,
   getInvitationSubsequentApplications,
+  getJoinPostAnchorDownstreamEvents,
   groupAgencyInvitationCycles,
   groupMyInvitationCycles,
   isMachineClosedInvitation,
@@ -48,6 +49,7 @@ import {
   normalizeInviteeEmail,
   resolveAcceptedInvitationTimeline,
   resolveAgencyIsVerified,
+  resolveCardTerminalAnchor,
   resolveDownstreamResolution,
   resolveInvitationColumnTimeline,
   resolveInvitationMultipathResolution,
@@ -1265,6 +1267,23 @@ assert(
   excludeTimelineTwins(twinDownstream, twinDecision).map((e) => e.id).join(",") === "62" &&
     excludeTimelineTwins(twinDownstream, []).length === 2,
   "downstream twins of decision rows drop by key; the rest ride",
+);
+
+// 33. Join downstream adapter + card anchor: Rejected/Cancelled cards
+//     append winning downstream events past the card's terminal edge
+//     (the latest lifecycle moment across its requests).
+assert(
+  getJoinPostAnchorDownstreamEvents(anchorHistory, { agency_id: 42, user_id: 7, anchor_at: "2026-10-31T10:00:00Z" }, { viewerUserId: null, viewerIsApplicant: false }).map((e) => e.id).join(",") === "1,2",
+  "join adapter admits pair downstream strictly after the anchor",
+);
+assert(
+  resolveCardTerminalAnchor([
+    { decided_at: "2026-09-05T10:00:00Z", submitted_at: "2026-09-01T10:00:00Z", created_at: null },
+    { decided_at: null, submitted_at: "2026-09-10T10:00:00Z", created_at: "2026-09-10T10:00:00Z" },
+  ]) === new Date("2026-09-10T10:00:00Z").toISOString() &&
+    resolveCardTerminalAnchor([]) === null &&
+    resolveCardTerminalAnchor([{ decided_at: null, submitted_at: null, created_at: null }]) === null,
+  "card anchor is the latest lifecycle moment, else nothing",
 );
 
 // 28. Join-expired pair verdict: the row's own marker, then past its
