@@ -223,15 +223,20 @@ const membershipReviewStatusCheck: Gate1Check = {
     if (ctx.expectedMembershipStatus == null || ctx.membershipStatus === ctx.expectedMembershipStatus) {
       return null;
     }
-    // Copy rule: name the live standing, never the stale state alone —
-    // a bare "no longer X" leaves the user wondering what followed.
-    // Both halves derive from the same context (live lookup); a missing
+    // Copy rule: first person with the agency named, then the live
+    // standing — never the stale state alone. An active landing reads
+    // the member sentence; other standings read neutrally; a missing
     // row honestly reports unverifiable standing instead of guessing.
-    const current =
-      ctx.membershipStatus == null
-        ? "Its current standing could not be verified."
-        : `It is now ${ctx.membershipStatus}.`;
-    return `This membership is no longer ${ctx.expectedMembershipStatus}. ${current}`;
+    // All three derive from the same context (live lookup).
+    const agency = ctx.counterpartyName.trim() === "" ? "" : ` with ${ctx.counterpartyName}`;
+    const head = `Your membership${agency} is no longer ${ctx.expectedMembershipStatus}.`;
+    if (ctx.membershipStatus == null) {
+      return `${head} Its current standing could not be verified.`;
+    }
+    if (ctx.membershipStatus === "active") {
+      return `${head} You are now an active member.`;
+    }
+    return `${head} It is now ${ctx.membershipStatus}.`;
   },
 };
 

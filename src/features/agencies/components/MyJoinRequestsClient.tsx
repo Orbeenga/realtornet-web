@@ -457,7 +457,7 @@ export function MyJoinRequestsClient() {
       reviewRequests: [],
       viewerUserId: user?.user_id ?? null,
       viewerIsApplicant: true,
-      counterpartyName: "",
+      counterpartyName: membership?.agency_name ?? "",
       includeCooldownCheck: false,
       pendingMembershipReviewId: seed.pendingReviewRequestId ?? null,
       membershipStatus: membership?.status ?? null,
