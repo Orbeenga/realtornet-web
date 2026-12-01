@@ -16,6 +16,7 @@ import {
   annotateCloseWording,
   annotateReactivationAcceptedJoins,
   countDistinctEntities,
+  excludeCrossPathDownstreamEvents,
   excludeTimelineTwins,
   getApprovedDownstreamEvents,
   getApprovedRequestCycleHistory,
@@ -1761,6 +1762,7 @@ export function MyJoinRequestsClient() {
                   },
                   { viewerUserId: user?.user_id ?? null, viewerIsApplicant: true },
                 );
+                const displayDownstream = excludeCrossPathDownstreamEvents(downstream);
                 return (
                 <Card key={agencyId}>
                   <CardBody className="space-y-4">
@@ -1772,7 +1774,7 @@ export function MyJoinRequestsClient() {
                       name={group.agencyName}
                       verified={latestRequest?.is_verified ?? groupRequests[0]?.is_verified}
                       applicationStatus="rejected"
-                      eventCount={cumulative.entries.length + appealRows.length + downstream.length}
+                      eventCount={cumulative.entries.length + appealRows.length + displayDownstream.length}
                       href={resolveAgencyHref(group.agencyId)}
                     />
                     {(() => {
@@ -1811,7 +1813,7 @@ export function MyJoinRequestsClient() {
                     })()}
                     <MembershipTimeline
                       tier="rich"
-                      history={[...cumulative.entries, ...appealRows, ...downstream]}
+                      history={[...cumulative.entries, ...appealRows, ...displayDownstream]}
                       showHeader={false}
                       labelScope="application"
                       multipathResolvedNotice={{
@@ -1987,6 +1989,7 @@ export function MyJoinRequestsClient() {
                   },
                   { viewerUserId: user?.user_id ?? null, viewerIsApplicant: true },
                 );
+                const displayDownstream = excludeCrossPathDownstreamEvents(downstream);
                 return (
                 <Card key={group.agencyId}>
                   <CardBody className="space-y-4">
@@ -1997,7 +2000,7 @@ export function MyJoinRequestsClient() {
                       entity="agency"
                       name={group.agencyName}
                       verified={group.requests[0]?.is_verified}
-                      eventCount={cumulative.entries.length + downstream.length}
+                      eventCount={cumulative.entries.length + displayDownstream.length}
                       applicationStatus="cancelled"
                       href={resolveAgencyHref(group.agencyId)}
                     />
@@ -2029,7 +2032,7 @@ export function MyJoinRequestsClient() {
                     <div className="space-y-2">
                       <MembershipTimeline
                         tier="rich"
-                        history={[...cumulative.entries, ...downstream]}
+                        history={[...cumulative.entries, ...displayDownstream]}
                         showHeader={false}
                         labelScope="application"
                         pendingReapplyNotice={{

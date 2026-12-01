@@ -35,6 +35,7 @@ import {
   annotateCloseWording,
   annotateReactivationAcceptedJoins,
   countDistinctEntities,
+  excludeCrossPathDownstreamEvents,
   excludeTimelineTwins,
   getAcceptedInvitationDownstreamEvents,
   getInvitationDecisionResults,
@@ -1629,6 +1630,19 @@ const freshVerdict = resolveInviteTargetVerdict({
 assert(
   freshVerdict.proceed === true && freshVerdict.refreshed === false,
   "unknown email proceeds fresh",
+);
+
+// 35. Join downstream display prune (production note): join cards
+// show own-path wins only — revoked audits and invitation-linked
+// joins never render there. Bare joins and reinstatements stay.
+assert(
+  excludeCrossPathDownstreamEvents([
+    feedEntry({ id: 211, action: "revoked", timestamp: "2026-09-06T10:00:00Z" }),
+    feedEntry({ id: 212, action: "joined", invitation_id: 9, timestamp: "2026-09-07T10:00:00Z" }),
+    feedEntry({ id: 213, action: "joined", invitation_id: null, timestamp: "2026-09-08T10:00:00Z" }),
+    feedEntry({ id: 214, action: "reinstated", timestamp: "2026-09-09T10:00:00Z" }),
+  ]).map((e) => e.id).join(",") === "213,214",
+  "revoked and invitation-linked rows prune; bare joined and reinstated stay",
 );
 
 if (failures > 0) {

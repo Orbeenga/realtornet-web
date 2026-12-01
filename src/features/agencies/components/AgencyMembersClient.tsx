@@ -73,6 +73,7 @@ import {
   annotateCloseWording,
   annotateReactivationAcceptedJoins,
   countDistinctEntities,
+  excludeCrossPathDownstreamEvents,
   excludeTimelineTwins,
   getApprovedDownstreamEvents,
   getApprovedRequestCycleHistory,
@@ -1397,6 +1398,7 @@ export function AgencyMembersClient() {
                         },
                         { viewerUserId: user?.user_id ?? null, viewerIsApplicant: false },
                       );
+                      const displayDownstream = excludeCrossPathDownstreamEvents(downstream);
                       return (
                       <div key={group.userId} className="rounded-lg border border-border p-4">
                         <TimelineHeader
@@ -1410,7 +1412,7 @@ export function AgencyMembersClient() {
                           qualifiers={member?.qualifiers}
                           verified={group.requests[0]?.is_verified}
                           applicationStatus="rejected"
-                          eventCount={cumulative.entries.length + appealRows.length + downstream.length}
+                          eventCount={cumulative.entries.length + appealRows.length + displayDownstream.length}
                           href={resolvePersonProfileHref(member?.profileId)}
                         />
                         {(() => {
@@ -1440,7 +1442,7 @@ export function AgencyMembersClient() {
                         <div className="mt-3 space-y-2">
                           <MembershipTimeline
                             tier="rich"
-                            history={[...cumulative.entries, ...appealRows, ...downstream]}
+                            history={[...cumulative.entries, ...appealRows, ...displayDownstream]}
                             showHeader={false}
                             labelScope="application"
                             pendingReconsiderationNotice={{
@@ -1609,6 +1611,7 @@ export function AgencyMembersClient() {
                         },
                         { viewerUserId: user?.user_id ?? null, viewerIsApplicant: false },
                       );
+                      const displayDownstream = excludeCrossPathDownstreamEvents(downstream);
                       return (
                       <div key={group.userId} className="rounded-lg border border-border p-4">
                         {/* Rich person header via the shared TimelineHeader SSOT
@@ -1626,7 +1629,7 @@ export function AgencyMembersClient() {
                           qualifiers={member?.qualifiers}
                           verified={group.requests[0]?.is_verified}
                           applicationStatus="cancelled"
-                          eventCount={cumulative.entries.length + downstream.length}
+                          eventCount={cumulative.entries.length + displayDownstream.length}
                           href={resolvePersonProfileHref(member?.profileId)}
                         />
                         {(() => {
@@ -1659,7 +1662,7 @@ export function AgencyMembersClient() {
                         <div className="mt-3 space-y-2">
                           <MembershipTimeline
                             tier="rich"
-                            history={[...cumulative.entries, ...downstream]}
+                            history={[...cumulative.entries, ...displayDownstream]}
                             showHeader={false}
                             labelScope="application"
                             pendingReapplyNotice={{

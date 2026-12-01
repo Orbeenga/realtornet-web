@@ -845,6 +845,21 @@ export function getJoinPostAnchorDownstreamEvents(
   );
 }
 
+/* Join downstream display prune lives HERE ONLY (one filter —
+   production note, this session). Join Rejected/Cancelled cards show
+   own-path wins only: revoked audits and invitation-linked joins
+   belong to membership/invitation surfaces, never to a join-request
+   card. Display-only: ambient win derivation keeps reading the full
+   downstream (naming a real resolution is information, not a leak —
+   same as the Expired pair-verdict precedent). */
+export function excludeCrossPathDownstreamEvents(
+  downstream: MembershipTimelineEntry[],
+): MembershipTimelineEntry[] {
+  return downstream.filter(
+    (entry) => entry.action !== "revoked" && !(entry.action === "joined" && entry.invitation_id != null),
+  );
+}
+
 /* Card terminal anchor lives HERE ONLY (one anchor). The downstream edge
    for merged pair cards (Rejected/Cancelled cumulative): the latest
    lifecycle moment across the card's requests (decided, else submitted,
