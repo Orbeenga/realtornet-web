@@ -1,7 +1,7 @@
 export { useAgencyProfile, useUpdateAgencyProfile } from "./useAgencyProfile";
 export { useAgencyAgents } from "./useAgencyAgents";
 export { useAgencyListings } from "./useAgencyListings";
-export { useAgencyMembershipHistory, useAgencyMembershipHistories, useInvitationEvents } from "./useAgencyMembershipHistory";
+export { useAgencyMembershipHistory, useAgencyMembershipHistories, useInvitationEvents, useInvitationEventsBatch } from "./useAgencyMembershipHistory";
 export {
   useAgentMembershipStatus,
   useAgencyMemberHistory,
@@ -15,7 +15,6 @@ export {
   useMembershipHistory,
   useMyAgencyMemberships,
   useRevokeAgencyMembership,
-  useRestoreAgencyMembership,
   useSuspendAgencyMembership,
   useUnblockAgencyMembership,
 } from "./useAgencyMembershipActions";
@@ -43,9 +42,11 @@ export {
   useCancelAgencyJoinRequest,
   useCreateAgencyJoinRequest,
   useInviteAgencyAgent,
+  useAcceptInvitationReactivation,
   useMyAgencyInvitations,
   useMyAgencyJoinRequests,
   useRejectAgencyInvitation,
+  useRejectInvitationReactivation,
   useRejectAgencyJoinRequest,
   useAcceptJoinRequestReactivation,
   useRejectJoinRequestReactivation,

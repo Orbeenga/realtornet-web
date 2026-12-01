@@ -1,19 +1,11 @@
+import { qualifierFor } from "./request-qualifier-vocabulary";
+
 function fmtAmbientDate(value: string) {
   return new Intl.DateTimeFormat("en", {
     month: "short",
     day: "numeric",
     year: "numeric",
   }).format(new Date(value));
-}
-
-interface InvitationIdentity {
-  status?: string | null;
-  reactivation_requested_at?: string | null;
-  reactivation_requested_by?: number | null;
-  reactivated_at?: string | null;
-  interest_expressed_at?: string | null;
-  invited_user_id?: number | null;
-  email: string;
 }
 
 interface JoinRequestIdentity {
@@ -115,6 +107,32 @@ export function hasWithdrawnHistory(
 }
 
 /**
+ * "Is this an agency-requested expired invitation awaiting THIS viewer's
+ * decision?" — the seeker-Pending merge predicate. The row stays expired
+ * (single-shot request model); the invitee accepts (membership at once)
+ * or rejects (terminal) from Pending. Requester must be someone other
+ * than the invitee; invitee defaults to the viewer (legacy NULL rows are
+ * list-attested). No viewer, no merge.
+ */
+export function isAgencyRequestedExpiredInvitation(
+  invitation: {
+    status?: string | null;
+    reactivation_requested_at?: string | null;
+    reactivation_requested_by?: number | null;
+    invited_user_id?: number | null;
+  },
+  viewerUserId: number | null,
+): boolean {
+  if (invitation.status !== "expired") return false;
+  if (invitation.reactivation_requested_at == null) return false;
+  if (invitation.reactivation_requested_by == null) return false;
+  if (viewerUserId == null) return false;
+  const inviteeId = invitation.invited_user_id ?? viewerUserId;
+  if (inviteeId !== viewerUserId) return false;
+  return invitation.reactivation_requested_by !== inviteeId;
+}
+
+/**
  * Badge label + variant derived from the record's LIVE status (O-002: label
  * always derives from live status, never a cached resolved flag). A record
  * that was reactivated is `pending` and so shows a `pending` badge even in
@@ -139,20 +157,144 @@ export function resolveStatusBadge(status: string | null | undefined): StatusBad
   }
 }
 
-export function resolveInvitationAmbientMessage(
-  invitation: InvitationIdentity,
-  viewerUserId: number | null,
-): string | null {
-  if (invitation.reactivated_at) {
-    return `Invitation reactivated — pending invitee response — ${fmtAmbientDate(invitation.reactivated_at)}`;
-  }
-  if (invitation.reactivation_requested_at && invitation.reactivation_requested_by !== viewerUserId) {
-    return `${invitation.invited_user_id ? "Invitee" : invitation.email} requested reactivation — ${fmtAmbientDate(invitation.reactivation_requested_at)}`;
-  }
-  if (invitation.interest_expressed_at) {
-    return `${invitation.invited_user_id ? "Invitee" : invitation.email} expressed interest in this withdrawn invitation — ${fmtAmbientDate(invitation.interest_expressed_at)}`;
-  }
-  return null;
+/* Rejected-invitation card sentence (canonical text family). Rendered by
+   the seeker Rejected invitation card only — the terminal U-041 model:
+   rejection ends the invitation, and the normal Find-an-Agency route stays
+   open. Text derives here only. */
+export function resolveInvitationRejectedSeekerText(params: {
+  agencyName?: string | null;
+}): string {
+  const agency = params.agencyName ?? "this agency";
+  return `you have rejected membership invitation from ${agency}. You can apply to join them any time from Find an Agency.`;
+}
+
+/* Invitee display name (invitation contract): the served display name
+   wins; registered accounts without one render as Invitee and
+   unregistered ones as their email. Every agency-side {name} /
+   {seeker_name} matrix slot and identity header resolves through here. */
+export function resolveInviteeName(params: {
+  email: string;
+  invited_user_id?: number | null;
+  invitee_display_name?: string | null;
+}): string {
+  if (params.invitee_display_name) return params.invitee_display_name;
+  return params.invited_user_id != null ? "Invitee" : params.email;
+}
+
+export function resolveInvitationRejectedAgencyText(params: {
+  name?: string | null;
+}): string {
+  const name = params.name ?? "the invitee";
+  return `${name} rejected membership invitation. They can still apply to join any time.`;
+}
+
+/* Invitation per-tab contract ambients (Tier-1 invitations crossover).
+   Pending (both viewers) and Withdrawn-seeker strings, verbatim per the
+   locked contract table. The agency Withdrawn card carries no ambient —
+   timeline rows plus the Review Requests decision surface only. Events
+   and dates never appear inside ambient strings. Text derives here only. */
+export function resolveInvitationPendingAgencyText(params: {
+  name?: string | null;
+}): string {
+  const name = params.name ?? "the invitee";
+  return `Invitation is pending a response from ${name}.`;
+}
+
+/* Seeker Pending description (invitation contract): the event restated
+   with its direction — who invited whom. Trimmed canonical form, no
+   trailing pointer. Text derives here only. */
+export function resolveInvitationPendingSeekerText(params: {
+  agencyName?: string | null;
+}): string {
+  const agency = params.agencyName ?? "The agency";
+  return `${agency} has invited you to join their agency.`;
+}
+
+export function resolveInvitationWithdrawnSeekerText(params: {
+  agencyName?: string | null;
+}): string {
+  const agency = params.agencyName ?? "The agency";
+  return `${agency} has withdrawn their invitation to you. You can express interest.`;
+}
+
+export function resolveInvitationWithdrawnAgencyText(params: {
+  name?: string | null;
+}): string {
+  const name = params.name ?? "the invitee";
+  return `${name} can see their withdrawn invitation. They can express interest.`;
+}
+
+export function resolveInvitationWithdrawnInterestAgencyText(params: {
+  name?: string | null;
+}): string {
+  const name = params.name ?? "the invitee";
+  return `${name} has expressed interest in their withdrawn invitation. Respond to it in Review Requests.`;
+}
+
+export function resolveInvitationWithdrawnInterestSeekerText(params: {
+  agencyName?: string | null;
+}): string {
+  const agency = params.agencyName ?? "The agency";
+  return `Your expression of interest is awaiting a response from ${agency}.`;
+}
+
+/* Expired matrix ambients (invitation contract): initial, requested
+   (own request outstanding), and offered (counterparty requested)
+   states per viewer, verbatim. Decided rows render no ambient — the
+   result row speaks. Text derives here only. */
+export function resolveInvitationExpiredSeekerText(params: {
+  agencyName?: string | null;
+}): string {
+  const agency = params.agencyName ?? "The agency";
+  return `Your invitation from ${agency} has expired. You can request reactivation, or wait for them to reach out.`;
+}
+
+export function resolveInvitationExpiredAgencyText(params: {
+  name?: string | null;
+}): string {
+  const name = params.name ?? "the invitee";
+  return `Invitation to ${name} has expired. Request them to reactivate it.`;
+}
+
+export function resolveInvitationExpiredRequestedSeekerText(params: {
+  agencyName?: string | null;
+}): string {
+  const agency = params.agencyName ?? "The agency";
+  return `Your request is pending a response from ${agency}.`;
+}
+
+export function resolveInvitationExpiredRequestedAgencyText(params: {
+  name?: string | null;
+}): string {
+  const name = params.name ?? "the invitee";
+  return `${name} has requested to reactivate their expired invitation. Respond to it in Review Requests.`;
+}
+
+export function resolveInvitationExpiredOfferedSeekerText(params: {
+  agencyName?: string | null;
+}): string {
+  const agency = params.agencyName ?? "The agency";
+  return `${agency} has requested to reactivate your expired invitation. Respond to it in Pending.`;
+}
+
+export function resolveInvitationExpiredOfferedAgencyText(params: {
+  name?: string | null;
+}): string {
+  const name = params.name ?? "the invitee";
+  return `Request is pending a response from ${name}.`;
+}
+
+/* Prior-outreach context line (rejected-then-apply, item 2): a derived
+   line on the agency Pending card, read from the served prior_invitation
+   — never stored on the application. The application stays a fresh first
+   application; this line is context only, never an origin stem. */
+export function resolvePriorInvitationContextLine(params: {
+  sent_at: string;
+  rejected_at?: string | null;
+}): string {
+  const sent = fmtAmbientDate(params.sent_at);
+  if (!params.rejected_at) return `Previously invited ${sent}`;
+  return `Previously invited ${sent}, declined ${fmtAmbientDate(params.rejected_at)}`;
 }
 
 export function resolveJoinRequestAmbientMessage(
@@ -167,17 +309,6 @@ export function resolveJoinRequestAmbientMessage(
     return `Reactivation requested — awaiting applicant acceptance — ${fmtAmbientDate(request.reactivation_requested_at)}`;
   }
   return `${request.seeker_name ?? "Applicant"} requested reactivation — ${fmtAmbientDate(request.reactivation_requested_at)}`;
-}
-
-export function invitationHasPendingAction(
-  invitation: InvitationIdentity,
-  viewerUserId: number | null,
-): boolean {
-  if (invitation.reactivated_at) return false;
-  if (invitation.interest_expressed_at) return true;
-  return Boolean(
-    invitation.reactivation_requested_at && invitation.reactivation_requested_by === viewerUserId,
-  );
 }
 
 export function joinRequestHasPendingAction(
@@ -291,11 +422,12 @@ export function resolveTerminalReactivationRejectionMessage(): string {
    Text and highlight MUST derive from here only — no local hardcoded
    copies in components. */
 
-export type AmbientTextTone = "neutral" | "caution";
+export type AmbientTextTone = "neutral" | "caution" | "success";
 
 export const ambientTextToneClass: Record<AmbientTextTone, string> = {
   neutral: "text-xs text-gray-500 dark:text-gray-400",
   caution: "text-xs text-amber-700 dark:text-amber-300",
+  success: "text-xs text-green-700 dark:text-green-300",
 };
 
 export function resolveCancelledApplicationAmbient(params: {
@@ -396,7 +528,7 @@ export function resolveCooldownAmbient(params: {
 }
 
 /* Canonical U-050 ordered-check copy + predicates live HERE ONLY
-   (NudgeActionNoun, doubleGateOrderedToast, resolveNudgePendingSides,
+   (NudgeActionNoun, resolvePendingDuplicateToast, resolveNudgePendingSides,
    runNudgeGateChecks, validateDoubleGateMessage). Consumed by the shared
    ConfirmDestructiveDialog (message-required + confirm-only variants).
    Gate 1 runs checks 1→2→3 before the dialog opens and toasts the exact
@@ -405,8 +537,310 @@ export function resolveCooldownAmbient(params: {
    server stays authoritative for both. */
 export type NudgeActionNoun = "reapplication" | "reactivation" | "reconsideration";
 
-export function doubleGateOrderedToast(noun: NudgeActionNoun, name: string): string {
-  return `A ${noun} is already pending with ${name}`;
+/* Pending-duplicate nouns live HERE ONLY (one table). Backend
+   pending_exists kinds map straight to nouns — never re-derived from
+   frontend state (no second classifier). The invitation arm has no
+   producer yet (the invite endpoint emits no pending_exists); it exists
+   so the lead's noun list is complete when one lands. */
+export type PendingDuplicateNoun = "application" | "reactivation request" | "reconsideration" | "invitation";
+
+export function pendingDuplicateNounForKind(kind: string): PendingDuplicateNoun | null {
+  switch (kind) {
+    case "join_request":
+      return "application";
+    case "review_request":
+      return "reconsideration";
+    case "reactivation":
+      return "reactivation request";
+    case "invitation":
+      return "invitation";
+    default:
+      return null;
+  }
+}
+
+/* Pending-duplicate toast lives HERE ONLY (U-055 copy, verbatim with
+   trailing periods). One viewer-aware sentence: the seeker is told what
+   pends with their agency, the agency side is told what pends for the
+   named counterparty. Consumed by Gate-1 client toasts and the
+   pending_exists stale-view path alike. */
+export function resolvePendingDuplicateToast(
+  viewerIsApplicant: boolean,
+  noun: PendingDuplicateNoun,
+  counterpartyName: string,
+): string {
+  return viewerIsApplicant
+    ? `You already have a pending ${noun} with ${counterpartyName}.`
+    : `${counterpartyName} already has a pending ${noun}.`;
+}
+
+/* Resolved-elsewhere copy lives HERE ONLY (U-055, extended). Rows the
+   multipath closer retired render this instead of any ambient or CTA.
+   Accept/approve resolutions name their tab (never parsed text); the
+   seeker sentence names the created membership with no resolved verb
+   (lead staging correction). Reinstatement and block have no
+   resolution tab, so they read as plain what-happened plus current
+   state — a blocked pair is terminal, so its sentence also closes the
+   next step ("no further action"). Every sentence states what
+   happened, the current state, and any next step — never generic. */
+export type MultipathResolvedKind = "application" | "invitation" | "reconsideration";
+export type MultipathCopyResolution = "accepted" | "approved" | "reinstated" | "blocked";
+
+const MULTIPATH_RESOLUTION_TAB: Record<
+  Exclude<MultipathCopyResolution, "reinstated" | "blocked">,
+  string
+> = {
+  accepted: "Accepted",
+  approved: "Approved",
+};
+
+export function resolveMultipathResolvedCopy(params: {
+  viewerIsApplicant: boolean;
+  kind: MultipathResolvedKind;
+  resolution: MultipathCopyResolution;
+  agencyName?: string | null;
+  seekerName?: string | null;
+}): string {
+  if (params.resolution === "reinstated") {
+    return params.viewerIsApplicant
+      ? `This ${params.kind} was reinstated. Membership is active again.`
+      : `This ${params.kind} was reinstated. ${params.seekerName ?? "This seeker"} is a member again.`;
+  }
+  if (params.resolution === "blocked") {
+    return params.viewerIsApplicant
+      ? `This ${params.kind} was blocked. No further action is available.`
+      : `This ${params.kind} was blocked. ${params.seekerName ?? "This seeker"} is blocked.`;
+  }
+  const tab = MULTIPATH_RESOLUTION_TAB[params.resolution];
+  return params.viewerIsApplicant
+    ? `This ${params.kind} was resolved in ${tab}. Membership created with ${params.agencyName ?? "the agency"}.`
+    : `This ${params.kind} was resolved in ${tab}. ${params.seekerName ?? "This seeker"} is now a member.`;
+}
+
+/* Machine-close reason text lives HERE ONLY (one mapping). History rows
+   retired by the multipath closer carry the machine marker as their
+   reason; rendering it raw leaks backend copy ("Auto-closed: ...") and
+   codes ("SYS_CLOSE:...") to users. This names the resolving path in
+   words instead: an accept that followed a reactivation request reads
+   "reactivated invitation" (derived from the winning row — the marker
+   never changes). Null resolution (a person-written reason) passes
+   through — callers fall back with ??. No trailing period: renders as
+   row text beside the auto-closed badge, quoted verbatim. */
+export function resolveMachineCloseReasonText(
+  resolution: MultipathCopyResolution | null,
+  opts?: { reactivated?: boolean },
+): string | null {
+  if (resolution == null) return null;
+  if (resolution === "accepted") {
+    return opts?.reactivated === true
+      ? "Membership resolved through reactivated invitation"
+      : "Membership resolved through accepted invitation";
+  }
+  if (resolution === "reinstated") return "Membership reinstated and active";
+  if (resolution === "blocked") return "Membership blocked. No further action is available";
+  return "Membership resolved through approved application";
+}
+
+/* Central pair-ambient dispatcher lives HERE ONLY (Rule 20 SSOT — one
+   module). Every pair card ambient resolves through this function as
+   data: kind + viewer role + latest-record fields in, one {text, tone}
+   (or null) out. Tabs render the result in the single pair-ambient slot
+   and never hardcode ambient copy or branch it inline. Tones: neutral
+   for plain status, caution for awaiting-action, success for resolved.
+   (Invitation Pending rows are exempt by scope ruling: per-row context
+   beside per-row CTAs, still sourced from their shared resolvers.)
+   (Row-level tier notices, e.g. multipath supersession marks, call
+   their resolvers directly — they annotate rows, not the pair slot.) */
+export type PairAmbientKind =
+  | "cancelled"
+  | "cooldown"
+  | "terminal"
+  | "pending-awaiting"
+  | "reactivation"
+  | "invitation-rejected"
+  | "invitation-expired"
+  | "invitation-withdrawn"
+  | "resolved"
+  | "member-standing"
+  | "membership-resolved";
+
+export interface PairAmbientInput {
+  kind: PairAmbientKind;
+  viewerIsApplicant: boolean;
+  agencyName?: string | null;
+  seekerName?: string | null;
+  inviteeName?: string | null;
+  applyAgainDate?: Date | string | null;
+  cooldownDate?: Date | string | null;
+  stage?: JoinRequestReactivationStage | null;
+  invitationStatus?: string | null;
+  requestedAt?: string | null;
+  requestedBy?: number | null;
+  inviteeId?: number | null;
+  reactivatedAt?: string | null;
+  interestAt?: string | null;
+  decided?: boolean;
+  rowKind?: MultipathResolvedKind;
+  resolution?: MultipathCopyResolution | null;
+}
+
+/* Latest-actionable fallback lives HERE ONLY (one scan). Callers pass
+   their rows newest-first with a per-row input builder; the first row
+   that resolves an ambient wins, and its row comes back with it so the
+   action slot derives from the same record. A quiet latest therefore
+   falls back to older actionable rows instead of silencing the pair —
+   while a pair with nothing to say still resolves null (one ambient
+   per pair holds: exactly one value comes back). */
+export function resolvePairAmbientForRecords<T>(
+  rows: T[],
+  buildInput: (row: T) => PairAmbientInput,
+): { ambient: { text: string; tone: AmbientTextTone }; row: T } | null {
+  for (const row of rows) {
+    const ambient = resolvePairAmbient(buildInput(row));
+    if (ambient != null) return { ambient, row };
+  }
+  return null;
+}
+
+export function resolvePairAmbient(input: PairAmbientInput): { text: string; tone: AmbientTextTone } | null {
+  const agency = input.agencyName ?? "The agency";
+  const seeker = input.seekerName ?? "Seeker";
+  switch (input.kind) {
+    case "cancelled":
+      return resolveCancelledApplicationAmbient({
+        agencyName: input.agencyName,
+        applyAgainDate: input.applyAgainDate,
+      });
+    case "cooldown":
+      if (input.cooldownDate == null) return null;
+      return resolveCooldownAmbient({
+        applicantName: input.seekerName ?? input.agencyName,
+        cooldownDate: input.cooldownDate,
+      });
+    case "terminal":
+      return { text: resolveTerminalReactivationRejectionMessage(), tone: "neutral" };
+    case "pending-awaiting":
+      if (!input.viewerIsApplicant) return null;
+      return {
+        text: `Your reconsideration request is pending a decision from ${agency}. It's with ${agency} for a decision.`,
+        tone: "neutral",
+      };
+    case "reactivation": {
+      if (input.stage == null || input.stage === "terminal") return null;
+      if (input.viewerIsApplicant) {
+        switch (input.stage) {
+          case "agency_accepted":
+            return { text: "Request is pending. Find it in the Pending tab.", tone: "success" };
+          case "agency_requested":
+            return { text: `${agency} has requested to reactivate your expired application.`, tone: "caution" };
+          case "seeker_requested":
+            return { text: `Request is pending a response from ${input.agencyName ?? "the agency"}.`, tone: "neutral" };
+          default:
+            return {
+              text: `This application has expired. You can request reactivation, or wait for ${agency} to reach out.`,
+              tone: "neutral",
+            };
+        }
+      }
+      switch (input.stage) {
+        case "agency_accepted":
+          return { text: "Request is pending. Approve in Review Requests.", tone: "success" };
+        case "agency_requested":
+          return { text: `Request is pending a response from ${input.seekerName ?? "the applicant"}.`, tone: "caution" };
+        case "seeker_requested":
+          return { text: `${qualifierFor("expired-application")} request from ${seeker} is pending in review requests for a decision.`, tone: "caution" };
+        default:
+          return {
+            text: `Application from ${input.seekerName ?? "the applicant"} has expired. Request them to reactivate the application.`,
+            tone: "neutral",
+          };
+      }
+    }
+    case "invitation-rejected":
+      return {
+        text: input.viewerIsApplicant
+          ? resolveInvitationRejectedSeekerText({ agencyName: input.agencyName })
+          : resolveInvitationRejectedAgencyText({ name: input.inviteeName }),
+        tone: "neutral",
+      };
+    case "invitation-expired": {
+      if (input.decided || input.reactivatedAt) return null;
+      const name = input.inviteeName ?? "the invitee";
+      if (input.viewerIsApplicant) {
+        const agencyRequested =
+          input.requestedAt != null && input.requestedBy != null && input.inviteeId != null && input.requestedBy !== input.inviteeId;
+        if (agencyRequested) {
+          return { text: resolveInvitationExpiredOfferedSeekerText({ agencyName: input.agencyName }), tone: "neutral" };
+        }
+        if (input.requestedAt != null) {
+          return { text: resolveInvitationExpiredRequestedSeekerText({ agencyName: input.agencyName }), tone: "neutral" };
+        }
+        return { text: resolveInvitationExpiredSeekerText({ agencyName: input.agencyName }), tone: "neutral" };
+      }
+      const seekerRequested =
+        input.requestedAt != null && input.requestedBy != null && input.inviteeId != null && input.requestedBy === input.inviteeId;
+      if (seekerRequested) {
+        return { text: resolveInvitationExpiredRequestedAgencyText({ name }), tone: "neutral" };
+      }
+      if (input.requestedAt != null) {
+        return { text: resolveInvitationExpiredOfferedAgencyText({ name }), tone: "neutral" };
+      }
+      if (input.invitationStatus === "expired") {
+        return { text: resolveInvitationExpiredAgencyText({ name }), tone: "neutral" };
+      }
+      return null;
+    }
+    case "invitation-withdrawn": {
+      if (input.decided || input.reactivatedAt) return null;
+      if (input.viewerIsApplicant) {
+        return input.interestAt
+          ? { text: resolveInvitationWithdrawnInterestSeekerText({ agencyName: input.agencyName }), tone: "caution" }
+          : { text: resolveInvitationWithdrawnSeekerText({ agencyName: input.agencyName }), tone: "neutral" };
+      }
+      const name = input.inviteeName ?? "the invitee";
+      return input.interestAt
+        ? { text: resolveInvitationWithdrawnInterestAgencyText({ name }), tone: "neutral" }
+        : { text: resolveInvitationWithdrawnAgencyText({ name }), tone: "neutral" };
+    }
+    case "resolved": {
+      if (input.resolution == null) return null;
+      return {
+        text: resolveMultipathResolvedCopy({
+          viewerIsApplicant: input.viewerIsApplicant,
+          kind: input.rowKind ?? "application",
+          resolution: input.resolution,
+          agencyName: input.agencyName,
+          seekerName: input.seekerName,
+        }),
+        tone: "neutral",
+      };
+    }
+    case "member-standing":
+      // Ruling B: an active pair's record tabs all read the member
+      // sentence instead of their lifecycle ambient. Viewer-relative
+      // like every ambient: the seeker is told about their own
+      // membership, the agency side is told about the member.
+      return {
+        text: input.viewerIsApplicant
+          ? `You are now a member of ${input.agencyName ?? "the agency"}.`
+          : `${input.seekerName ?? "This seeker"} is now a member.`,
+        tone: "neutral",
+      };
+    case "membership-resolved": {
+      // Membership-framed win (Suspended/Revoked/Left cards): the
+      // locked machine-close reason names the resolving path, then
+      // the standing sentence lands it — the same two halves as the
+      // join-tab resolved copy, in membership words. No reactivation
+      // flavor: card-level wins never carry close context.
+      if (input.resolution == null) return null;
+      const path = resolveMachineCloseReasonText(input.resolution);
+      if (path == null) return null;
+      const standing = input.viewerIsApplicant
+        ? `You are now a member of ${input.agencyName ?? "the agency"}.`
+        : `${input.seekerName ?? "This seeker"} is now a member.`;
+      return { text: `${path}. ${standing}`, tone: "neutral" };
+    }
+  }
 }
 
 // Check 3 (Cancelled reapply only): UI-008 requires the known unblock date
@@ -476,8 +910,20 @@ export function runNudgeGateChecks(params: {
     params.viewerUserId,
     params.viewerIsApplicant,
   );
-  if (sides.otherSide) return doubleGateOrderedToast(params.action, params.counterpartyName);
-  if (sides.thisSide) return doubleGateOrderedToast(params.action, "you");
+  // U-055 copy: one viewer-aware sentence regardless of side (the
+  // side checks still order other-side-first for block precedence; only
+  // the rendered sentence unified). Action nouns align to duplicate
+  // nouns here — vocabulary, not classification (Gate-1 actions carry
+  // no backend kind).
+  if (sides.otherSide || sides.thisSide) {
+    const noun: PendingDuplicateNoun =
+      params.action === "reapplication"
+        ? "application"
+        : params.action === "reactivation"
+          ? "reactivation request"
+          : "reconsideration";
+    return resolvePendingDuplicateToast(params.viewerIsApplicant, noun, params.counterpartyName);
+  }
   if (params.includeCooldownCheck) {
     const unlocks = params.requests
       .map((r) => r.cooldown_unlock_at)

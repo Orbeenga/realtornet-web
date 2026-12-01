@@ -1,23 +1,39 @@
 "use client";
 
 import { Fragment, useState } from "react";
+import Link from "next/link";
 import { Badge, Button, EmptyState, ErrorState, LoadingState } from "@/components";
 import {
   ambientTextToneClass,
   isLegacyMachineReason,
+  resolveMachineCloseReasonText,
+  resolveMultipathResolvedCopy,
   resolveReapplyPendingNotice,
   resolveReapplyPendingSeekerAmbient,
   resolveReconsiderationPendingNotice,
   resolveRevokedReviewNotice,
   resolveStatusBadge,
+  type AmbientTextTone,
 } from "@/lib/membership-lifecycle-messages";
+import {
+  composeQualifierDecline,
+  composeQualifierOutcome,
+  legacyUnknownRequestEvent,
+  requestEventFor,
+  type RequestOrigin,
+} from "@/lib/request-qualifier-vocabulary";
 import {
   annotateApprovalOrigins,
   formatMembershipDate,
+  isMultipathSupersededReason,
+  isReactivationFlavoredClose,
+  resolveMultipathResolution,
   timelineEntryKey,
   type ApprovalOrigin,
   type ApprovalOriginRow,
+  type AutoCloseWording,
   type CumulativeRequestLifecycleEntry,
+  type ExpiredNarrativeEntry,
   type MembershipTimelineEntryWithResolution,
 } from "./membershipHistory";
 import type { MembershipTimelineEntry } from "@/types";
@@ -34,17 +50,27 @@ interface MembershipTimelineProps {
   showHeader?: boolean;
   /** Header contract discriminator (U-019): person = name|role|status|event_count|last_seen, agency = name|verified|event_count */
   entity?: "person" | "agency";
+  /** Optional entity link for the header name, passed through. */
+  href?: string;
   /** The member's own fixed role. Never derive from entry.author_role (event author ≠ member). */
   role?: string;
   status?: string;
   verified?: boolean;
   lastSeen?: string;
   /** Join rows for approval-origin annotation (U-053 verb rule): approved
-      entries correlate to their anchoring row for origin stems
-      ("Reapplication/Reactivation/Reconsideration approved"). Without rows
-      the map renders the bare verb. (Replaces labelStage: origin decides,
-      not the surface.) */
+      entries correlate to their anchoring row for origin stems composed
+      from the request-qualifier vocabulary. Without rows the map renders
+      the bare verb. (Replaces labelStage: origin decides, not the
+      surface.) */
   originRows?: ApprovalOriginRow[];
+  /** Ambient lifecycle scope for shared-concept labels (reactivation):
+      a set scope renders them bare (the parent tab disambiguates),
+      omitted scope renders them artifact-qualified (mixed surfaces
+      like History need the origin). Join tabs pass "application",
+      invitation tabs pass "invitation"; History and mixed surfaces
+      omit it. Affects reactivation rows only — every other label is
+      scope-independent. */
+  labelScope?: TimelineLabelScope | null;
   /** Application-level status badge rendered top-right on the header, independent
       of the membership-status qualifier below. Used where application status and
       membership status need to coexist (e.g., Approved tab showing "approved"
@@ -87,6 +113,23 @@ interface MembershipTimelineProps {
   pendingReconsiderationNotice?: {
     seekerName?: string | null;
   };
+  /** OPT-IN, Rejected cards both sides: renders the resolved-elsewhere
+      notice above decision rows the multipath closer retired (entries
+      annotated `multipathResolution` by the cumulative emitter, U-055).
+      Permanent (the row stays resolved), so no "New" marker — the copy
+      names the resolving tab. */
+  multipathResolvedNotice?: {
+    viewerIsApplicant: boolean;
+    agencyName?: string | null;
+    seekerName?: string | null;
+  };
+  /** OPT-IN, membership cards (Suspended/Revoked/Left, both sides):
+      dispatcher output rendered between the header and the rows —
+      the same header/ambient/rows order as the join and invitation
+      pair cards. Null renders nothing. Rich tier only. */
+  headerAmbient?: { text: string; tone: AmbientTextTone } | null;
+  /** Surface size for headerAmbient (agency xs, seeker sm). */
+  headerAmbientSize?: "xs" | "sm";
 }
 
 /* Shared timeline row zebra-banding lives HERE ONLY (canonical MembershipHistoryList
@@ -98,42 +141,186 @@ export function timelineRowBandClass(index: number): string {
 
 const REDUNDANT_ACTIONS = new Set(["joined", "submitted"]);
 
-/* Canonical shared label map (U-017, verb rule U-053): the sole authority for
-   timeline event labels across both tiers. Extended: join_request rows carrying
-   reapplied_from_request_id render "Reapplied" instead of "Submitted"
-   (U-017 amendment owed in backend DECISIONS.md). Verb rule: agency-decides
-   renders Approved (+ origin stem), seeker-agrees renders Accepted,
-   restoration renders Reinstated. Origin arrives annotated on the entry
+/* Canonical shared label map (U-017, verb rule U-053, two-word artifact
+   addendum): the sole authority for timeline event labels across both
+   tiers. Lifecycle verbs carry their artifact qualifier — Application
+   for join-side rows, Invitation where invitation_id proves invitation
+   context — so rows read "Application submitted" / "Invitation sent"
+   instead of bare verbs. Multi-word labels (origin stems, reactivation
+   moments, reviews) and non-lifecycle verbs are untouched. Extended:
+   join_request rows carrying reapplied_from_request_id render
+   "Application reapplied" (U-017 amendment owed in backend
+   DECISIONS.md). Verb rule: agency-decides renders Application approved
+   (+ origin stem), invitation self-accept renders Invitation accepted,
+   invitation queue-accept renders Restored (owner acted for invitee),
+   restoration renders Reinstated, machine closures render Invitation/
+   Application auto-closed (artifact by close action). Reactivation
+   rows render bare inside their parent tab (the tab's lifecycle
+   disambiguates) and artifact-qualified outside it (History and
+   other mixed surfaces need the origin): the labelScope param
+   carries the ambient lifecycle, and omitted scope means mixed, so
+   unknown surfaces stay unambiguous. Requested/accepted/rejected
+   rows read Invitation vs Application reactivation by invitation
+   context when unscoped (reactivated reads Invitation vs Application
+   reactivated); annotated accepts render Invitation reactivation
+   accepted. Origin arrives annotated on the entry
    (annotateApprovalOrigins); invitation origin derives from invitation_id
-   (C2); fresh/origin-less renders the bare verb. The audit action enum is
-   unchanged (U-014 pattern). Never render a bare "Accepted" for an agency
-   decision. labelStage was removed: origin decides, not the surface. */
+   (C2); fresh/origin-less renders the qualified verb. The audit action
+   enum is unchanged (U-014 pattern). Never render "Invitation accepted"
+   for an agency decision. labelStage was removed: origin decides, not the
+   surface. */
+/* Ambient label scope: the lifecycle a timeline is rendered under.
+   Parent tabs declare it ("application" on join tabs, "invitation" on
+   invitation tabs); mixed surfaces (History, review queues) omit it.
+   Lifecycle-shared concepts (reactivation) render bare under a scope
+   and artifact-qualified without one. */
+export type TimelineLabelScope = "application" | "invitation";
+
+/* History reason-line resolver lives HERE ONLY (one rule). Legacy machine
+   text suppresses; multipath markers on CLOSE entries map to the resolving
+   path in words (with reactivation flavor from the winning row); the same
+   marker anywhere else (a human request row the closer stamped) suppresses
+   — machine copy never merges into human rows. Persons render raw. Returns
+   null to suppress the line. */
+export function resolveHistoryReasonText(
+  entry: MembershipTimelineEntry,
+  entries: MembershipTimelineEntry[],
+): string | null {
+  if (entry.reason == null || isLegacyMachineReason(entry.reason)) return null;
+  const resolution = resolveMultipathResolution(entry.reason);
+  if (resolution == null) return entry.reason;
+  if (
+    entry.source_type !== "audit_event" ||
+    (entry.action !== "withdrawn" &&
+      entry.action !== "rejected" &&
+      entry.action !== "reactivation_rejected" &&
+      entry.action !== "review_declined")
+  ) {
+    return null;
+  }
+  return resolveMachineCloseReasonText(resolution, {
+    reactivated: isReactivationFlavoredClose(entries, entry),
+  });
+}
+
 export function resolveTimelineLabel(
   entry: MembershipTimelineEntry & {
     reapplied_from_request_id?: number | null;
     approvalOrigin?: ApprovalOrigin | null;
+    reactivationAccepted?: boolean;
+    closeWording?: AutoCloseWording;
   },
+  labelScope?: TimelineLabelScope | null,
 ): string {
   if (entry.action) {
+    // Machine closures (U-055) are system events, never human verdicts:
+    // a close action carrying the multipath marker (code or transitional
+    // prose) renders auto-closed. Invitation closes withdraw; join closes
+    // reject; reactivation closes qualify by invitation context; review
+    // closes read the annotated qualifier token (appeal/review/rejoin
+    // from the shared vocabulary, membership for blocked-terminal,
+    // application for generic appeals — default application when
+    // unannotated).
+    // NOTE: no bare "declined" action exists anywhere (backend closes
+    // write review_declined; verified across app code and migrations),
+    // so none is matched here.
+    if (
+      (entry.action === "withdrawn" ||
+        entry.action === "rejected" ||
+        entry.action === "reactivation_rejected" ||
+        entry.action === "review_declined") &&
+      isMultipathSupersededReason(entry.reason)
+    ) {
+      if (entry.action === "reactivation_rejected") {
+        return entry.invitation_id != null ? "Invitation auto-closed" : "Application auto-closed";
+      }
+      if (entry.action === "review_declined") {
+        const wording = entry.closeWording ?? "application";
+        return `${wording.charAt(0).toUpperCase() + wording.slice(1)} auto-closed`;
+      }
+      return entry.action === "withdrawn" ? "Invitation auto-closed" : "Application auto-closed";
+    }
     if (entry.action === "joined" || entry.action === "approved") {
-      if (entry.invitation_id != null) return "Accepted";
+      if (entry.invitation_id != null) {
+        // Reactivation accepted (staging findings a/c): an accept landing
+        // strictly after its invitation's reactivation request resolves
+        // the reactivation — name it, whoever acted. Three words outside
+        // the parent tab (two reactivation lifecycles share History, so
+        // the bare form is ambiguous there); bare under a scope.
+        // Annotated upstream (decision filter, Accepted synthesis,
+        // History feeds).
+        if (entry.reactivationAccepted === true) {
+          return labelScope == null ? composeQualifierOutcome("expired-invitation", "seeker") : "Reactivation accepted";
+        }
+        // Queue-accepted interest restores the membership: someone else
+        // (the agency owner) acted for the invitee. Self-accepts stay
+        // Invitation accepted. Unknown actors fall through to Invitation accepted.
+        if (
+          entry.actor_id != null &&
+          entry.user_id != null &&
+          entry.actor_id !== entry.user_id
+        ) {
+          return "Restored";
+        }
+        return "Invitation accepted";
+      }
+      // Origin stems compose qualifier + agency outcome from the shared
+      // vocabulary (approval origins are join-side and agency-decided).
       switch (entry.approvalOrigin) {
         case "reapplication":
-          return "Reapplication approved";
+          return composeQualifierOutcome("cancelled", "agency");
         case "reactivation":
-          return "Reactivation approved";
+          return composeQualifierOutcome("expired-application", "agency");
         case "reconsideration":
-          return "Reconsideration approved";
+          return composeQualifierOutcome("rejected", "agency");
         default:
-          return "Approved";
+          return "Application approved";
       }
     }
+    if (entry.action === "sent") return "Invitation sent";
+    if (entry.action === "expired") {
+      return entry.invitation_id != null ? "Invitation expired" : "Application expired";
+    }
+    // Reactivation rows render bare inside their parent tab (the tab's
+    // lifecycle disambiguates) and artifact-qualified outside it
+    // (History and other mixed surfaces need the origin). The scope is
+    // ambient to the render, never stored on the row; omitted scope
+    // means mixed, so unknown surfaces stay unambiguous. Unscoped rows
+    // read Invitation vs Application by invitation context, like
+    // expired rows.
+    if (entry.action === "reactivated") {
+      if (labelScope != null) return "Reactivated";
+      return entry.invitation_id != null ? "Invitation reactivated" : "Application reactivated";
+    }
+    if (
+      entry.action === "reactivation_requested" ||
+      entry.action === "reactivation_accepted" ||
+      entry.action === "reactivation_rejected"
+    ) {
+      // Unscoped rows compose through the vocabulary (invitation context
+      // picks the origin); scoped rows stay bare — the parent tab
+      // disambiguates. Accepts name the agreement (the join accept is
+      // always applicant-side; invitation accepts resolve the
+      // reactivation whoever acted), declines compose rejected (R4).
+      if (labelScope == null) {
+        const origin: RequestOrigin =
+          entry.invitation_id != null ? "expired-invitation" : "expired-application";
+        if (entry.action === "reactivation_requested") return requestEventFor(origin);
+        if (entry.action === "reactivation_accepted") return composeQualifierOutcome(origin, "seeker");
+        return composeQualifierDecline(origin);
+      }
+      const verb =
+        entry.action === "reactivation_requested" ? "requested"
+        : entry.action === "reactivation_accepted" ? "accepted"
+        : "rejected";
+      return `Reactivation ${verb}`;
+    }
     const raw = entry.action.replace(/_/g, " ");
-    if (entry.action === "review_requested") return "Review requested";
+    if (entry.action === "review_requested") return legacyUnknownRequestEvent();
     return raw.charAt(0).toUpperCase() + raw.slice(1);
   }
   if (entry.source_type === "join_request") {
-    return entry.reapplied_from_request_id != null ? "Reapplied" : "Submitted";
+    return entry.reapplied_from_request_id != null ? "Application reapplied" : "Application submitted";
   }
   // Linked review rows ARE reconsideration appeals: the reconsideration POST is
   // the sole flow creating join-linked review rows (it 400s non-rejected
@@ -141,7 +328,7 @@ export function resolveTimelineLabel(
   // History, Rejected, and every other consumer. Unlinked rows keep the
   // generic membership-appeal label.
   if (entry.source_type === "review_request") {
-    return entry.join_request_id != null ? "Reconsideration requested" : "Review requested";
+    return entry.join_request_id != null ? requestEventFor("rejected") : legacyUnknownRequestEvent();
   }
   return "Event";
 }
@@ -178,6 +365,22 @@ function statusTextClass(variant: "default" | "warning" | "success" | "danger" |
   return "text-gray-500 dark:text-gray-400";
 }
 
+/* Header link targets live HERE ONLY (Rule 20 — one resolver per
+   entity, beside their consumer). Agency headers link the agency page;
+   person headers link the public agent profile where one exists, else
+   nothing (TimelineHeader then falls back to a mailto name link when the
+   header carries an email). Every header on every tab calls these —
+   nothing builds profile links inline. */
+export function resolveAgencyHref(agencyId?: number | null): string | undefined {
+  if (agencyId == null) return undefined;
+  return `/agencies/${agencyId}`;
+}
+
+export function resolvePersonProfileHref(profileId?: number | null): string | undefined {
+  if (profileId == null) return undefined;
+  return `/agents/${profileId}`;
+}
+
 export function TimelineHeader({
   entity = "person",
   name,
@@ -190,6 +393,7 @@ export function TimelineHeader({
   email,
   avatarUrl,
   qualifiers,
+  href,
 }: {
   entity?: "person" | "agency";
   name: string;
@@ -211,12 +415,23 @@ export function TimelineHeader({
       decision reason, ...). Rendered as small gray lines after the
       status/event-count row, before Last seen. */
   qualifiers?: string[];
+  /** Optional entity link for the name (agency page, public agent
+      profile). Person names without one fall back to a mailto link when
+      the header carries an email, else plain text. */
+  href?: string;
 }) {
   const initials = name
     .split(/\s+/)
     .slice(0, 2)
     .map((part) => part[0]?.toUpperCase() ?? "")
     .join("");
+  // Mailto fallback: first whitespace-delimited token, since member email
+  // lines may carry a phone suffix ("email - phone"). Agency names never
+  // mailto (no agency email concept).
+  const mailtoTarget =
+    entity === "person" && !href && email ? email.split(/\s/)[0] : undefined;
+  const mailtoHref =
+    mailtoTarget != null && mailtoTarget.includes("@") ? `mailto:${mailtoTarget}` : undefined;
   /* CANONICAL SEPARATION (two distinct items, deliberately not merged):
      1. ENTITY HEADER  — name/role|verified, email, membership status,
         event count, qualifiers, last seen. Describes WHO the record is.
@@ -253,7 +468,17 @@ export function TimelineHeader({
       <div className={`min-w-0 space-y-1 text-sm text-gray-600 dark:text-gray-400${applicationStatus ? " pr-24" : ""}`}>
         <div className="flex flex-wrap items-start gap-x-2 gap-y-1">
           <div className="flex flex-wrap items-center gap-x-2">
-            <span className="font-medium text-gray-900 dark:text-white">{name}</span>
+            {href ? (
+              <Link href={href} className="font-medium text-gray-900 hover:underline dark:text-white">
+                {name}
+              </Link>
+            ) : mailtoHref ? (
+              <a href={mailtoHref} className="font-medium text-gray-900 hover:underline dark:text-white">
+                {name}
+              </a>
+            ) : (
+              <span className="font-medium text-gray-900 dark:text-white">{name}</span>
+            )}
             {entity === "person" && role ? (
               <span className="text-xs lowercase text-blue-700 dark:text-blue-300">{role}</span>
             ) : null}
@@ -292,6 +517,38 @@ export function TimelineHeader({
   );
 }
 
+/* Shared pair-ambient renderer lives HERE ONLY (canonical component).
+   Every pair card ambient renders through this slot: tone-colored plain
+   text, sized per surface (agency xs, seeker sm — preserved from current
+   usage). Callers pass dispatcher output; no ambient copy, tone, or
+   styling branches inline. */
+const PAIR_AMBIENT_TONE_CLASS: Record<AmbientTextTone, { xs: string; sm: string }> = {
+  neutral: {
+    xs: "text-xs text-gray-500 dark:text-gray-400",
+    sm: "text-sm text-gray-500 dark:text-gray-400",
+  },
+  caution: {
+    xs: "text-xs text-amber-700 dark:text-amber-300",
+    sm: "text-sm text-amber-700 dark:text-amber-300",
+  },
+  success: {
+    xs: "text-xs text-green-700 dark:text-green-300",
+    sm: "text-sm text-green-700 dark:text-green-300",
+  },
+};
+
+export function PairAmbientText({
+  text,
+  tone,
+  size,
+}: {
+  text: string;
+  tone: AmbientTextTone;
+  size: "xs" | "sm";
+}) {
+  return <p className={PAIR_AMBIENT_TONE_CLASS[tone][size]}>{text}</p>;
+}
+
 export function MembershipTimeline({
   history,
   tier,
@@ -308,15 +565,20 @@ export function MembershipTimeline({
   verified,
   lastSeen,
   originRows,
+  labelScope,
   applicationStatus,
   email,
   avatarUrl,
   qualifiers,
+  href,
   pendingReviewHighlight,
   expanded: expandedProp,
   onExpandedChange,
   pendingReapplyNotice,
   pendingReconsiderationNotice,
+  multipathResolvedNotice,
+  headerAmbient,
+  headerAmbientSize = "sm",
 }: MembershipTimelineProps) {
   const [internalExpanded, setInternalExpanded] = useState(false);
   const isExpanded = expandedProp ?? internalExpanded;
@@ -349,14 +611,16 @@ export function MembershipTimeline({
     originRows == null ? history : annotateApprovalOrigins(history, originRows, history);
 
   if (tier === "simple") {
+    // Newest-first like the rich tier (U-054 §3: all timelines render
+    // newest-first). Emitters still build ascending; display sorts here.
     const sorted = [...entries].sort(
-      (a, b) => new Date(a.timestamp).getTime() - new Date(b.timestamp).getTime(),
+      (a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime(),
     );
 
     const visible = sorted.filter((entry) => !isRedundant(entry, sorted));
 
     const headerName = defaultUserDisplayName ?? sorted[0]?.user_display_name ?? sorted[0]?.agency_name ?? "Unknown";
-    const headerStatus = status ?? (sorted[0]?.action ? resolveTimelineLabel(sorted[0]) : "");
+    const headerStatus = status ?? (sorted[0]?.action ? resolveTimelineLabel(sorted[0], labelScope) : "");
     const eventCount = sorted.length;
 
     return (
@@ -374,11 +638,12 @@ export function MembershipTimeline({
             email={email}
             avatarUrl={avatarUrl}
             qualifiers={qualifiers}
+            href={href}
           />
         ) : null}
         {visible.map((entry, index) => (
           <p
-            key={entry.id ?? entry.timestamp}
+            key={timelineEntryKey(entry)}
             className={`text-sm leading-6 text-gray-700 dark:text-gray-300 ${
               timelineRowBandClass(index)
             }`}
@@ -386,7 +651,7 @@ export function MembershipTimeline({
             {/* Shared zebra banding lives HERE ONLY (canonical timeline component).
                 Light pair: transparent / gray-50. Dark pair: transparent / white/5. */}
 
-            {resolveTimelineLabel(entry)} - {formatMembershipDate(entry.timestamp)}
+            {resolveTimelineLabel(entry, labelScope)} - {formatMembershipDate(entry.timestamp)}
           </p>
         ))}
       </div>
@@ -395,8 +660,8 @@ export function MembershipTimeline({
 
   // Single uniform chronological sort by each row's OWN timestamp — U-035:
   // request and resolution are independent entries with genuine timestamps;
-  // no resolvedAt substitution, identical to History. Direction defaults to
-  // descending (newest first); cumulative narrative cards pass "asc".
+  // no resolvedAt substitution, identical to History. Direction is always
+  // descending (newest first); no per-consumer direction.
   const sortedHistory = [...entries].sort((first, second) => {
     const diff =
       new Date(first.timestamp).getTime() - new Date(second.timestamp).getTime();
@@ -410,7 +675,7 @@ export function MembershipTimeline({
   const hasMoreEntries = sortedHistory.length > 2;
 
   const headerName = defaultUserDisplayName ?? sortedHistory[0]?.user_display_name ?? sortedHistory[0]?.agency_name ?? "Unknown";
-  const headerStatus = status ?? (sortedHistory[0]?.action ? resolveTimelineLabel(sortedHistory[0]) : "");
+  const headerStatus = status ?? (sortedHistory[0]?.action ? resolveTimelineLabel(sortedHistory[0], labelScope) : "");
   const eventCount = sortedHistory.length;
 
   return (
@@ -428,11 +693,16 @@ export function MembershipTimeline({
           email={email}
           avatarUrl={avatarUrl}
           qualifiers={qualifiers}
+          href={href}
         />
+      ) : null}
+      {headerAmbient ? (
+        <PairAmbientText text={headerAmbient.text} tone={headerAmbient.tone} size={headerAmbientSize} />
       ) : null}
       {visibleEntries.map((entry, index) => {
         const entryId = timelineEntryKey(entry);
-        const label = resolveTimelineLabel(entry);
+        const label = resolveTimelineLabel(entry, labelScope);
+        const reasonText = resolveHistoryReasonText(entry, entries);
         /* Pending-review NOTICE — OPT-IN (pendingReviewHighlight, consumed
            only by the agency Revoked tab). Per the locked design spec: the
            event row is ALWAYS canonical — same zebra banding, same neutral
@@ -523,6 +793,27 @@ export function MembershipTimeline({
             </p>
           </div>
         ) : null;
+        // Multipath resolved-elsewhere notice (U-055): superseded decision
+        // rows keep their row (audit trail) with the machine reason
+        // suppressed; this sibling line names where the pair resolved.
+        // Permanent — no "New" marker (resolved, not pending).
+        const multipathResolution = (entry as CumulativeRequestLifecycleEntry).multipathResolution;
+        const multipathNoticeBlock =
+          multipathResolvedNotice != null && multipathResolution != null ? (
+            <div className="mb-2 space-y-1">
+              <PairAmbientText
+                text={resolveMultipathResolvedCopy({
+                  viewerIsApplicant: multipathResolvedNotice.viewerIsApplicant,
+                  kind: "application",
+                  resolution: multipathResolution,
+                  agencyName: multipathResolvedNotice.agencyName,
+                  seekerName: multipathResolvedNotice.seekerName,
+                })}
+                tone="neutral"
+                size="sm"
+              />
+            </div>
+          ) : null;
 
         return (
           <Fragment key={entryId}>
@@ -542,6 +833,7 @@ export function MembershipTimeline({
               ? reapplyNoticeBlock
               : null}
             {reconsiderNoticeBlock}
+            {multipathNoticeBlock}
             <div
               // Shared zebra banding (grey/white alternating), no borders — same
               // pairing as the simple tier, defined here only (canonical component).
@@ -563,8 +855,14 @@ export function MembershipTimeline({
                   </Badge>
                 ) : null}
               </div>
-              {entry.reason && !isLegacyMachineReason(entry.reason) ? (
-                <p className="mt-2 whitespace-pre-wrap text-gray-600 dark:text-gray-400">{entry.reason}</p>
+              {/* U-054 Expired conversion: the U-022d narrative wording rides
+                  narrative_text verbatim as the row's primary text, beside
+                  the canonical badge. */}
+              {(entry as ExpiredNarrativeEntry).narrative_text ? (
+                <p className="mt-2 whitespace-pre-wrap text-gray-600 dark:text-gray-400">{(entry as ExpiredNarrativeEntry).narrative_text}</p>
+              ) : null}
+              {reasonText != null ? (
+                <p className="mt-2 whitespace-pre-wrap text-gray-600 dark:text-gray-400">{reasonText}</p>
               ) : null}
             {entry.cover_note ? (
               <p className="mt-2 whitespace-pre-wrap text-gray-600 dark:text-gray-400">{entry.cover_note}</p>

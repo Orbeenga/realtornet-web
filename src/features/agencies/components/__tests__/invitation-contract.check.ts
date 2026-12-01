@@ -1,0 +1,1638 @@
+/**
+ * Invitation per-tab contract checks (Tier-1 invitations crossover): the
+ * shared-resolver ambient strings for the rebuilt Pending/Withdrawn tabs,
+ * the column-driven invitation timeline rows, and the Withdrawn decision
+ * result filter. Verbatim copy — any drift fails.
+ *
+ * Run: pnpm exec tsx src/features/agencies/components/__tests__/invitation-contract.check.ts
+ */
+import {
+  isAgencyRequestedExpiredInvitation,
+  pendingDuplicateNounForKind,
+  resolveInvitationExpiredAgencyText,
+  resolveInvitationExpiredOfferedAgencyText,
+  resolveInvitationExpiredOfferedSeekerText,
+  resolveInvitationExpiredRequestedAgencyText,
+  resolveInvitationExpiredRequestedSeekerText,
+  resolveInvitationExpiredSeekerText,
+  resolveInvitationPendingAgencyText,
+  resolveInvitationPendingSeekerText,
+  resolveInvitationRejectedAgencyText,
+  resolveInvitationRejectedSeekerText,
+  resolveInvitationWithdrawnAgencyText,
+  resolveInvitationWithdrawnInterestAgencyText,
+  resolveInvitationWithdrawnInterestSeekerText,
+  resolveInvitationWithdrawnSeekerText,
+  resolveInviteeName,
+  resolveMachineCloseReasonText,
+  resolveMultipathResolvedCopy,
+  resolvePairAmbient,
+  resolvePairAmbientForRecords,
+  resolvePriorInvitationContextLine,
+  type PairAmbientInput,
+} from "@/lib/membership-lifecycle-messages";
+import {
+  annotateCloseWording,
+  annotateReactivationAcceptedJoins,
+  countDistinctEntities,
+  excludeTimelineTwins,
+  getAcceptedInvitationDownstreamEvents,
+  getInvitationDecisionResults,
+  getInvitationPostAnchorDownstreamEvents,
+  getInvitationSubsequentApplications,
+  getJoinPostAnchorDownstreamEvents,
+  groupAgencyInvitationCycles,
+  groupMyInvitationCycles,
+  isMachineClosedInvitation,
+  isMultipathSupersededReason,
+  isReactivationFlavoredClose,
+  normalizeInviteeEmail,
+  pairHasUnresolvedMembershipAppeal,
+  resolveAcceptedInvitationTimeline,
+  resolveAgencyIsVerified,
+  resolveCardTerminalAnchor,
+  resolveDownstreamResolution,
+  resolveInvitationColumnTimeline,
+  resolveInvitationDecided,
+  resolveInvitationMultipathResolution,
+  resolveInviteTargetVerdict,
+  resolveInviteeHeaderQualifiers,
+  resolveJoinCardPairResolution,
+  resolveJoinExpiredPairResolution,
+  resolveJoinPairResolution,
+  resolveMultipathResolution,
+  resolveRejectedInvitationTimeline,
+  resolveRowAmbientResolution,
+} from "../membershipHistory";
+import type { AgencyInvitationResponse, MembershipTimelineEntry } from "@/types";
+
+let failures = 0;
+function assert(condition: boolean, message: string) {
+  if (!condition) {
+    failures += 1;
+    console.error(`FAIL: ${message}`);
+  } else {
+    console.log(`ok: ${message}`);
+  }
+}
+
+function invitation(
+  partial: Partial<AgencyInvitationResponse> & { invitation_id: number },
+): AgencyInvitationResponse {
+  return {
+    agency_id: 42,
+    agency_name: "Apine Real Estate",
+    email: "seeker@example.com",
+    status: "pending",
+    created_at: "2026-10-01T10:00:00Z",
+    updated_at: "2026-10-01T10:00:00Z",
+    expires_at: "2026-10-31T10:00:00Z",
+    ...partial,
+  } as AgencyInvitationResponse;
+}
+
+function feedEntry(
+  partial: Partial<MembershipTimelineEntry> & { id: number },
+): MembershipTimelineEntry {
+  return {
+    source_type: "audit_event",
+    timestamp: "2026-10-05T10:00:00Z",
+    ...partial,
+  } as MembershipTimelineEntry;
+}
+
+// 1. Pending descriptions, per viewer, verbatim: the event restated
+//    with its direction.
+assert(
+  resolveInvitationPendingAgencyText({ name: "seeker@example.com" }) ===
+    "Invitation is pending a response from seeker@example.com.",
+  "pending agency ambient is verbatim",
+);
+assert(
+  resolveInvitationPendingSeekerText({ agencyName: "Apine Real Estate" }) ===
+    "Apine Real Estate has invited you to join their agency.",
+  "pending seeker description is verbatim",
+);
+
+// 2. Withdrawn seeker ambient, verbatim.
+assert(
+  resolveInvitationWithdrawnSeekerText({ agencyName: "Apine Real Estate" }) ===
+    "Apine Real Estate has withdrawn their invitation to you. You can express interest.",
+  "withdrawn seeker ambient is verbatim",
+);
+
+// 3. Column timeline: Sent always; Withdrawn/Expired/Interest iff set.
+const pendingRows = resolveInvitationColumnTimeline(invitation({ invitation_id: 1 }));
+assert(
+  pendingRows.length === 1 && pendingRows[0]?.action === "sent",
+  "pending invitation yields Sent only",
+);
+const withdrawnRows = resolveInvitationColumnTimeline(
+  invitation({ invitation_id: 2, status: "withdrawn", withdrawn_at: "2026-10-03T10:00:00Z" }),
+);
+assert(
+  withdrawnRows.map((r) => r.action).join(",") === "sent,withdrawn",
+  "withdrawn invitation yields Sent, Withdrawn",
+);
+const interestRows = resolveInvitationColumnTimeline(
+  invitation({
+    invitation_id: 3,
+    status: "withdrawn",
+    withdrawn_at: "2026-10-03T10:00:00Z",
+    interest_expressed_at: "2026-10-04T10:00:00Z",
+  }),
+);
+assert(
+  interestRows.map((r) => r.action).join(",") === "sent,withdrawn,interest_expressed",
+  "interest adds an Interest expressed row",
+);
+const expiredRows = resolveInvitationColumnTimeline(
+  invitation({ invitation_id: 4, status: "expired" }),
+);
+assert(
+  expiredRows.map((r) => r.action).join(",") === "sent,expired",
+  "expired invitation yields Sent, Expired",
+);
+assert(
+  expiredRows[1]?.timestamp === "2026-10-31T10:00:00Z",
+  "expired row carries the expiry timestamp",
+);
+const requestedRows = resolveInvitationColumnTimeline(
+  invitation({
+    invitation_id: 5,
+    status: "expired",
+    reactivation_requested_at: "2026-11-05T10:00:00Z",
+    reactivation_requested_by: 7,
+    invited_user_id: 7,
+  }),
+);
+assert(
+  requestedRows.map((r) => r.action).join(",") === "sent,expired,reactivation_requested",
+  "requested reactivation adds an Invitation reactivation requested row",
+);
+assert(
+  requestedRows[2]?.author_role === "seeker",
+  "own request attributes the seeker",
+);
+assert(
+  resolveInvitationColumnTimeline(
+    invitation({
+      invitation_id: 6,
+      status: "expired",
+      reactivation_requested_at: "2026-11-05T10:00:00Z",
+      reactivation_requested_by: 2,
+      invited_user_id: 7,
+    }),
+  )[2]?.author_role === "agency",
+  "agency request attributes the agency",
+);
+
+// 4. Decision results: only terminal interest-path outcomes pass —
+//    column rows carry the lifecycle, so feed lifecycle rows stay out.
+const results = getInvitationDecisionResults([
+  feedEntry({ id: 1, action: "invited" }),
+  feedEntry({ id: 2, action: "withdrawn" }),
+  feedEntry({ id: 3, action: "interest_expressed" }),
+  feedEntry({ id: 4, action: "reactivation_rejected" }),
+  feedEntry({ id: 5, action: "joined", invitation_id: 9 }),
+]);
+assert(
+  results.map((r) => r.action).join(",") === "reactivation_rejected,joined",
+  "only terminal outcomes pass the decision filter",
+);
+assert(
+  getInvitationDecisionResults([feedEntry({ id: 6, action: "reactivated" })]).length === 0,
+  "reactivation lifecycle rows stay out of results",
+);
+assert(
+  getInvitationDecisionResults([
+    feedEntry({ id: 7, action: "reactivation_rejected", reason: "SYS_CLOSE:BLOCK" }),
+    feedEntry({ id: 8, action: "reactivation_rejected", reason: "Not a fit" }),
+    feedEntry({ id: 9, action: "joined", reason: "SYS_CLOSE:BLOCK" }),
+  ]).map((r) => r.id).join(",") === "8,9",
+  "machine reactivation declines leave decision rows; human declines and wins ride",
+);
+assert(
+  resolveInvitationDecided({ status: "accepted" }, []) === true &&
+    resolveInvitationDecided(
+      { status: "expired" },
+      [feedEntry({ id: 10, action: "reactivation_rejected", reason: "SYS_CLOSE:BLOCK" })],
+    ) === true &&
+    resolveInvitationDecided(
+      { status: "expired" },
+      [feedEntry({ id: 11, action: "reactivation_rejected", reason: "Not a fit" })],
+    ) === true &&
+    resolveInvitationDecided({ status: "expired" }, []) === false,
+  "decided reads live status plus any feed decline, human or machine",
+);
+
+// 5. Prior-invitation context line (agency Pending card), verbatim.
+assert(
+  resolvePriorInvitationContextLine({
+    sent_at: "2026-10-01T10:00:00Z",
+    rejected_at: "2026-10-03T10:00:00Z",
+  }) === "Previously invited Oct 1, 2026, declined Oct 3, 2026",
+  "context line is verbatim with both dates",
+);
+assert(
+  resolvePriorInvitationContextLine({
+    sent_at: "2026-10-01T10:00:00Z",
+    rejected_at: null,
+  }) === "Previously invited Oct 1, 2026",
+  "context line degrades without a declined date",
+);
+
+// 6. Subsequent-application correlation: (agency_id, user_id) only —
+//    never email — strictly after the rejection, ascending.
+const rejectedInvitation = {
+  agency_id: 42,
+  invited_user_id: 7,
+  rejected_at: "2026-10-03T10:00:00Z",
+};
+const candidateRequests = [
+  { agency_id: 42, user_id: 7, submitted_at: "2026-10-05T10:00:00Z" },
+  { agency_id: 42, user_id: 7, submitted_at: "2026-10-01T10:00:00Z" },
+  { agency_id: 42, user_id: 8, submitted_at: "2026-10-06T10:00:00Z" },
+  { agency_id: 43, user_id: 7, submitted_at: "2026-10-06T10:00:00Z" },
+  { agency_id: 42, user_id: 7, submitted_at: "2026-10-03T10:00:00Z" },
+];
+assert(
+  getInvitationSubsequentApplications(rejectedInvitation, candidateRequests, {
+    viewerUserId: 99,
+    viewerIsApplicant: false,
+  }).map((r) => r.submitted_at).join(",") === "2026-10-05T10:00:00Z",
+  "agency view matches same pair strictly after rejection only",
+);
+assert(
+  getInvitationSubsequentApplications(
+    rejectedInvitation,
+    [{ agency_id: 42, submitted_at: "2026-10-05T10:00:00Z" }],
+    { viewerUserId: 7, viewerIsApplicant: true },
+  ).length === 1,
+  "applicant view treats missing user ids as the viewer",
+);
+assert(
+  getInvitationSubsequentApplications(
+    { agency_id: 42, invited_user_id: null, rejected_at: "2026-10-03T10:00:00Z" },
+    [{ agency_id: 42, submitted_at: "2026-10-05T10:00:00Z" }],
+    { viewerUserId: 7, viewerIsApplicant: true },
+  ).length === 1,
+  "legacy NULL invitee still correlates for the viewer (list attested)",
+);
+assert(
+  getInvitationSubsequentApplications(
+    { agency_id: 42, invited_user_id: null, rejected_at: "2026-10-03T10:00:00Z" },
+    [{ agency_id: 42, user_id: 7, submitted_at: "2026-10-05T10:00:00Z" }],
+    { viewerUserId: 99, viewerIsApplicant: false },
+  ).length === 0,
+  "legacy NULL invitee never correlates agency-side (no email fallback)",
+);
+assert(
+  getInvitationSubsequentApplications(
+    { agency_id: 42, invited_user_id: 7, rejected_at: null },
+    [{ agency_id: 42, user_id: 7, submitted_at: "2026-10-05T10:00:00Z" }],
+    { viewerUserId: 99, viewerIsApplicant: false },
+  ).length === 0,
+  "missing rejection date correlates nothing",
+);
+assert(
+  getInvitationSubsequentApplications(rejectedInvitation, candidateRequests, {
+    viewerUserId: null,
+    viewerIsApplicant: true,
+  }).length === 0,
+  "applicant view without a viewer correlates nothing",
+);
+
+// 7. Invitee display name: registered accounts render as Invitee, the
+//    invitation payload carries no display names.
+assert(
+  resolveInviteeName({ email: "a@example.com", invited_user_id: 7 }) === "Invitee",
+  "registered invitee renders as Invitee",
+);
+assert(
+  resolveInviteeName({ email: "a@example.com", invited_user_id: null }) === "a@example.com",
+  "unregistered invitee renders as email",
+);
+assert(
+  resolveInviteeName({ email: "a@example.com", invited_user_id: 7, invitee_display_name: "Ada Obi" }) ===
+    "Ada Obi",
+  "served display name wins over Invitee",
+);
+assert(
+  resolveInviteeName({ email: "a@example.com", invited_user_id: 7, invitee_display_name: "" }) ===
+    "Invitee",
+  "blank display name falls back to Invitee",
+);
+assert(
+  resolveInviteeName({ email: "a@example.com", invited_user_id: 7, invitee_display_name: null }) ===
+    "Invitee",
+  "null display name falls back to Invitee",
+);
+
+// 8. Expired matrix ambients, per viewer and state, verbatim.
+assert(
+  resolveInvitationExpiredSeekerText({ agencyName: "Apine Real Estate" }) ===
+    "Your invitation from Apine Real Estate has expired. You can request reactivation, or wait for them to reach out.",
+  "expired initial seeker ambient is verbatim",
+);
+assert(
+  resolveInvitationExpiredAgencyText({ name: "Invitee" }) ===
+    "Invitation to Invitee has expired. Request them to reactivate it.",
+  "expired initial agency ambient is verbatim",
+);
+assert(
+  resolveInvitationExpiredRequestedSeekerText({ agencyName: "Apine Real Estate" }) ===
+    "Your request is pending a response from Apine Real Estate.",
+  "expired requested seeker ambient is verbatim",
+);
+assert(
+  resolveInvitationExpiredRequestedAgencyText({ name: "Invitee" }) ===
+    "Invitee has requested to reactivate their expired invitation. Respond to it in Review Requests.",
+  "expired requested agency ambient is verbatim",
+);
+assert(
+  resolveInvitationExpiredOfferedSeekerText({ agencyName: "Apine Real Estate" }) ===
+    "Apine Real Estate has requested to reactivate your expired invitation. Respond to it in Pending.",
+  "expired offered seeker ambient is verbatim",
+);
+assert(
+  resolveInvitationExpiredOfferedAgencyText({ name: "Invitee" }) ===
+    "Request is pending a response from Invitee.",
+  "expired offered agency ambient is verbatim",
+);
+
+// 9. Withdrawn matrix ambients: agency initial + interest, seeker interest.
+assert(
+  resolveInvitationWithdrawnAgencyText({ name: "Invitee" }) ===
+    "Invitee can see their withdrawn invitation. They can express interest.",
+  "withdrawn initial agency ambient is verbatim",
+);
+assert(
+  resolveInvitationWithdrawnInterestAgencyText({ name: "Invitee" }) ===
+    "Invitee has expressed interest in their withdrawn invitation. Respond to it in Review Requests.",
+  "withdrawn interest agency ambient is verbatim",
+);
+assert(
+  resolveInvitationWithdrawnInterestSeekerText({ agencyName: "Apine Real Estate" }) ===
+    "Your expression of interest is awaiting a response from Apine Real Estate.",
+  "withdrawn interest seeker ambient is verbatim",
+);
+
+// 10. Rejected agency sentence, verbatim.
+assert(
+  resolveInvitationRejectedAgencyText({ name: "Invitee" }) ===
+    "Invitee rejected membership invitation. They can still apply to join any time.",
+  "rejected agency sentence is verbatim",
+);
+
+// 11. Agency-requested expired rows (seeker Pending merge): expired with a
+//     live request from someone other than the invitee, viewer is invitee.
+const agencyReqRow = {
+  status: "expired",
+  reactivation_requested_at: "2026-11-20T10:00:00Z",
+  reactivation_requested_by: 2,
+  invited_user_id: 7,
+};
+assert(
+  isAgencyRequestedExpiredInvitation(agencyReqRow, 7) === true,
+  "agency request merges for the invitee",
+);
+assert(
+  isAgencyRequestedExpiredInvitation(
+    { ...agencyReqRow, reactivation_requested_by: 7 },
+    7,
+  ) === false,
+  "own request never merges",
+);
+assert(
+  isAgencyRequestedExpiredInvitation({ ...agencyReqRow, status: "pending" }, 7) === false,
+  "non-expired rows never merge",
+);
+assert(
+  isAgencyRequestedExpiredInvitation(
+    { status: "expired", reactivation_requested_at: null, reactivation_requested_by: null, invited_user_id: 7 },
+    7,
+  ) === false,
+  "unrequested rows never merge",
+);
+assert(
+  isAgencyRequestedExpiredInvitation(agencyReqRow, null) === false,
+  "no merge without a viewer",
+);
+assert(
+  isAgencyRequestedExpiredInvitation(agencyReqRow, 9) === false,
+  "no merge for other viewers",
+);
+
+// 12. U-030 Accepted downstream: ONLY revoked/reinstated strictly after
+//     accepted_at, ascending. The card dates already speak for the
+//     invitation lifecycle, so lifecycle rows stay out (no repetition).
+//     Agency view requires the stamped invitee pair; applicant view
+//     trusts own-feed membership so NULLs attest.
+const acceptedInvitation = invitation({
+  invitation_id: 11,
+  agency_id: 467,
+  invited_user_id: 7,
+  status: "accepted",
+  accepted_at: "2026-11-20T10:00:00Z",
+});
+const acceptedFeed = [
+  feedEntry({ id: 1, action: "invited", invitation_id: 11, timestamp: "2026-11-18T10:00:00Z", agency_id: 467, user_id: 7 }),
+  feedEntry({ id: 2, action: "joined", invitation_id: 11, timestamp: "2026-11-20T10:00:00Z", agency_id: 467, user_id: 7 }),
+  feedEntry({ id: 4, action: "revoked", timestamp: "2026-11-22T10:00:00Z", agency_id: 467, user_id: 7 }),
+  feedEntry({ id: 5, action: "reinstated", timestamp: "2026-11-23T10:00:00Z", agency_id: 467, user_id: 7 }),
+  feedEntry({ id: 6, action: "revoked", timestamp: "2026-11-19T10:00:00Z", agency_id: 467, user_id: 7 }),
+  feedEntry({ id: 7, action: "cancelled", timestamp: "2026-11-24T10:00:00Z", agency_id: 467, user_id: 7 }),
+  feedEntry({ id: 8, action: "revoked", timestamp: "2026-11-22T10:00:00Z", agency_id: 999, user_id: 7 }),
+  feedEntry({ id: 9, action: "revoked", timestamp: "2026-11-22T10:00:00Z", agency_id: 467, user_id: 8 }),
+];
+const AGENCY_VIEWER = { viewerUserId: 2, viewerIsApplicant: false };
+assert(
+  getAcceptedInvitationDownstreamEvents(acceptedFeed, acceptedInvitation, AGENCY_VIEWER)
+    .map((e) => e.action)
+    .join(",") === "revoked,reinstated",
+  "agency downstream shows post-accept revoked/reinstated only, ascending",
+);
+assert(
+  getAcceptedInvitationDownstreamEvents(
+    acceptedFeed.filter((e) => e.invitation_id === 11),
+    acceptedInvitation,
+    AGENCY_VIEWER,
+  ).length === 0,
+  "invitation-lifecycle rows never render twice (card dates speak)",
+);
+assert(
+  getAcceptedInvitationDownstreamEvents(
+    acceptedFeed,
+    { ...acceptedInvitation, invited_user_id: null },
+    AGENCY_VIEWER,
+  ).length === 0,
+  "agency view needs the stamped invitee pair for downstream",
+);
+assert(
+  getAcceptedInvitationDownstreamEvents(
+    acceptedFeed,
+    { ...acceptedInvitation, accepted_at: null },
+    AGENCY_VIEWER,
+  ).length === 0,
+  "no accepted_at means no downstream",
+);
+assert(
+  getAcceptedInvitationDownstreamEvents(
+    [
+      feedEntry({ id: 10, action: "revoked", timestamp: "2026-11-22T10:00:00Z", agency_id: 467 }),
+      feedEntry({ id: 11, action: "revoked", timestamp: "2026-11-22T10:00:00Z", agency_id: 467, user_id: 8 }),
+    ],
+    acceptedInvitation,
+    { viewerUserId: 7, viewerIsApplicant: true },
+  ).length === 1,
+  "applicant view attests NULL subjects but excludes other users",
+);
+assert(
+  getAcceptedInvitationDownstreamEvents(
+    acceptedFeed,
+    acceptedInvitation,
+    { viewerUserId: null, viewerIsApplicant: true },
+  ).length === 0,
+  "applicant downstream needs a viewer",
+);
+assert(
+  getAcceptedInvitationDownstreamEvents([], acceptedInvitation, AGENCY_VIEWER).length === 0,
+  "empty feed yields no timeline",
+);
+
+// 13. Invitee header qualifiers (Rule 20/24): one resolver over the
+//     shared member map. Record present returns its lines; missing key
+//     or missing invitee returns nothing (name-and-email headers stay).
+const qualifierMembers = new Map([
+  [7, { qualifiers: ["Sales", "2 active listings."] }],
+  [9, { qualifiers: [] }],
+]);
+assert(
+  JSON.stringify(resolveInviteeHeaderQualifiers(qualifierMembers, 7)) ===
+    JSON.stringify(["Sales", "2 active listings."]),
+  "member record returns its qualifier lines",
+);
+assert(
+  resolveInviteeHeaderQualifiers(qualifierMembers, 42) === undefined,
+  "unknown invitee returns nothing",
+);
+assert(
+  resolveInviteeHeaderQualifiers(qualifierMembers, null) === undefined,
+  "legacy invitee without a user id returns nothing",
+);
+assert(
+  JSON.stringify(resolveInviteeHeaderQualifiers(qualifierMembers, 9)) ===
+    JSON.stringify([]),
+  "applicant-only record returns its empty lines",
+);
+
+// 14. Agency verification lookup (Rule 20): membership match returns its
+//     flag; missing agency or missing membership returns nothing (the
+//     header line stays off).
+const verificationMemberships = [
+  { agency_id: 467, is_verified: true },
+  { agency_id: 468, is_verified: false },
+];
+assert(
+  resolveAgencyIsVerified(verificationMemberships, 467) === true,
+  "member agency returns its verified flag",
+);
+assert(
+  resolveAgencyIsVerified(verificationMemberships, 468) === false,
+  "unverified member agency returns false (renders Unverified)",
+);
+assert(
+  resolveAgencyIsVerified(verificationMemberships, 999) === undefined,
+  "no membership returns nothing",
+);
+assert(
+  resolveAgencyIsVerified(verificationMemberships, null) === undefined,
+  "no agency id returns nothing",
+);
+
+// 15. Column rejected arm: status-gated like the expired arm. Rejected
+//     invitations render Sent, Rejected; every other status stays silent
+//     even with a stray rejected_at (no ripple to live tabs).
+const rejectedColumnRows = resolveInvitationColumnTimeline(
+  invitation({ invitation_id: 21, status: "rejected", rejected_at: "2026-10-20T10:00:00Z" }),
+);
+assert(
+  rejectedColumnRows.map((r) => r.action).join(",") === "sent,rejected",
+  "rejected invitation yields Sent, Rejected",
+);
+assert(
+  resolveInvitationColumnTimeline(
+    invitation({ invitation_id: 22, status: "pending", rejected_at: "2026-10-20T10:00:00Z" }),
+  ).every((r) => r.action !== "rejected"),
+  "rejected arm never fires off-status",
+);
+assert(
+  resolveInvitationColumnTimeline(
+    invitation({ invitation_id: 23, status: "rejected", rejected_at: null }),
+  ).every((r) => r.action !== "rejected"),
+  "rejected arm needs its date",
+);
+
+// 16. Full-timeline composers (Option A): dates are rows, count equals
+//     rows. Sources are action-disjoint by construction, so nothing
+//     renders twice; legacy acceptances without a joined audit row
+//     synthesize it from accepted_at (invitation-linked, canonical map
+//     renders Accepted).
+const acceptedFull = invitation({
+  invitation_id: 31,
+  agency_id: 467,
+  invited_user_id: 7,
+  status: "accepted",
+  created_at: "2026-11-12T10:00:00Z",
+  accepted_at: "2026-11-13T10:00:00Z",
+});
+const acceptedFullFeed = [
+  feedEntry({ id: 31, action: "invited", invitation_id: 31, timestamp: "2026-11-12T10:00:00Z", agency_id: 467, user_id: 7 }),
+  feedEntry({ id: 32, action: "joined", invitation_id: 31, timestamp: "2026-11-13T10:00:00Z", agency_id: 467, user_id: 7 }),
+  feedEntry({ id: 33, action: "revoked", timestamp: "2026-11-25T10:00:00Z", agency_id: 467, user_id: 7 }),
+];
+assert(
+  resolveAcceptedInvitationTimeline(acceptedFull, acceptedFullFeed, AGENCY_VIEWER)
+    .map((e) => e.action)
+    .join(",") === "sent,joined,revoked",
+  "accepted composes column plus decision plus downstream, ascending",
+);
+const legacyRows = resolveAcceptedInvitationTimeline(
+  acceptedFull,
+  acceptedFullFeed.filter((e) => e.action !== "joined"),
+  AGENCY_VIEWER,
+);
+assert(
+  legacyRows.map((e) => e.action).join(",") === "sent,joined,revoked" &&
+    legacyRows.find((e) => e.action === "joined")?.timestamp === "2026-11-13T10:00:00Z" &&
+    legacyRows.find((e) => e.action === "joined")?.invitation_id === 31,
+  "legacy acceptance synthesizes one invitation-linked joined row from accepted_at",
+);
+assert(
+  resolveAcceptedInvitationTimeline(acceptedFull, acceptedFullFeed, AGENCY_VIEWER).filter(
+    (e) => e.action === "joined",
+  ).length === 1,
+  "synthesis never doubles a real joined row",
+);
+const rejectedFull = invitation({
+  invitation_id: 41,
+  status: "rejected",
+  created_at: "2026-11-12T10:00:00Z",
+  rejected_at: "2026-11-14T10:00:00Z",
+});
+assert(
+  resolveRejectedInvitationTimeline(rejectedFull, [
+    { agency_id: 42, user_id: 7, submitted_at: "2026-11-28T10:00:00Z" },
+    { agency_id: 42, user_id: 7, submitted_at: "2026-11-25T10:00:00Z" },
+  ])
+    .map((e) => e.action)
+    .join(",") === "sent,rejected,applied,applied",
+  "rejected composes column plus applied rows, ascending",
+);
+assert(
+  resolveRejectedInvitationTimeline(rejectedFull, [])
+    .map((e) => e.action)
+    .join(",") === "sent,rejected",
+  "rejected without applications renders lifecycle only",
+);
+assert(
+  resolveRejectedInvitationTimeline(rejectedFull, [
+    { agency_id: 42, user_id: 7, submitted_at: "2026-11-25T10:00:00Z" },
+  ]).find((e) => e.action === "applied")?.timestamp === "2026-11-25T10:00:00Z",
+  "applied rows carry the application submit time",
+);
+
+// 17. Agency pair grouping (U-054): stamped rows key on invited_user_id,
+//     email-only rows on the normalized email; anchors admit own rows only.
+assert(normalizeInviteeEmail("  Seeker@Example.com ") === "seeker@example.com", "email key trims and lowercases");
+assert(normalizeInviteeEmail(null) === "", "missing email normalizes empty");
+const pairFeed = [
+  invitation({ invitation_id: 51, status: "pending", invited_user_id: 7, email: "zed@example.com", created_at: "2026-11-10T10:00:00Z" }),
+  invitation({ invitation_id: 52, status: "pending", invited_user_id: 7, email: "zed@example.com", created_at: "2026-11-12T10:00:00Z" }),
+  invitation({ invitation_id: 53, status: "pending", invited_user_id: null, email: "Amy@Example.com", created_at: "2026-11-11T10:00:00Z" }),
+  invitation({ invitation_id: 54, status: "pending", invited_user_id: null, email: " amy@example.com ", created_at: "2026-11-13T10:00:00Z" }),
+  invitation({ invitation_id: 55, status: "expired", invited_user_id: 7, email: "zed@example.com", created_at: "2026-11-14T10:00:00Z" }),
+];
+const pendingPairs = groupAgencyInvitationCycles(pairFeed, "pending");
+assert(
+  pendingPairs.length === 2 &&
+    pendingPairs[0]?.key === "email:amy@example.com" &&
+    pendingPairs[0]?.invitations.map((i) => i.invitation_id).join(",") === "54,53" &&
+    pendingPairs[1]?.key === "user:7" &&
+    pendingPairs[1]?.invitations.map((i) => i.invitation_id).join(",") === "52,51",
+  "pending groups by stamped user and normalized email, sections newest-first",
+);
+assert(
+  groupAgencyInvitationCycles(pairFeed, "expired-history").length === 1 &&
+    groupAgencyInvitationCycles(pairFeed, "expired-history")[0]?.invitations.length === 1,
+  "expired-history admits only expired rows (no pending leak)",
+);
+const splitFeed = [
+  invitation({ invitation_id: 61, status: "pending", invited_user_id: 9, email: "split@example.com" }),
+  invitation({ invitation_id: 62, status: "pending", invited_user_id: null, email: "split@example.com" }),
+];
+assert(
+  groupAgencyInvitationCycles(splitFeed, "pending").length === 2,
+  "stamped and email-only rows for one address never merge (no email matching)",
+);
+const orderFeed = [
+  invitation({ invitation_id: 71, status: "pending", invited_user_id: 7, created_at: "2026-11-10T10:00:00Z" }),
+  invitation({ invitation_id: 72, status: "pending", invited_user_id: 8, created_at: "2026-11-15T10:00:00Z" }),
+];
+assert(
+  groupAgencyInvitationCycles(orderFeed, "pending").map((g) => g.key).join(",") === "user:8,user:7",
+  "cards order latest-activity-first",
+);
+
+// 18. Seeker pair grouping (U-054): one group per agency; the pending
+//     anchor merges agency-requested expired rows for the viewer only.
+const seekerFeed = [
+  invitation({ invitation_id: 81, agency_id: 2, agency_name: "Beta", status: "pending", invited_user_id: 5 }),
+  invitation({
+    invitation_id: 82,
+    agency_id: 2,
+    agency_name: "Beta",
+    status: "expired",
+    invited_user_id: 5,
+    reactivation_requested_at: "2026-11-20T10:00:00Z",
+    reactivation_requested_by: 99,
+  }),
+  invitation({
+    invitation_id: 83,
+    agency_id: 3,
+    agency_name: "Gamma",
+    status: "expired",
+    invited_user_id: 5,
+    reactivation_requested_at: "2026-11-20T10:00:00Z",
+    reactivation_requested_by: 5,
+  }),
+  invitation({ invitation_id: 84, agency_id: 3, agency_name: "Gamma", status: "accepted", invited_user_id: 5 }),
+];
+const seekerPending = groupMyInvitationCycles(seekerFeed, "pending", 5);
+assert(
+  seekerPending.length === 1 &&
+    seekerPending[0]?.agencyId === 2 &&
+    seekerPending[0]?.invitations.map((i) => i.invitation_id).join(",") === "82,81",
+  "seeker pending merges the agency-requested expired row, drops self-requested, sections newest-first",
+);
+assert(
+  groupMyInvitationCycles(seekerFeed, "pending", null).length === 1 &&
+    groupMyInvitationCycles(seekerFeed, "pending", null)[0]?.invitations.length === 1,
+  "pending merge needs a viewer (no viewer, live pendings only)",
+);
+assert(
+  groupMyInvitationCycles(seekerFeed, "accepted").length === 1 &&
+    groupMyInvitationCycles(seekerFeed, "accepted")[0]?.agencyId === 3,
+  "accepted admits accepted rows only, keyed by agency",
+);
+assert(
+  groupMyInvitationCycles(seekerFeed, "expired-history").length === 2,
+  "expired-history admits every expired row across agencies",
+);
+
+// 19. Broad-tab entity parity: container tabs count each entity once
+//     across sub-tabs (a pair may sit on several tabs, U-031).
+const broadFeed = [
+  invitation({ invitation_id: 91, status: "pending", invited_user_id: 7, agency_id: 2, agency_name: "Beta" }),
+  invitation({ invitation_id: 92, status: "expired", invited_user_id: 7, agency_id: 2, agency_name: "Beta" }),
+  invitation({ invitation_id: 93, status: "pending", invited_user_id: null, email: "solo@example.com", agency_id: 3, agency_name: "Gamma" }),
+];
+const broadKeys = (["pending", "accepted", "rejected", "expired-history", "withdrawn-history"] as const).flatMap(
+  (anchor) => groupAgencyInvitationCycles(broadFeed, anchor).map((g) => g.key),
+);
+assert(
+  broadFeed.length === 3 && countDistinctEntities(broadKeys) === 2,
+  "broad agency counter reads 2 entities for 3 rows across 2 tabs",
+);
+const broadAgencyIds = (["pending", "accepted", "rejected", "expired-history", "withdrawn-history"] as const).flatMap(
+  (anchor) => groupMyInvitationCycles(broadFeed, anchor, 7).map((g) => g.agencyId),
+);
+assert(
+  countDistinctEntities(broadAgencyIds) === 2,
+  "broad seeker counter reads 2 agencies for 3 rows across 2 tabs",
+);
+assert(countDistinctEntities([]) === 0, "empty union counts zero");
+
+// 20. Central pair-ambient dispatcher: one call per card with the
+//     latest record's fields; every kind returns a single {text, tone}
+//     (single-ambient-per-pair is structural — each card calls once).
+//     Moved copy is pinned verbatim; delegated arms pin equality with
+//     their source resolver.
+assert(
+  resolvePairAmbient({
+    kind: "pending-awaiting",
+    viewerIsApplicant: true,
+    agencyName: "Beta",
+  })?.text === "Your reconsideration request is pending a decision from Beta. It's with Beta for a decision.",
+  "pending-awaiting copy is verbatim",
+);
+assert(
+  resolvePairAmbient({
+    kind: "reactivation",
+    viewerIsApplicant: true,
+    stage: "initial",
+    agencyName: "Beta",
+  })?.text === "This application has expired. You can request reactivation, or wait for Beta to reach out.",
+  "seeker initial reactivation copy is verbatim",
+);
+assert(
+  resolvePairAmbient({
+    kind: "reactivation",
+    viewerIsApplicant: true,
+    stage: "agency_requested",
+    agencyName: "Beta",
+  })?.text === "Beta has requested to reactivate your expired application.",
+  "seeker offered reactivation copy is verbatim",
+);
+assert(
+  resolvePairAmbient({
+    kind: "reactivation",
+    viewerIsApplicant: true,
+    stage: "agency_accepted",
+    agencyName: "Beta",
+  })?.tone === "success",
+  "accepted reactivation carries the success tone",
+);
+assert(
+  resolvePairAmbient({
+    kind: "reactivation",
+    viewerIsApplicant: false,
+    stage: "seeker_requested",
+    seekerName: "Zed",
+  })?.text === "Application reactivation request from Zed is pending in review requests for a decision.",
+  "agency requested reactivation copy is verbatim",
+);
+assert(
+  resolvePairAmbient({
+    kind: "reactivation",
+    viewerIsApplicant: false,
+    stage: "terminal",
+    seekerName: "Zed",
+  }) === null,
+  "terminal reactivation stage resolves no ambient",
+);
+assert(
+  resolvePairAmbient({ kind: "terminal", viewerIsApplicant: true })?.tone === "neutral" &&
+    resolvePairAmbient({ kind: "terminal", viewerIsApplicant: false })?.tone === "neutral",
+  "terminal ambient resolves for both viewers",
+);
+assert(
+  resolvePairAmbient({ kind: "cooldown", viewerIsApplicant: false, seekerName: "Zed" }) === null,
+  "cooldown without a date resolves no ambient",
+);
+assert(
+  resolvePairAmbient({
+    kind: "invitation-rejected",
+    viewerIsApplicant: true,
+    agencyName: "Beta",
+  })?.text === resolveInvitationRejectedSeekerText({ agencyName: "Beta" }),
+  "invitation-rejected delegates to its source copy",
+);
+assert(
+  resolvePairAmbient({
+    kind: "invitation-expired",
+    viewerIsApplicant: false,
+    inviteeName: "Zed",
+    invitationStatus: "expired",
+  })?.text === resolveInvitationExpiredAgencyText({ name: "Zed" }),
+  "invitation-expired initial delegates to its source copy",
+);
+assert(
+  resolvePairAmbient({
+    kind: "invitation-expired",
+    viewerIsApplicant: false,
+    inviteeName: "Zed",
+    invitationStatus: "pending",
+    decided: true,
+  }) === null,
+  "decided invitation rows resolve no ambient",
+);
+assert(
+  resolvePairAmbient({
+    kind: "invitation-withdrawn",
+    viewerIsApplicant: true,
+    agencyName: "Beta",
+    interestAt: "2026-11-20T10:00:00Z",
+  })?.tone === "caution",
+  "withdrawn interest-pending carries the caution tone",
+);
+assert(
+  resolvePairAmbient({
+    kind: "resolved",
+    viewerIsApplicant: true,
+    rowKind: "invitation",
+    resolution: "accepted",
+    agencyName: "Beta",
+  })?.text ===
+    resolveMultipathResolvedCopy({
+      viewerIsApplicant: true,
+      kind: "invitation",
+      resolution: "accepted",
+      agencyName: "Beta",
+    }),
+  "resolved delegates to the multipath copy",
+);
+assert(
+  resolvePairAmbient({
+    kind: "cancelled",
+    viewerIsApplicant: true,
+    agencyName: "Beta",
+  })?.text === "Beta can see your cancelled applications.",
+  "cancelled plain ambient is verbatim",
+);
+
+// Fallback: a quiet latest falls back to the newest actionable row —
+// one ambient plus one action slot still hold (a single value comes
+// back with its row).
+const fallbackRows: PairAmbientInput[] = [
+  { kind: "reactivation", viewerIsApplicant: false, stage: "terminal", seekerName: "Zed" },
+  { kind: "reactivation", viewerIsApplicant: false, stage: "initial", seekerName: "Zed" },
+];
+const fallbackResolved = resolvePairAmbientForRecords(fallbackRows, (input) => input);
+assert(
+  fallbackResolved?.ambient.text ===
+    "Application from Zed has expired. Request them to reactivate the application." &&
+    fallbackResolved?.row.stage === "initial",
+  "fallback resolves the newest actionable row with its ambient",
+);
+
+// 21. Multipath supersession (U-055): the locked marker set (machine
+//     codes plus the transitional prose pair) matches exactly,
+//     resolutions map per resolver, and the resolved-elsewhere copy is
+//     verbatim per viewer.
+const RESOLVED_MARKER = "Auto-closed: membership resolved through another path.";
+const APPROVED_MARKER = "Auto-closed: membership approved through another path.";
+const INVITE_ACCEPT_CODE = "SYS_CLOSE:INVITE_ACCEPT";
+const JOIN_APPROVE_CODE = "SYS_CLOSE:JOIN_APPROVE";
+const REINSTATE_CODE = "SYS_CLOSE:REINSTATE";
+const BLOCK_CODE = "SYS_CLOSE:BLOCK";
+assert(
+  isMultipathSupersededReason(RESOLVED_MARKER) &&
+    isMultipathSupersededReason(APPROVED_MARKER) &&
+    isMultipathSupersededReason(INVITE_ACCEPT_CODE) &&
+    isMultipathSupersededReason(JOIN_APPROVE_CODE) &&
+    isMultipathSupersededReason(REINSTATE_CODE) &&
+    isMultipathSupersededReason(BLOCK_CODE) &&
+    !isMultipathSupersededReason("Agency withdrew the invitation") &&
+    !isMultipathSupersededReason("SYS_CLOSE:OTHER") &&
+    !isMultipathSupersededReason(null),
+  "marker set matches exactly the codes plus the prose pair",
+);
+assert(
+  resolveMultipathResolution(RESOLVED_MARKER) === "accepted" &&
+    resolveMultipathResolution(APPROVED_MARKER) === "approved" &&
+    resolveMultipathResolution(INVITE_ACCEPT_CODE) === "accepted" &&
+    resolveMultipathResolution(JOIN_APPROVE_CODE) === "approved" &&
+    resolveMultipathResolution(REINSTATE_CODE) === "reinstated" &&
+    resolveMultipathResolution(BLOCK_CODE) === "blocked" &&
+    resolveMultipathResolution("No fit") === null,
+  "marker resolves to its winning resolver (accept vs approve vs reinstated vs blocked)",
+);
+assert(
+  resolveInvitationMultipathResolution([
+    feedEntry({ id: 1, action: "withdrawn", reason: APPROVED_MARKER }),
+  ]) === "approved" &&
+    resolveInvitationMultipathResolution([
+      feedEntry({ id: 3, action: "withdrawn", reason: INVITE_ACCEPT_CODE }),
+    ]) === "accepted" &&
+    resolveInvitationMultipathResolution([
+      feedEntry({ id: 2, action: "withdrawn", reason: "Agency withdrew the invitation" }),
+    ]) === null &&
+    resolveInvitationMultipathResolution([]) === null,
+  "invitation scan reads the marker off the withdrawn audit row only",
+);
+assert(
+  resolveMultipathResolvedCopy({
+    viewerIsApplicant: true,
+    kind: "invitation",
+    resolution: "accepted",
+    agencyName: "Beta",
+  }) === "This invitation was resolved in Accepted. Membership created with Beta.",
+  "resolved copy is verbatim for seeker accept",
+);
+assert(
+  resolveMultipathResolvedCopy({
+    viewerIsApplicant: true,
+    kind: "application",
+    resolution: "approved",
+    agencyName: "Beta",
+  }) === "This application was resolved in Approved. Membership created with Beta.",
+  "resolved copy is verbatim for seeker approve",
+);
+assert(
+  resolveMultipathResolvedCopy({ viewerIsApplicant: true, kind: "invitation", resolution: "accepted" }) ===
+    "This invitation was resolved in Accepted. Membership created with the agency.",
+  "resolved copy falls back to the agency mid-sentence",
+);
+assert(
+  resolveMultipathResolvedCopy({
+    viewerIsApplicant: false,
+    kind: "invitation",
+    resolution: "accepted",
+    seekerName: "Zed",
+  }) === "This invitation was resolved in Accepted. Zed is now a member.",
+  "resolved copy is verbatim for agency accept",
+);
+assert(
+  resolveMultipathResolvedCopy({
+    viewerIsApplicant: false,
+    kind: "application",
+    resolution: "approved",
+    seekerName: "Zed",
+  }) === "This application was resolved in Approved. Zed is now a member.",
+  "resolved copy is verbatim for agency approve",
+);
+assert(
+  resolveMultipathResolvedCopy({
+    viewerIsApplicant: true,
+    kind: "application",
+    resolution: "reinstated",
+    agencyName: "Beta",
+  }) === "This application was reinstated. Membership is active again.",
+  "resolved copy is verbatim for seeker reinstatement",
+);
+assert(
+  resolveMultipathResolvedCopy({
+    viewerIsApplicant: false,
+    kind: "application",
+    resolution: "reinstated",
+    seekerName: "Zed",
+  }) === "This application was reinstated. Zed is a member again.",
+  "resolved copy is verbatim for agency reinstatement",
+);
+assert(
+  resolveMultipathResolvedCopy({
+    viewerIsApplicant: true,
+    kind: "invitation",
+    resolution: "blocked",
+    agencyName: "Beta",
+  }) === "This invitation was blocked. No further action is available.",
+  "resolved copy is verbatim for seeker block",
+);
+assert(
+  resolveMultipathResolvedCopy({
+    viewerIsApplicant: false,
+    kind: "invitation",
+    resolution: "blocked",
+    seekerName: "Zed",
+  }) === "This invitation was blocked. Zed is blocked.",
+  "resolved copy is verbatim for agency block",
+);
+assert(
+  pendingDuplicateNounForKind("join_request") === "application" &&
+    pendingDuplicateNounForKind("review_request") === "reconsideration" &&
+    pendingDuplicateNounForKind("reactivation") === "reactivation request" &&
+    pendingDuplicateNounForKind("invitation") === "invitation" &&
+    pendingDuplicateNounForKind("nope") === null,
+  "pending kinds map straight to nouns (no second classifier)",
+);
+
+// 22. Post-anchor downstream selector (resolve rule, U-030 mechanics):
+//     joined/revoked/reinstated strictly after the anchor, pair-matched,
+//     never by email; viewer rules mirror U-030.
+const anchorHistory: MembershipTimelineEntry[] = [
+  feedEntry({ id: 1, action: "joined", agency_id: 42, user_id: 7, timestamp: "2026-11-02T10:00:00Z", invitation_id: 9 }),
+  feedEntry({ id: 2, action: "revoked", agency_id: 42, user_id: 7, timestamp: "2026-11-03T10:00:00Z" }),
+  feedEntry({ id: 3, action: "joined", agency_id: 42, user_id: 7, timestamp: "2026-10-20T10:00:00Z" }),
+  feedEntry({ id: 4, action: "joined", agency_id: 43, user_id: 7, timestamp: "2026-11-04T10:00:00Z" }),
+  feedEntry({ id: 5, action: "sent", agency_id: 42, user_id: 7, timestamp: "2026-11-05T10:00:00Z" }),
+];
+const anchorMatch = { agency_id: 42, invited_user_id: 7, anchor_at: "2026-10-31T10:00:00Z" };
+assert(
+  getInvitationPostAnchorDownstreamEvents(anchorHistory, anchorMatch, { viewerUserId: null, viewerIsApplicant: false }).map((e) => e.id).join(",") === "1,2",
+  "post-anchor downstream admits joined/revoked strictly after, ascending",
+);
+assert(
+  getInvitationPostAnchorDownstreamEvents(anchorHistory, { ...anchorMatch, invited_user_id: null }, { viewerUserId: null, viewerIsApplicant: false }).length === 0,
+  "agency downstream needs the stamped pair",
+);
+assert(
+  getInvitationPostAnchorDownstreamEvents(anchorHistory, { ...anchorMatch, invited_user_id: null }, { viewerUserId: 7, viewerIsApplicant: true }).map((e) => e.id).join(",") === "1,2",
+  "applicant downstream NULL-attests with a viewer",
+);
+assert(
+  getInvitationPostAnchorDownstreamEvents(anchorHistory, anchorMatch, { viewerUserId: null, viewerIsApplicant: true }).length === 0,
+  "applicant downstream needs a viewer",
+);
+assert(
+  getInvitationPostAnchorDownstreamEvents(anchorHistory, { ...anchorMatch, anchor_at: null }, { viewerUserId: null, viewerIsApplicant: false }).length === 0,
+  "no anchor means no downstream",
+);
+
+// 23. Downstream-derived resolution + row precedence: the latest
+//     downstream row decides (an invitation-linked join proves the
+//     accept path, a reinstatement proves restoration, a bare join
+//     renders the agency-decided default); a revoked-latest or empty
+//     downstream proves no win, so it resolves nothing — never claim
+//     a membership was created for a revoked pair. Marker beats
+//     same-record beats downstream; null when nothing resolves.
+assert(
+  resolveDownstreamResolution([feedEntry({ id: 1, action: "joined", invitation_id: 9 })]) === "accepted" &&
+    resolveDownstreamResolution([feedEntry({ id: 1, action: "joined" })]) === "approved" &&
+    resolveDownstreamResolution([feedEntry({ id: 2, action: "reinstated" })]) === "reinstated" &&
+    resolveDownstreamResolution([feedEntry({ id: 2, action: "revoked" })]) === null &&
+    resolveDownstreamResolution([]) === null,
+  "downstream derivation classifies the win, never a bare revocation",
+);
+assert(
+  resolveDownstreamResolution([
+    feedEntry({ id: 3, action: "joined", invitation_id: 9, timestamp: "2026-11-02T10:00:00Z" }),
+    feedEntry({ id: 4, action: "revoked", timestamp: "2026-11-03T10:00:00Z" }),
+  ]) === null &&
+    resolveDownstreamResolution([
+      feedEntry({ id: 6, action: "reinstated", timestamp: "2026-11-03T10:00:00Z" }),
+      feedEntry({ id: 5, action: "revoked", timestamp: "2026-11-02T10:00:00Z" }),
+    ]) === "reinstated" &&
+    resolveDownstreamResolution([
+      feedEntry({ id: 7, action: "revoked", timestamp: "2026-11-02T10:00:00Z" }),
+      feedEntry({ id: 8, action: "joined", timestamp: "2026-11-03T10:00:00Z" }),
+    ]) === "approved",
+  "latest downstream row wins regardless of input order",
+);
+const precedenceDownstream = [feedEntry({ id: 1, action: "joined", invitation_id: 9 })];
+assert(
+  resolveRowAmbientResolution({ multipathResolution: "approved", sameRecordResolution: "accepted", downstream: precedenceDownstream }) === "approved" &&
+    resolveRowAmbientResolution({ sameRecordResolution: "accepted", downstream: precedenceDownstream }) === "accepted" &&
+    resolveRowAmbientResolution({ downstream: precedenceDownstream }) === "accepted" &&
+    resolveRowAmbientResolution({ pairResolution: "approved" }) === "approved" &&
+    resolveRowAmbientResolution({ sameRecordResolution: "accepted", pairResolution: "approved" }) === "accepted" &&
+    resolveRowAmbientResolution({}) === null,
+  "row resolution precedence is marker, same-record, downstream, pair",
+);
+
+// 24. Resolve short-circuit: a resolved newest row wins the fallback
+//     scan, so an older pending ambient never renders stale above it.
+const shortCircuit = resolvePairAmbientForRecords(
+  [{ resolved: true as const }, { resolved: false as const }],
+  (row): PairAmbientInput =>
+    row.resolved
+      ? { kind: "resolved", viewerIsApplicant: true, rowKind: "invitation", resolution: "accepted", agencyName: "Beta" }
+      : { kind: "invitation-expired", viewerIsApplicant: true, agencyName: "Beta", requestedAt: "2026-11-01T10:00:00Z", requestedBy: 7, inviteeId: 7 },
+);
+assert(
+  shortCircuit?.ambient.text === "This invitation was resolved in Accepted. Membership created with Beta.",
+  "resolved newest row short-circuits older pending rows",
+);
+
+// 25. Rejected downstream capture (U-030 pattern): membership events
+//     strictly after the rejection ride the card; same viewer rules.
+//     A resolved row short-circuits the rejected ambient (finding 4).
+const rejectedDownstreamHistory: MembershipTimelineEntry[] = [
+  feedEntry({ id: 11, action: "joined", agency_id: 42, user_id: 7, timestamp: "2026-10-20T10:00:00Z", invitation_id: 12 }),
+  feedEntry({ id: 12, action: "revoked", agency_id: 42, user_id: 7, timestamp: "2026-11-03T10:00:00Z" }),
+  feedEntry({ id: 13, action: "joined", agency_id: 42, user_id: 7, timestamp: "2026-10-10T10:00:00Z" }),
+];
+const rejectedDownstreamInv = invitation({ invitation_id: 11, status: "rejected", rejected_at: "2026-10-15T10:00:00Z", invited_user_id: 7 });
+assert(
+  resolveRejectedInvitationTimeline(
+    rejectedDownstreamInv,
+    [],
+    rejectedDownstreamHistory,
+    { viewerUserId: null, viewerIsApplicant: false },
+  ).map((e) => e.action).join(",") === "sent,rejected,joined,revoked",
+  "rejected timeline captures downstream joined/revoked strictly after",
+);
+assert(
+  resolveRejectedInvitationTimeline(
+    { ...rejectedDownstreamInv, invited_user_id: null },
+    [],
+    rejectedDownstreamHistory,
+    { viewerUserId: null, viewerIsApplicant: false },
+  ).map((e) => e.action).join(",") === "sent,rejected",
+  "agency rejected downstream needs the stamped pair",
+);
+assert(
+  resolveRejectedInvitationTimeline(
+    { ...rejectedDownstreamInv, invited_user_id: null },
+    [],
+    rejectedDownstreamHistory,
+    { viewerUserId: 7, viewerIsApplicant: true },
+  ).map((e) => e.action).join(",") === "sent,rejected,joined,revoked",
+  "applicant rejected downstream NULL-attests with a viewer",
+);
+const rejectedShortCircuit = resolvePairAmbientForRecords(
+  [{ resolved: true as const }, { resolved: false as const }],
+  (row): PairAmbientInput =>
+    row.resolved
+      ? { kind: "resolved", viewerIsApplicant: true, rowKind: "invitation", resolution: "accepted", agencyName: "Beta" }
+      : { kind: "invitation-rejected", viewerIsApplicant: true, agencyName: "Beta" },
+);
+assert(
+  rejectedShortCircuit?.ambient.text === "This invitation was resolved in Accepted. Membership created with Beta.",
+  "resolved row short-circuits the rejected ambient (finding 4)",
+);
+
+// 26. Reactivation-accept annotation: joined rows whose invitation
+//     carried a reactivation request strictly before the accept are
+//     tagged (the shared map names them Invitation reactivation
+//     accepted).
+const reactivationEntries = [
+  feedEntry({ id: 21, action: "joined", invitation_id: 9, timestamp: "2026-11-05T10:00:00Z" }),
+  feedEntry({ id: 22, action: "joined", invitation_id: 9, timestamp: "2026-10-20T10:00:00Z" }),
+  feedEntry({ id: 23, action: "joined", timestamp: "2026-11-06T10:00:00Z" }),
+  feedEntry({ id: 24, action: "approved", invitation_id: 9, timestamp: "2026-11-06T10:00:00Z" }),
+];
+const flagged = (e: MembershipTimelineEntry) => (e as { reactivationAccepted?: boolean }).reactivationAccepted === true;
+const annotatedReactivation = annotateReactivationAcceptedJoins(reactivationEntries, [
+  { invitation_id: 9, reactivation_requested_at: "2026-11-01T10:00:00Z" },
+  { invitation_id: 10, reactivation_requested_at: null },
+]);
+assert(
+  flagged(annotatedReactivation[0]!) && !flagged(annotatedReactivation[1]!) && !flagged(annotatedReactivation[2]!) && !flagged(annotatedReactivation[3]!),
+  "annotator tags only joined rows strictly after their invitation's request",
+);
+assert(
+  annotateReactivationAcceptedJoins(reactivationEntries, []).every((e) => !flagged(e)) &&
+    annotateReactivationAcceptedJoins(reactivationEntries, [{ invitation_id: 11, reactivation_requested_at: "2026-10-01T10:00:00Z" }]).every((e) => !flagged(e)),
+  "annotator tags nothing without a matching requested invitation",
+);
+const decisionFeed = [
+  feedEntry({ id: 31, action: "reactivation_rejected", invitation_id: 9, timestamp: "2026-11-02T10:00:00Z" }),
+  feedEntry({ id: 32, action: "joined", invitation_id: 9, timestamp: "2026-11-05T10:00:00Z" }),
+];
+assert(
+  flagged(getInvitationDecisionResults(decisionFeed, { invitation_id: 9, reactivation_requested_at: "2026-11-01T10:00:00Z" })[1]!) &&
+    !flagged(getInvitationDecisionResults(decisionFeed)[1]!),
+  "decision filter tags joined rows when the invitation was requested",
+);
+const synthesizedRequested = resolveAcceptedInvitationTimeline(
+  {
+    invitation_id: 9,
+    agency_id: 42,
+    agency_name: "Beta",
+    created_at: "2026-10-01T10:00:00Z",
+    expires_at: "2026-10-31T10:00:00Z",
+    status: "accepted",
+    accepted_at: "2026-11-05T10:00:00Z",
+    reactivation_requested_at: "2026-11-01T10:00:00Z",
+  },
+  [],
+  { viewerUserId: null, viewerIsApplicant: false },
+);
+const synthesizedFresh = resolveAcceptedInvitationTimeline(
+  {
+    invitation_id: 10,
+    agency_id: 42,
+    agency_name: "Beta",
+    created_at: "2026-10-01T10:00:00Z",
+    expires_at: "2026-10-31T10:00:00Z",
+    status: "accepted",
+    accepted_at: "2026-11-05T10:00:00Z",
+  },
+  [],
+  { viewerUserId: null, viewerIsApplicant: false },
+);
+assert(
+  flagged(synthesizedRequested.find((e) => e.action === "joined")!) &&
+    !flagged(synthesizedFresh.find((e) => e.action === "joined")!),
+  "legacy synthesis tags the accept only after a reactivation request",
+);
+
+// 27. Withdrawn routing (finding b): machine-closed invitation rows
+//     (marker on the withdrawn audit row) are system events — the
+//     Withdrawn tab excludes them via one predicate (History only).
+assert(
+  isMachineClosedInvitation([feedEntry({ id: 41, action: "withdrawn", reason: "SYS_CLOSE:INVITE_ACCEPT" })]) &&
+    isMachineClosedInvitation([feedEntry({ id: 42, action: "withdrawn", reason: "Auto-closed: membership resolved through another path." })]) &&
+    !isMachineClosedInvitation([feedEntry({ id: 43, action: "withdrawn", reason: "Agency withdrew the invitation" })]) &&
+    !isMachineClosedInvitation([]),
+  "machine-close predicate matches coded and prose closes only",
+);
+
+// 29. Machine-close reason text: History rows retired by the closer
+//     name the resolving path in words — never the raw marker or code.
+//     Person-written reasons pass through untouched.
+assert(
+  resolveMachineCloseReasonText("accepted") === "Membership resolved through accepted invitation" &&
+    resolveMachineCloseReasonText("approved") === "Membership resolved through approved application" &&
+    resolveMachineCloseReasonText(null) === null,
+  "machine-close reasons map to resolving-path words, persons pass through",
+);
+assert(
+  resolveMachineCloseReasonText(resolveMultipathResolution("SYS_CLOSE:INVITE_ACCEPT")) ===
+    "Membership resolved through accepted invitation" &&
+    resolveMachineCloseReasonText(resolveMultipathResolution("Auto-closed: membership approved through another path.")) ===
+      "Membership resolved through approved application" &&
+    (resolveMachineCloseReasonText(resolveMultipathResolution("No fit")) ?? "No fit") === "No fit",
+  "composed marker-to-words mapping covers codes, prose, and persons",
+);
+assert(
+  resolveMachineCloseReasonText("accepted", { reactivated: true }) ===
+    "Membership resolved through reactivated invitation" &&
+    resolveMachineCloseReasonText("approved", { reactivated: true }) ===
+      "Membership resolved through approved application",
+  "reactivated flavor applies to invitation accepts only, never approvals",
+);
+assert(
+  resolveMachineCloseReasonText("reinstated") === "Membership reinstated and active" &&
+    resolveMachineCloseReasonText("blocked") === "Membership blocked. No further action is available",
+  "reinstatement and block reason lines state what happened plus current state",
+);
+const flavoredFeed = [
+  feedEntry({ id: 71, action: "withdrawn", reason: "SYS_CLOSE:INVITE_ACCEPT", timestamp: "2026-11-05T10:00:00Z" }),
+  {
+    ...feedEntry({ id: 72, action: "joined", invitation_id: 9, timestamp: "2026-11-05T10:00:00Z" }),
+    reactivationAccepted: true,
+  } as MembershipTimelineEntry,
+];
+assert(
+  isReactivationFlavoredClose(flavoredFeed, flavoredFeed[0]!) === true,
+  "flagged win at the close flavors the invitation close",
+);
+assert(
+  isReactivationFlavoredClose(
+    [flavoredFeed[0]!],
+    flavoredFeed[0]!,
+  ) === false &&
+    isReactivationFlavoredClose(
+      flavoredFeed,
+      feedEntry({ id: 73, action: "rejected", reason: "SYS_CLOSE:JOIN_APPROVE", timestamp: "2026-11-05T10:00:00Z" }),
+    ) === false &&
+    isReactivationFlavoredClose(
+      flavoredFeed,
+      feedEntry({ id: 74, action: "withdrawn", reason: "Agency withdrew the invitation", timestamp: "2026-11-05T10:00:00Z" }),
+    ) === false,
+  "flavor needs an invite-accept marker plus a flagged win at or after the close",
+);
+
+// 30. Downstream twin-exclusion: a same-record accept lands in both
+//     the invitation feed (decision rows) and member history
+//     (downstream) — the downstream twin drops by key so the winning
+//     event renders once. Sibling wins never match and always ride.
+const twinDecision = [
+  feedEntry({ id: 61, action: "joined", invitation_id: 9, timestamp: "2026-11-05T10:00:00Z" }),
+];
+const twinDownstream = [
+  feedEntry({ id: 61, action: "joined", invitation_id: 9, timestamp: "2026-11-05T10:00:00Z" }),
+  feedEntry({ id: 62, action: "revoked", timestamp: "2026-11-06T10:00:00Z" }),
+];
+assert(
+  excludeTimelineTwins(twinDownstream, twinDecision).map((e) => e.id).join(",") === "62" &&
+    excludeTimelineTwins(twinDownstream, []).length === 2,
+  "downstream twins of decision rows drop by key; the rest ride",
+);
+
+// 33. Join downstream adapter + card anchor: Rejected/Cancelled cards
+//     append winning downstream events past the card's terminal edge
+//     (the latest lifecycle moment across its requests).
+assert(
+  getJoinPostAnchorDownstreamEvents(anchorHistory, { agency_id: 42, user_id: 7, anchor_at: "2026-10-31T10:00:00Z" }, { viewerUserId: null, viewerIsApplicant: false }).map((e) => e.id).join(",") === "1,2",
+  "join adapter admits pair downstream strictly after the anchor",
+);
+assert(
+  resolveCardTerminalAnchor([
+    { decided_at: "2026-09-05T10:00:00Z", submitted_at: "2026-09-01T10:00:00Z", created_at: null },
+    { decided_at: null, submitted_at: "2026-09-10T10:00:00Z", created_at: "2026-09-10T10:00:00Z" },
+  ]) === new Date("2026-09-10T10:00:00Z").toISOString() &&
+    resolveCardTerminalAnchor([]) === null &&
+    resolveCardTerminalAnchor([{ decided_at: null, submitted_at: null, created_at: null }]) === null,
+  "card anchor is the latest lifecycle moment, else nothing",
+);
+
+// 28. Join-expired pair verdict: the row's own marker, then past its
+//     expiry anchor the latest of sibling approved joins, sibling
+//     accepted invitations, and History marker rows. No new queries.
+const pairRow = { user_id: 7, agency_id: 42, originally_expired_at: "2026-11-01T10:00:00Z", rejection_reason: null as string | null };
+const approvedSibling = { user_id: 7, agency_id: 42, status: "approved", decided_at: "2026-11-03T10:00:00Z" };
+const acceptedSibling = { invited_user_id: 7, agency_id: 42, status: "accepted", accepted_at: "2026-11-05T10:00:00Z" };
+assert(
+  resolveJoinExpiredPairResolution(
+    { ...pairRow, rejection_reason: "SYS_CLOSE:JOIN_APPROVE" },
+    [], [], { viewerUserId: null, viewerIsApplicant: false },
+  ) === "approved",
+  "own close code resolves without an anchor",
+);
+assert(
+  resolveJoinExpiredPairResolution(
+    pairRow, [approvedSibling], [], { viewerUserId: null, viewerIsApplicant: false },
+  ) === "approved",
+  "sibling approved join past the anchor resolves approved",
+);
+assert(
+  resolveJoinExpiredPairResolution(
+    pairRow, [{ ...approvedSibling, decided_at: "2026-10-20T10:00:00Z" }], [], { viewerUserId: null, viewerIsApplicant: false },
+  ) === null,
+  "sibling approval before the anchor resolves nothing",
+);
+assert(
+  resolveJoinExpiredPairResolution(
+    pairRow, [], [acceptedSibling], { viewerUserId: null, viewerIsApplicant: false },
+  ) === "accepted",
+  "sibling accepted invitation resolves accepted",
+);
+assert(
+  resolveJoinExpiredPairResolution(
+    pairRow, [approvedSibling], [acceptedSibling], { viewerUserId: null, viewerIsApplicant: false },
+  ) === "accepted",
+  "latest sibling verdict wins",
+);
+assert(
+  resolveJoinExpiredPairResolution(
+    pairRow, [], [{ ...acceptedSibling, invited_user_id: null }], { viewerUserId: null, viewerIsApplicant: false },
+  ) === null &&
+    resolveJoinExpiredPairResolution(
+      pairRow, [], [{ ...acceptedSibling, invited_user_id: null }], { viewerUserId: 7, viewerIsApplicant: true },
+    ) === "accepted",
+  "email-only siblings attest for the applicant only, never the agency",
+);
+assert(
+  resolveJoinExpiredPairResolution(
+    pairRow, [], [], { viewerUserId: 7, viewerIsApplicant: true },
+    [feedEntry({ id: 51, action: "withdrawn", agency_id: 42, user_id: 7, reason: "SYS_CLOSE:INVITE_ACCEPT", timestamp: "2026-11-04T10:00:00Z" })],
+  ) === "accepted",
+  "History marker past the anchor resolves",
+);
+assert(
+  resolveJoinExpiredPairResolution(
+    { ...pairRow, originally_expired_at: null }, [approvedSibling], [], { viewerUserId: null, viewerIsApplicant: false },
+  ) === null,
+  "missing anchor with no own verdict stays conservative",
+);
+
+// 31. Extension terminality: a marker-carrying reactivation_rejected
+//     for the pair past the request moment terminates the reactivation
+//     (the pair resolved elsewhere — the marker names where). Human
+//     declines stay on their existing path; invitation-linked audit
+//     rows belong to the invitation-side rule, not this one.
+const terminationRow = { ...pairRow, reactivation_requested_at: "2026-11-02T10:00:00Z" };
+const terminationFeed = [
+  feedEntry({ id: 81, action: "reactivation_rejected", agency_id: 42, user_id: 7, reason: "SYS_CLOSE:BLOCK", timestamp: "2026-11-04T10:00:00Z" }),
+];
+assert(
+  resolveJoinExpiredPairResolution(
+    terminationRow, [], [], { viewerUserId: null, viewerIsApplicant: false }, terminationFeed,
+  ) === "blocked",
+  "marker termination past the request moment resolves",
+);
+assert(
+  resolveJoinExpiredPairResolution(
+    terminationRow, [], [], { viewerUserId: null, viewerIsApplicant: false },
+    [feedEntry({ id: 82, action: "reactivation_rejected", agency_id: 42, user_id: 7, reason: "SYS_CLOSE:BLOCK", timestamp: "2026-11-01T10:00:00Z" })],
+  ) === null,
+  "termination at or before the request moment resolves nothing",
+);
+assert(
+  resolveJoinExpiredPairResolution(
+    terminationRow, [], [], { viewerUserId: null, viewerIsApplicant: false },
+    [feedEntry({ id: 83, action: "reactivation_rejected", agency_id: 42, user_id: 7, reason: "Not a fit", timestamp: "2026-11-04T10:00:00Z" })],
+  ) === null,
+  "human declines keep their existing path",
+);
+assert(
+  resolveJoinExpiredPairResolution(
+    terminationRow, [], [], { viewerUserId: null, viewerIsApplicant: false },
+    [feedEntry({ id: 84, action: "reactivation_rejected", agency_id: 42, user_id: 7, invitation_id: 9, reason: "SYS_CLOSE:BLOCK", timestamp: "2026-11-04T10:00:00Z" })],
+  ) === null,
+  "invitation-linked declines belong to the invitation-side rule",
+);
+
+// 31b. Generalized verdict: the Expired wrapper delegates with the
+//      expiry moment as anchor (identical behavior), and the card
+//      builder anchors on the card's own terminal moment across its
+//      requests, with a card-level close needing no anchor.
+assert(
+  resolveJoinExpiredPairResolution(
+    pairRow, [approvedSibling], [acceptedSibling], { viewerUserId: null, viewerIsApplicant: false },
+  ) === resolveJoinPairResolution(
+    { user_id: 7, agency_id: 42, anchor_at: "2026-11-01T10:00:00Z", rejection_reason: null },
+    [approvedSibling], [acceptedSibling], { viewerUserId: null, viewerIsApplicant: false },
+  ),
+  "expired wrapper delegates to the shared scan unchanged",
+);
+const cardRequests = [
+  { decided_at: "2026-11-01T10:00:00Z", submitted_at: "2026-10-20T10:00:00Z", created_at: null, rejection_reason: null, reactivation_requested_at: null },
+  { decided_at: null, submitted_at: "2026-10-25T10:00:00Z", created_at: null, rejection_reason: null, reactivation_requested_at: null },
+];
+assert(
+  resolveJoinCardPairResolution({
+    userId: 7, agencyId: 42, requests: cardRequests,
+    joins: [approvedSibling], invitations: [],
+    viewer: { viewerUserId: null, viewerIsApplicant: false },
+  }) === "approved" &&
+    resolveJoinCardPairResolution({
+      userId: 7, agencyId: 42, requests: cardRequests,
+      joins: [{ ...approvedSibling, decided_at: "2026-10-20T10:00:00Z" }], invitations: [],
+      viewer: { viewerUserId: null, viewerIsApplicant: false },
+    }) === null,
+  "card verdict anchors on the card's latest moment",
+);
+assert(
+  resolveJoinCardPairResolution({
+    userId: 7, agencyId: 42,
+    requests: [{ ...cardRequests[0], rejection_reason: "SYS_CLOSE:JOIN_APPROVE" }],
+    joins: [], invitations: [],
+    viewer: { viewerUserId: null, viewerIsApplicant: false },
+  }) === "approved",
+  "card-level close resolves without an anchor",
+);
+
+// 32. Close-wording annotation: tokens come from the qualifier
+//     vocabulary — suspended reads appeal, revoked reads review, left
+//     reads rejoin, blocked keeps terminal membership, generic
+//     applicant appeals read application. Kind joins loaded review
+//     rows on the reason code plus pair; roster standing approximates
+//     only when the join misses.
+const wordingFeed = [
+  feedEntry({ id: 91, action: "review_declined", agency_id: 42, user_id: 7, reason: "SYS_CLOSE:BLOCK" }),
+  feedEntry({ id: 92, action: "review_declined", agency_id: 42, user_id: 7, reason: "No fit" }),
+  feedEntry({ id: 93, action: "revoked", agency_id: 42, user_id: 7, reason: "SYS_CLOSE:BLOCK" }),
+];
+const wordingOf = (e: MembershipTimelineEntry) => (e as { closeWording?: string }).closeWording;
+const suspendedReview = {
+  reason: "SYS_CLOSE:BLOCK",
+  user_id: 7,
+  agency_id: 42,
+  source_type: "membership_review_request",
+  prior_membership_status: "suspended",
+};
+const revokedReview = { ...suspendedReview, prior_membership_status: "revoked" };
+const genericReview = { ...suspendedReview, source_type: "review_request", prior_membership_status: null };
+assert(
+  wordingOf(annotateCloseWording(wordingFeed, { memberStatus: "revoked", reviews: [suspendedReview] })[0]!) === "appeal" &&
+    wordingOf(annotateCloseWording(wordingFeed, { memberStatus: "suspended", reviews: [revokedReview] })[0]!) === "review" &&
+    wordingOf(annotateCloseWording(wordingFeed, { memberStatus: "revoked", reviews: [genericReview] })[0]!) === "application",
+  "joined review rows decide wording over roster standing",
+);
+assert(
+  wordingOf(annotateCloseWording(wordingFeed, { memberStatus: "suspended" })[0]!) === "appeal" &&
+    wordingOf(annotateCloseWording(wordingFeed, { memberStatus: "revoked" })[0]!) === "review" &&
+    wordingOf(annotateCloseWording(wordingFeed, { memberStatus: "left" })[0]!) === "rejoin" &&
+    wordingOf(annotateCloseWording(wordingFeed, { memberStatus: "blocked" })[0]!) === "membership" &&
+    wordingOf(annotateCloseWording(wordingFeed, { memberStatus: "active" })[0]!) === "application" &&
+    wordingOf(annotateCloseWording(wordingFeed, {})[0]!) === "application",
+  "roster fallback splits appeal, review, rejoin, membership, generic",
+);
+assert(
+  annotateCloseWording(wordingFeed, { memberStatus: "revoked", reviews: [revokedReview] }).every(
+    (e, i) => (i === 0 ? wordingOf(e) === "review" : wordingOf(e) == null),
+  ),
+  "human reasons and non-review actions pass through unannotated",
+);
+
+// 33. Unresolved-appeal scan (membership-review Gate 1 pending arm):
+// unlinked appeals without a following resolution block; resolved,
+// machine-retired, join-linked, and other-pair rows never do.
+const appealFeed = [
+  feedEntry({ id: 101, source_type: "review_request", author_role: "seeker", agency_id: 42, user_id: 7, timestamp: "2026-09-03T10:00:00Z" }),
+];
+assert(
+  pairHasUnresolvedMembershipAppeal(appealFeed, { agency_id: 42, user_id: 7 }) === true,
+  "bare appeal without resolution is unresolved",
+);
+assert(
+  pairHasUnresolvedMembershipAppeal(
+    [...appealFeed, feedEntry({ id: 102, action: "review_declined", agency_id: 42, user_id: 7, reason: "No fit", timestamp: "2026-09-04T10:00:00Z" })],
+    { agency_id: 42, user_id: 7 },
+  ) === false &&
+    pairHasUnresolvedMembershipAppeal(
+      [...appealFeed, feedEntry({ id: 103, action: "reinstated", agency_id: 42, user_id: 7, timestamp: "2026-09-04T10:00:00Z" })],
+      { agency_id: 42, user_id: 7 },
+    ) === false,
+  "following decline or reinstatement resolves the appeal",
+);
+assert(
+  pairHasUnresolvedMembershipAppeal(
+    [feedEntry({ id: 104, source_type: "review_request", author_role: "seeker", agency_id: 42, user_id: 7, timestamp: "2026-09-03T10:00:00Z", reason: "SYS_CLOSE:BLOCK" })],
+    { agency_id: 42, user_id: 7 },
+  ) === false &&
+    pairHasUnresolvedMembershipAppeal(
+      [feedEntry({ id: 105, source_type: "review_request", author_role: "seeker", agency_id: 42, user_id: 7, timestamp: "2026-09-03T10:00:00Z", join_request_id: 9 })],
+      { agency_id: 42, user_id: 7 },
+    ) === false &&
+    pairHasUnresolvedMembershipAppeal(appealFeed, { agency_id: 42, user_id: 999 }) === false,
+  "retired, join-linked, and other-pair rows never read as pending",
+);
+
+// 34. Invite-target verdict (agency invite pre-check): mirrors the
+// server guard order — active blocks, pending refreshes (allowed),
+// withdrawn blocks with reactivate-instead; every other standing
+// proceeds. Names prefer roster display names, then invitee names.
+const verdictRoster = [
+  { email: "zed@example.com", display_name: "Zed", company_name: null, membership_status: "active" },
+  { email: "rev@example.com", display_name: "Rev", company_name: null, membership_status: "revoked" },
+];
+const activeVerdict = resolveInviteTargetVerdict({
+  email: "Zed@Example.com", agencyName: "Beta", roster: verdictRoster, invitations: [],
+});
+assert(
+  activeVerdict.proceed === false &&
+    activeVerdict.message === "Zed is already an active member with Beta.",
+  "active member blocks with the personalized standing (email match is case-insensitive)",
+);
+const revokedVerdict = resolveInviteTargetVerdict({
+  email: "rev@example.com", agencyName: "Beta", roster: verdictRoster, invitations: [],
+});
+assert(
+  revokedVerdict.proceed === true &&
+    revokedVerdict.confirm === "Rev is currently revoked with Beta. Send the invite anyway?",
+  "non-active standings proceed after a state-naming confirm",
+);
+const blockedVerdict = resolveInviteTargetVerdict({
+  email: "block@example.com",
+  agencyName: "Beta",
+  roster: [{ email: "block@example.com", display_name: null, company_name: "Block Co", membership_status: "blocked" }],
+  invitations: [],
+});
+assert(
+  blockedVerdict.proceed === true &&
+    blockedVerdict.confirm === "Block Co is currently blocked with Beta. Send the invite anyway?",
+  "confirm names company fallback and server standing verbatim",
+);
+const pendingBeatsConfirm = resolveInviteTargetVerdict({
+  email: "rev@example.com",
+  agencyName: "Beta",
+  roster: verdictRoster,
+  invitations: [invitation({ invitation_id: 203, email: "rev@example.com", status: "pending" })],
+});
+assert(
+  pendingBeatsConfirm.proceed === true &&
+    pendingBeatsConfirm.refreshed === true &&
+    pendingBeatsConfirm.confirm == null,
+  "pending refresh skips the confirm (already decided once)",
+);
+const withdrawnBeatsConfirm = resolveInviteTargetVerdict({
+  email: "rev@example.com",
+  agencyName: "Beta",
+  roster: verdictRoster,
+  invitations: [invitation({ invitation_id: 204, email: "rev@example.com", status: "withdrawn" })],
+});
+assert(
+  withdrawnBeatsConfirm.proceed === false,
+  "withdrawn block wins over the confirm",
+);
+const pendingVerdict = resolveInviteTargetVerdict({
+  email: "seeker@example.com",
+  agencyName: "Beta",
+  roster: [],
+  invitations: [invitation({ invitation_id: 201, status: "pending" })],
+});
+assert(
+  pendingVerdict.proceed === true && pendingVerdict.refreshed === true,
+  "pending invitation proceeds as a refresh",
+);
+const withdrawnVerdict = resolveInviteTargetVerdict({
+  email: "seeker@example.com",
+  agencyName: "Beta",
+  roster: [],
+  invitations: [invitation({ invitation_id: 202, status: "withdrawn", invitee_display_name: "Wren" })],
+});
+assert(
+  withdrawnVerdict.proceed === false &&
+    withdrawnVerdict.message ===
+      "Wren already has a withdrawn invitation with Beta. Reactivate it instead of inviting again.",
+  "withdrawn invitation blocks with reactivate-instead",
+);
+const freshVerdict = resolveInviteTargetVerdict({
+  email: "new@example.com", agencyName: "Beta", roster: verdictRoster, invitations: [],
+});
+assert(
+  freshVerdict.proceed === true && freshVerdict.refreshed === false,
+  "unknown email proceeds fresh",
+);
+
+if (failures > 0) {
+  console.error(`\n${failures} assertion(s) failed`);
+  process.exit(1);
+}
+console.log("\nAll invitation-contract checks passed.");

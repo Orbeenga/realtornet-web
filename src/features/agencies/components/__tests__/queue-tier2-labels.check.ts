@@ -7,8 +7,24 @@
  */
 import type { AgencyReviewRequestResponse } from "@/types";
 import {
+  composeQualifierDecline,
+  composeQualifierOutcome,
+  LEGACY_UNKNOWN_QUALIFIER,
+  REQUESTER_CTAS,
+  requesterCtaFor,
+  legacyUnknownRequestEvent,
+  membershipCloseWording,
+  qualifierFor,
+  REQUEST_QUALIFIERS,
+  requestEventFor,
+} from "@/lib/request-qualifier-vocabulary";
+import {
   groupAgencyReviewRequests,
   isQueueActionableRequest,
+  queueRowActionableAt,
+  resolveReviewQueuePresentation,
+  reviewQueueEventLine,
+  reviewQueueNarrativeEvent,
   reviewQueueSourceLabel,
 } from "../AgencyMembersClient";
 
@@ -35,7 +51,8 @@ function queueRow(
   } as AgencyReviewRequestResponse;
 }
 
-// 1. One-word review_request origins (lead sign-off 2026-11-19).
+// 1. Qualifier review_request origins (U-051 amended: badges render the
+//    table qualifier verbatim, some spanning two words).
 assert(
   reviewQueueSourceLabel(
     queueRow({ id: 1, source_type: "review_request", join_request_id: 9, origin_status: "rejected" }),
@@ -43,10 +60,18 @@ assert(
   "rejected-origin appeal labels Reconsideration",
 );
 assert(
+  JSON.stringify(
+    resolveReviewQueuePresentation(
+      queueRow({ id: 28, source_type: "invitation", origin: "withdrawn_interest" }),
+    ),
+  ) === JSON.stringify({ label: "Interest", narrativeEvent: "Interest expressed" }),
+  "shared resolver returns the complete withdrawn-interest presentation",
+);
+assert(
   reviewQueueSourceLabel(
     queueRow({ id: 2, source_type: "review_request", join_request_id: 9, origin_status: "expired" }),
-  ) === "Reactivation",
-  "expired-origin appeal labels Reactivation",
+  ) === "Application reactivation",
+  "expired-origin appeal labels Application reactivation",
 );
 assert(
   reviewQueueSourceLabel(queueRow({ id: 3, source_type: "review_request" })) === "Review",
@@ -57,14 +82,14 @@ assert(
 assert(
   reviewQueueSourceLabel(
     queueRow({ id: 4, source_type: "join_request", status: "pending", reactivation_requested_by: 3, reapplied_from_request_id: 68 }),
-  ) === "Reactivation",
-  "requested_by set means Reactivation even with a reapply parent",
+  ) === "Application reactivation",
+  "requested_by set means Application reactivation even with a reapply parent",
 );
 assert(
   reviewQueueSourceLabel(
     queueRow({ id: 5, source_type: "join_request", status: "expired", reactivation_requested_by: 7 }),
-  ) === "Reactivation",
-  "B2 expired rows label Reactivation",
+  ) === "Application reactivation",
+  "B2 expired rows label Application reactivation",
 );
 assert(
   reviewQueueSourceLabel(
@@ -83,14 +108,14 @@ assert(
 assert(
   reviewQueueSourceLabel(
     queueRow({ id: 8, source_type: "membership_review_request", prior_membership_status: "suspended" }),
-  ) === "Reinstatement",
-  "suspended-origin appeal labels Reinstatement",
+  ) === "Appeal",
+  "suspended-origin appeal labels Appeal",
 );
 assert(
   reviewQueueSourceLabel(
     queueRow({ id: 9, source_type: "membership_review_request", prior_membership_status: "left" }),
-  ) === "Return",
-  "voluntary-leave appeal labels Return",
+  ) === "Rejoin",
+  "voluntary-leave appeal labels Rejoin",
 );
 assert(
   reviewQueueSourceLabel(
@@ -100,12 +125,193 @@ assert(
 );
 assert(
   reviewQueueSourceLabel(queueRow({ id: 11, source_type: "membership_review_request" })) ===
-    "Reinstatement",
-  "unknown prior status falls back to Reinstatement",
+    "Review",
+  "unknown prior status falls back to Review",
 );
 assert(
   reviewQueueSourceLabel(queueRow({ id: 12, source_type: null })) === null,
   "unknown source yields no badge",
+);
+
+// 3b. Invitation origins render table qualifiers; the narrative event
+//     beside them composes qualifier plus request verb. Unknown
+//     invitation origins fall back to the family word.
+assert(
+  reviewQueueSourceLabel(
+    queueRow({ id: 13, source_type: "invitation", origin: "withdrawn_interest" }),
+  ) === "Interest",
+  "withdrawn-interest rows render Interest",
+);
+assert(
+  reviewQueueSourceLabel(
+    queueRow({ id: 14, source_type: "invitation", origin: "reactivation" }),
+  ) === "Invitation reactivation",
+  "invitation reactivation rows render Invitation reactivation",
+);
+assert(
+  reviewQueueSourceLabel(queueRow({ id: 21, source_type: "invitation" })) === "Review",
+  "unknown invitation origin falls back to Review",
+);
+assert(
+  reviewQueueNarrativeEvent(
+    queueRow({ id: 22, source_type: "invitation", origin: "withdrawn_interest" }),
+  ) === "Interest expressed",
+  "withdrawn-interest event is Interest expressed",
+);
+assert(
+  reviewQueueNarrativeEvent(
+    queueRow({ id: 23, source_type: "invitation", origin: "reactivation" }),
+  ) === "Invitation reactivation requested",
+  "invitation reactivation event names the lifecycle",
+);
+assert(
+  reviewQueueNarrativeEvent(
+    queueRow({ id: 24, source_type: "join_request", reactivation_requested_by: 7 }),
+  ) === "Application reactivation requested",
+  "application reactivation event names the lifecycle",
+);
+assert(
+  reviewQueueNarrativeEvent(
+    queueRow({ id: 25, source_type: "review_request", origin_status: "rejected" }),
+  ) === "Reconsideration requested",
+  "rejected-origin appeal event is Reconsideration requested",
+);
+assert(
+  reviewQueueNarrativeEvent(
+    queueRow({ id: 26, source_type: "review_request", origin_status: "expired" }),
+  ) === "Application reactivation requested",
+  "expired-origin appeal shares the application event",
+);
+assert(
+  reviewQueueNarrativeEvent(
+    queueRow({ id: 39, source_type: "review_request", origin_status: null }),
+  ) === "Review requested",
+  "unknown review origin falls back to Review requested",
+);
+assert(
+  reviewQueueNarrativeEvent(
+    queueRow({ id: 29, source_type: "join_request", reapplied_from_request_id: 3 }),
+  ) === "Reapplication submitted",
+  "reapplication event is Reapplication submitted",
+);
+assert(
+  reviewQueueNarrativeEvent(
+    queueRow({ id: 30, source_type: "membership_review_request", prior_membership_status: "suspended" }),
+  ) === "Appeal requested",
+  "suspended appeal event is Appeal requested",
+);
+assert(
+  reviewQueueNarrativeEvent(
+    queueRow({ id: 31, source_type: "membership_review_request", prior_membership_status: "left" }),
+  ) === "Rejoin requested",
+  "left appeal event is Rejoin requested",
+);
+assert(
+  reviewQueueNarrativeEvent(
+    queueRow({ id: 32, source_type: "membership_review_request", prior_membership_status: "revoked" }),
+  ) === "Review requested",
+  "revoked appeal event is Review requested",
+);
+assert(
+  reviewQueueNarrativeEvent(
+    queueRow({ id: 33, source_type: "membership_review_request", prior_membership_status: "blocked" }),
+  ) === null,
+  "blocked origin renders no event (matches null badge)",
+);
+assert(
+  reviewQueueNarrativeEvent(queueRow({ id: 34, source_type: null })) === null,
+  "unknown source renders no event (matches null badge)",
+);
+assert(
+  reviewQueueNarrativeEvent(queueRow({ id: 40, source_type: "invitation" })) ===
+    "Review requested",
+  "unknown invitation origin falls back to Review requested",
+);
+assert(
+  reviewQueueNarrativeEvent(queueRow({ id: 41, source_type: "membership_review_request" })) ===
+    "Review requested",
+  "unknown prior status falls back to Review requested",
+);
+
+// 3d. Merged event lines: one self-explanatory "{narrative} {date}" row.
+// Dates render through the card's short-date format; expected values use
+// the identical formatter so the pin holds in any timezone.
+function expectedCardDate(value: string): string {
+  return new Intl.DateTimeFormat("en", {
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+  }).format(new Date(value));
+}
+assert(
+  reviewQueueEventLine(
+    queueRow({
+      id: 35,
+      source_type: "invitation",
+      origin: "withdrawn_interest",
+      interest_expressed_at: "2026-11-18T12:00:00Z",
+    }),
+  ) === `Interest expressed ${expectedCardDate("2026-11-18T12:00:00Z")}`,
+  "actionable rows merge event and date in one line",
+);
+assert(
+  reviewQueueEventLine(
+    queueRow({
+      id: 36,
+      source_type: "membership_review_request",
+      prior_membership_status: "blocked",
+      status: "pending",
+    }),
+  ) === `Requested ${expectedCardDate("2026-09-06T10:00:00Z")}`,
+  "null-event actionable rows keep the legacy Requested line",
+);
+assert(
+  reviewQueueEventLine(
+    queueRow({ id: 37, source_type: "join_request", status: "accepted" }),
+  ) === `Accepted ${expectedCardDate("2026-09-06T10:00:00Z")}`,
+  "decided rows keep the decision line",
+);
+assert(
+  reviewQueueEventLine(
+    queueRow({ id: 38, source_type: "review_request", origin_status: "rejected", status: "declined" }),
+  ) === `Rejected ${expectedCardDate("2026-09-06T10:00:00Z")}`,
+  "declined rows read Rejected (a decline functions as a terminal rejection)",
+);
+
+// 3c. Invitation rows are actionable at the interest moment, not the send.
+assert(
+  queueRowActionableAt(
+    queueRow({
+      id: 15,
+      source_type: "invitation",
+      created_at: "2026-08-01T10:00:00Z",
+      interest_expressed_at: "2026-11-20T10:00:00Z",
+    }),
+  ) === "2026-11-20T10:00:00Z",
+  "invitation rows date at interest_expressed_at",
+);
+assert(
+  queueRowActionableAt(
+    queueRow({ id: 16, source_type: "invitation", interest_expressed_at: null }),
+  ) === "2026-09-06T10:00:00Z",
+  "invitation rows without interest fall back to created_at",
+);
+assert(
+  queueRowActionableAt(queueRow({ id: 17, source_type: "join_request" })) ===
+    "2026-09-06T10:00:00Z",
+  "non-invitation rows keep created_at",
+);
+assert(
+  queueRowActionableAt(
+    queueRow({
+      id: 27,
+      source_type: "invitation",
+      origin: "reactivation",
+      created_at: "2026-08-01T10:00:00Z",
+      reactivation_requested_at: "2026-11-21T10:00:00Z",
+    }),
+  ) === "2026-11-21T10:00:00Z",
+  "invitation reactivation rows date at the request moment",
 );
 
 // 4. B2 actionability: pending as before; expired join rows only with a
@@ -148,6 +354,66 @@ assert(
   grouped.find((g) => g.userId === 7)?.requests.length === 1 &&
     grouped.find((g) => g.userId === 7)?.requests[0]?.id === 20,
   "B2 expired rows group; resolved rows excluded",
+);
+
+// 6. Vocabulary table contract (U-051 successor): eight origins by the
+//    request made, verbatim qualifiers, U-053 outcomes, direction-aware
+//    Expired rows, terminal-only blocked (absent), legacy fallback.
+assert(
+  qualifierFor("suspended") === "Appeal" &&
+    qualifierFor("revoked") === "Review" &&
+    qualifierFor("left") === "Rejoin" &&
+    qualifierFor("rejected") === "Reconsideration" &&
+    qualifierFor("cancelled") === "Reapplication" &&
+    qualifierFor("expired-application") === "Application reactivation" &&
+    qualifierFor("expired-invitation") === "Invitation reactivation" &&
+    qualifierFor("withdrawn") === "Interest",
+  "table carries all eight qualifiers verbatim",
+);
+assert(
+  requestEventFor("suspended") === "Appeal requested" &&
+    requestEventFor("withdrawn") === "Interest expressed" &&
+    requestEventFor("cancelled") === "Reapplication submitted",
+  "request events compose qualifier plus request verb",
+);
+assert(
+  composeQualifierOutcome("suspended", "agency") === "Appeal reinstated" &&
+    composeQualifierOutcome("revoked", "agency") === "Review reinstated" &&
+    composeQualifierOutcome("left", "agency") === "Rejoin approved" &&
+    composeQualifierOutcome("rejected", "agency") === "Reconsideration approved" &&
+    composeQualifierOutcome("expired-application", "agency") === "Application reactivation approved" &&
+    composeQualifierOutcome("expired-application", "seeker") === "Application reactivation accepted" &&
+    composeQualifierOutcome("expired-invitation", "seeker") === "Invitation reactivation accepted" &&
+    composeQualifierOutcome("left", "seeker") === "Rejoin approved",
+  "outcomes follow U-053 with direction-aware Expired rows",
+);
+assert(
+  composeQualifierDecline("revoked") === "Review rejected" &&
+    composeQualifierDecline("expired-application") === "Application reactivation rejected" &&
+    composeQualifierDecline("expired-invitation") === "Invitation reactivation rejected",
+  "declines compose qualifier plus rejected (R4)",
+);
+assert(
+  requesterCtaFor("suspended") === "Appeal suspension" &&
+    requesterCtaFor("revoked") === "Request review" &&
+    requesterCtaFor("left") === "Request to rejoin" &&
+    requesterCtaFor("rejected") === "Request reconsideration" &&
+    requesterCtaFor("expired-application") === "Request reactivation" &&
+    requesterCtaFor("expired-invitation") === "Request reactivation" &&
+    requesterCtaFor("withdrawn") === "Express interest" &&
+    !("cancelled" in REQUESTER_CTAS),
+  "requester CTAs are table-fixed; cancelled held for lead",
+);
+assert(
+  !("blocked" in REQUEST_QUALIFIERS) &&
+    LEGACY_UNKNOWN_QUALIFIER === "Review" &&
+    legacyUnknownRequestEvent() === "Review requested" &&
+    membershipCloseWording("suspended") === "appeal" &&
+    membershipCloseWording("revoked") === "review" &&
+    membershipCloseWording("left") === "rejoin" &&
+    membershipCloseWording("blocked") === "membership" &&
+    membershipCloseWording(null) === "application",
+  "blocked is terminal-only, fallback and close tokens fixed",
 );
 
 if (failures > 0) {

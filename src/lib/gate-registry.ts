@@ -15,7 +15,8 @@
 
 import { ApiError } from "@/lib/api/client";
 import {
-  doubleGateOrderedToast,
+  pendingDuplicateNounForKind,
+  resolvePendingDuplicateToast,
   runNudgeGateChecks,
   validateDoubleGateMessage,
   type NudgeActionNoun,
@@ -23,7 +24,7 @@ import {
 
 export type GateProfile = "A" | "B" | "C" | "D";
 export type GateFieldKind = "message" | "reason" | "typename" | "note";
-export type PendingExistsKind = "join_request" | "review_request" | "reactivation";
+export type PendingExistsKind = "join_request" | "review_request" | "reactivation" | "invitation";
 export type GateStepId = "intent" | "fields" | "review" | "confirm";
 
 /* Structural screen-state slices for Gate 1. JoinRequestIdentity in
@@ -60,6 +61,10 @@ export interface Gate1Context {
   viewerIsApplicant: boolean;
   counterpartyName: string;
   includeCooldownCheck: boolean;
+  pendingMembershipReviewId?: number | null;
+  membershipStatus?: string | null;
+  expectedMembershipStatus?: string | null;
+  hasUnresolvedMembershipAppeal?: boolean;
 }
 
 /* Empty context for actions without Gate-1 checks (profiles A/B/D).
@@ -77,6 +82,7 @@ export function emptyGate1Context(
     viewerIsApplicant,
     counterpartyName: "",
     includeCooldownCheck: false,
+    pendingMembershipReviewId: null,
   };
 }
 
@@ -144,6 +150,9 @@ export type GateActionKind =
   | "accept_review"
   | "withdraw_invitation"
   | "invitation_accept"
+  | "invitation_reject"
+  | "invitation_reactivation_accept"
+  | "invitation_reactivation_reject"
   | "reject_join"
   | "decline_review"
   | "reconsider_agency"
@@ -156,6 +165,7 @@ export type GateActionKind =
   | "reconsideration_request"
   | "reactivation_request"
   | "invitation_reactivation_request"
+  | "membership_review_request"
   | "block_membership";
 
 export interface ActionGateSpec {
@@ -198,7 +208,43 @@ const invitationReactivationPendingCheck: Gate1Check = {
   id: "invitation-reactivation-pending",
   run: (ctx) =>
     ctx.invitations.some((i) => i.reactivation_requested_at != null)
-      ? doubleGateOrderedToast("reactivation", ctx.counterpartyName)
+      ? resolvePendingDuplicateToast(ctx.viewerIsApplicant, "reactivation request", ctx.counterpartyName)
+      : null,
+};
+
+/* Membership-review Gate 1 runs in click order: current standing
+   first (stale tabs list memberships that moved on — the Revoked tab
+   lists by past events, not live status), then pending state (the
+   served id plus feed-derived unresolved appeals). Either block
+   toasts and the dialog never opens. Absent inputs pass (no signal). */
+const membershipReviewStatusCheck: Gate1Check = {
+  id: "membership-review-status",
+  run: (ctx) => {
+    if (ctx.expectedMembershipStatus == null || ctx.membershipStatus === ctx.expectedMembershipStatus) {
+      return null;
+    }
+    // Copy rule: first person with the agency named, then the live
+    // standing — never the stale state alone. An active landing reads
+    // the member sentence; other standings read neutrally; a missing
+    // row honestly reports unverifiable standing instead of guessing.
+    // All three derive from the same context (live lookup).
+    const agency = ctx.counterpartyName.trim() === "" ? "" : ` with ${ctx.counterpartyName}`;
+    const head = `Your membership${agency} is no longer ${ctx.expectedMembershipStatus}.`;
+    if (ctx.membershipStatus == null) {
+      return `${head} Its current standing could not be verified.`;
+    }
+    if (ctx.membershipStatus === "active") {
+      return `${head} You are now an active member.`;
+    }
+    return `${head} It is now ${ctx.membershipStatus}.`;
+  },
+};
+
+const membershipReviewPendingCheck: Gate1Check = {
+  id: "membership-review-pending",
+  run: (ctx) =>
+    ctx.pendingMembershipReviewId != null || ctx.hasUnresolvedMembershipAppeal === true
+      ? "Review request already submitted - waiting for agency response."
       : null,
 };
 
@@ -210,11 +256,11 @@ const messageField = (label: string, placeholder: string): GateFieldSpec => ({
   blankError: "Enter a message before continuing.",
 });
 
-const reasonField = (label: string, placeholder: string): GateFieldSpec => ({
+const reasonField = (label: string, placeholder: string, required = true): GateFieldSpec => ({
   kind: "reason",
   label,
   placeholder,
-  required: true,
+  required,
   blankError: "Enter a reason before continuing.",
 });
 
@@ -288,7 +334,15 @@ export const GATE_REGISTRY: Record<GateActionKind, ActionGateSpec> = {
     hooks: ["useAcceptAgencyReviewRequest"],
     endpoint: "PATCH /api/v1/agencies/{agencyId}/review-requests/{requestId}/accept",
     gate1: [],
-    steps: [confirmStep("Accept", [noteField], "Confirm membership for {name}.")],
+    steps: [
+      {
+        id: "confirm",
+        titleTemplate: "Accept {kind}",
+        fields: [noteField],
+        bodyTemplate: "Confirm membership for {name}.",
+        primaryLabel: "Accept",
+      },
+    ],
     dialog: true,
     confirmLabel: "Accept",
     migrated: true,
@@ -299,11 +353,15 @@ export const GATE_REGISTRY: Record<GateActionKind, ActionGateSpec> = {
     hooks: ["useWithdrawAgencyInvitation"],
     endpoint: "PATCH /api/v1/agencies/{agencyId}/invitations/{invitationId}/withdraw",
     gate1: [],
-    steps: [confirmStep("Withdraw", [], "Withdraw the pending invitation for {name}?")],
+    steps: [
+      intentStep(undefined, "Withdrawing invitations is permanent. Confirm you want to proceed"),
+      confirmStep("Withdraw", [], "Invitations to {name} will not be possible anymore."),
+    ],
     dialog: true,
+    destructive: true,
     confirmLabel: "Withdraw",
     migrated: true,
-    note: "No note field: endpoint takes no body. {name} resolves to the invitee email.",
+    note: "No note field: endpoint takes no body. {name} resolves to the invitee email. Two-step permanent warning per the invitation contract (U-041 addendum); Cancel abandons from both steps.",
   },
   invitation_accept: {
     action: "invitation_accept",
@@ -316,6 +374,72 @@ export const GATE_REGISTRY: Record<GateActionKind, ActionGateSpec> = {
     confirmLabel: "Accept",
     migrated: true,
     note: "Note persists via the optional invitation-accept body (c691854); blank sends no body.",
+  },
+  invitation_reject: {
+    action: "invitation_reject",
+    profile: "B",
+    hooks: ["useRejectAgencyInvitation"],
+    endpoint: "PATCH /api/v1/agency-invitations/{invitationId}/reject/",
+    gate1: [],
+    steps: [
+      {
+        id: "fields",
+        fields: [reasonField("Reason", "Reason for rejecting (optional)", false)],
+        bodyTemplate: "Rejecting ends the invitation. Enter a reason for rejecting your invitation for {agency}.",
+        primaryLabel: "Proceed",
+      },
+      {
+        id: "review",
+        fields: [],
+        echo: ["reason"],
+        bodyTemplate: "Invitation from {agency} will be rejected.",
+        primaryLabel: "Reject",
+      },
+    ],
+    dialog: true,
+    destructive: true,
+    confirmLabel: "Reject",
+    migrated: true,
+    note: "Invitee-only inbox decision, terminal per U-041. Plain-B mirror of invitation_reactivation_reject: optional reason on step 1 (blank sends no body), echo plus consequence line on step 2. Caller title carries (no titleTemplate).",
+  },
+  invitation_reactivation_accept: {
+    action: "invitation_reactivation_accept",
+    profile: "A",
+    hooks: ["useAcceptInvitationReactivation"],
+    endpoint: "PATCH /api/v1/agency-invitations/{invitationId}/accept-reactivation/",
+    gate1: [],
+    steps: [confirmStep("Accept", [noteField], "Accept the reactivation request from {agency}?")],
+    dialog: true,
+    confirmLabel: "Accept",
+    migrated: true,
+    note: "Invitee-only in-tab decision on agency-requested expired rows (seeker Pending). Note persists via the optional body; blank sends no body. Single act to membership.",
+  },
+  invitation_reactivation_reject: {
+    action: "invitation_reactivation_reject",
+    profile: "B",
+    hooks: ["useRejectInvitationReactivation"],
+    endpoint: "PATCH /api/v1/agency-invitations/{invitationId}/reject-reactivation/",
+    gate1: [],
+    steps: [
+      {
+        id: "fields",
+        fields: [reasonField("Reason", "Reason for rejecting (optional)", false)],
+        bodyTemplate: "Rejecting ends the invitation. Enter a reason for rejecting your invitation for {agency}.",
+        primaryLabel: "Proceed",
+      },
+      {
+        id: "review",
+        fields: [],
+        echo: ["reason"],
+        bodyTemplate: "Invitation from {agency} will be rejected.",
+        primaryLabel: "Reject",
+      },
+    ],
+    dialog: true,
+    destructive: true,
+    confirmLabel: "Reject",
+    migrated: true,
+    note: "Invitee-only in-tab decision, terminal for both sides. Plain-B mirror of decline_review with an optional reason (invitation-refusal exception: the invitee was solicited, so justification stays voluntary). Caller title carries (no titleTemplate).",
   },
   reject_join: {
     action: "reject_join",
@@ -351,7 +475,7 @@ export const GATE_REGISTRY: Record<GateActionKind, ActionGateSpec> = {
         titleTemplate: "Decline {kind}",
         fields: [],
         echo: ["reason"],
-        bodyTemplate: "Confirm decline for {name}'s {kind}.",
+        bodyTemplate: "{name}'s {kind} will be declined.",
         primaryLabel: "Decline",
       },
     ],
@@ -515,6 +639,21 @@ export const GATE_REGISTRY: Record<GateActionKind, ActionGateSpec> = {
     migrated: true,
     note: "Same-kind pending check over the TARGET invitation only (callers pass ctx.invitations: [target]): the server guards per-invitation, so a pair-wide check would false-block legitimate requests (UI-008). No message — the endpoint takes no body.",
   },
+  membership_review_request: {
+    action: "membership_review_request",
+    profile: "C",
+    hooks: ["useCreateAgencyMembershipReviewRequest"],
+    endpoint: "POST /api/v1/agencies/{agencyId}/agents/{membershipId}/review-request/",
+    gate1: [membershipReviewStatusCheck, membershipReviewPendingCheck],
+    steps: [
+      fieldsStep([messageField("Message", "Explain why this decision should be reviewed")]),
+      reviewStep("Send request", ["message"]),
+    ],
+    dialog: true,
+    confirmLabel: "Send request",
+    migrated: true,
+    note: "Seeker review requests on Suspended/Left/Revoked tabs (Profile C per lead ruling; mirrors reconsideration_request). Gate-1 runs standing-then-pending: live status must still equal the tab, and the served pending id plus feed-derived unresolved appeals block with one toast; server 409/400 pending-sniff stays as mapError backstop (no structured pending_exists on this endpoint — backend item logged). No nudgeNoun: stale-view mapping only fires on pending_exists signals the backend does not emit here.",
+  },
   block_membership: {
     action: "block_membership",
     profile: "D",
@@ -555,10 +694,13 @@ for (const spec of Object.values(GATE_REGISTRY)) {
 
 /* Decline kind word for event-aware copy: what is being declined, in the
    row's own terms. Linked review rows are reconsideration appeals;
-   join rows split by their markers; everything else is a review request
-   (the decision frame — always safe, never wrong). */
+   invitation rows resolve by served origin (the lifecycle word matters —
+   an invitation reactivation is not a review request); join rows split
+   by their markers; everything else is a review request (the decision
+   frame — always safe, never wrong). */
 export interface DeclineKindRow {
   source_type?: string | null;
+  origin?: string | null;
   join_request_id?: number | null;
   reapplied_from_request_id?: number | null;
   reactivation_requested_by?: number | null;
@@ -567,6 +709,11 @@ export interface DeclineKindRow {
 export function declineRequestKind(row: DeclineKindRow): string {
   if (row.source_type === "review_request" && row.join_request_id != null) {
     return "reconsideration request";
+  }
+  if (row.source_type === "invitation") {
+    if (row.origin === "withdrawn_interest") return "interest request";
+    if (row.origin === "reactivation") return "invitation reactivation request";
+    return "review request";
   }
   if (row.reactivation_requested_by != null) return "reactivation";
   if (row.reapplied_from_request_id != null) return "reapplication";
@@ -659,7 +806,12 @@ export function extractPendingExists(error: unknown): PendingExistsSignal | null
   for (const layer of layers) {
     const rec = asRecord(layer);
     if (rec?.code !== "pending_exists") continue;
-    if (rec.kind !== "join_request" && rec.kind !== "review_request" && rec.kind !== "reactivation") {
+    if (
+      rec.kind !== "join_request" &&
+      rec.kind !== "review_request" &&
+      rec.kind !== "reactivation" &&
+      rec.kind !== "invitation"
+    ) {
       return null;
     }
     return {
@@ -671,22 +823,19 @@ export function extractPendingExists(error: unknown): PendingExistsSignal | null
 }
 
 /* Stale-view mapping: a pending_exists from a Gate-1-guarded create resolves
-   to the action's Gate-1 toast. The noun names what is actually pending: the
-   action's own noun for join_request conflicts, the kind noun otherwise.
-   Returns null when no locked copy exists (caller surfaces server-verbatim). */
+   to the action's Gate-1 toast. Copy follows the backend kind straight to
+   its noun (no second classifier); the sentence is viewer-aware. Returns
+   null when no locked copy exists (caller surfaces server-verbatim). */
 export function resolveStaleViewToast(
   spec: ActionGateSpec,
   kind: PendingExistsKind,
   counterpartyName: string,
+  viewerIsApplicant: boolean,
 ): string | null {
   if (spec.profile !== "C" || !spec.migrated) return null;
-  const noun: NudgeActionNoun =
-    kind === "join_request"
-      ? (spec.nudgeNoun ?? "reapplication")
-      : kind === "review_request"
-        ? "reconsideration"
-        : "reactivation";
-  return doubleGateOrderedToast(noun, counterpartyName);
+  const noun = pendingDuplicateNounForKind(kind);
+  if (noun == null) return null;
+  return resolvePendingDuplicateToast(viewerIsApplicant, noun, counterpartyName);
 }
 
 /* Flat hook-name index for the enforcement spec. */

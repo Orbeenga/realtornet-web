@@ -1130,7 +1130,14 @@ export interface paths {
         head?: never;
         /**
          * Restore Agency Agent Membership
-         * @description Reactivate a revoked, suspended, or blocked agency membership.
+         * @description Deprecated (U.9.3) — reinstatement flows through Review Requests only.
+         *
+         *     This direct agency-side restore bypassed the review-requests table, so a
+         *     resolution could flip a membership to active without a review_requests row
+         *     carrying actor_id, reason, and outcome. The lawful path is the Review
+         *     Requests queue accept (source_type-routed per U-033). Follows the G3
+         *     DELETE→410 deprecation pattern: the route stays registered so existing
+         *     callers get an explicit deprecation instead of a 404.
          */
         patch: operations["restore_agency_agent_membership_api_v1_agencies__agency_id__agents__membership_id__restore__patch"];
         trace?: never;
@@ -1169,7 +1176,10 @@ export interface paths {
         put?: never;
         /**
          * Create Agency Membership Review Request
-         * @description Allow an agent to request review of a revoked, suspended, or blocked membership.
+         * @description Allow an agent to request review of a revoked, suspended, left, or inactive membership.
+         *
+         *     Blocked memberships cannot be appealed (Phase Q no-appeal lock); active
+         *     memberships do not require review.
          */
         post: operations["create_agency_membership_review_request_api_v1_agencies__agency_id__agents__membership_id__review_request__post"];
         delete?: never;
@@ -1632,6 +1642,11 @@ export interface paths {
         /**
          * Reject My Agency Invitation
          * @description Reject a pending agency invitation for the authenticated user.
+         *
+         *     Profile A with a note (U-053): the optional body carries the invitee's
+         *     own note, persisted as a `rejected` audit row's reason when present.
+         *     Absent/blank preserves legacy behavior exactly (status flip only, no
+         *     audit row). Terminal either way (U-041).
          */
         patch: operations["reject_my_agency_invitation_api_v1_agency_invitations__invitation_id__reject__patch"];
         trace?: never;
@@ -1675,13 +1690,65 @@ export interface paths {
         head?: never;
         /**
          * Reactivate Agency Invitation
-         * @description Agency owner reactivates an invitation that has been requested for reactivation.
+         * @description Agency owner requests reactivation of an expired invitation.
          *
-         *     Transitions the invitation back to `pending` with a fresh 30-day
-         *     `expires_at`. Preserves all prior timestamps. Writes a `reactivated` audit
-         *     event. Notifies the invitee.
+         *     Records an agency-side reactivation request (the row stays expired);
+         *     the invitee accepts (membership at once) or rejects (terminal) in their
+         *     Pending tab. Withdrawn invitations are NOT reactivatable by the agency
+         *     (consolidated dispatch ruling: the agency Withdrawn tab is record-only;
+         *     the invitee's interest-expression route is the only recovery path).
          */
         patch: operations["reactivate_agency_invitation_api_v1_agency_invitations__invitation_id__reactivate__patch"];
+        trace?: never;
+    };
+    "/api/v1/agency-invitations/{invitation_id}/accept-reactivation/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Accept Invitation Reactivation
+         * @description Accept an agency-requested reactivation on an expired invitation.
+         *
+         *     Invitee-only in-tab decision (seeker Pending): accept creates membership
+         *     + role at once via the canonical accept path. No pending round-trip.
+         *     Seeker-requested reactivation is NOT decidable here — it routes to the
+         *     agency Review Requests queue (consolidated dispatch ruling).
+         */
+        patch: operations["accept_invitation_reactivation_api_v1_agency_invitations__invitation_id__accept_reactivation__patch"];
+        trace?: never;
+    };
+    "/api/v1/agency-invitations/{invitation_id}/reject-reactivation/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Reject Invitation Reactivation
+         * @description Reject an agency-requested reactivation on an expired invitation.
+         *
+         *     Invitee-only in-tab decision: terminal for both sides. The row stays
+         *     expired and a reactivation_rejected audit row records the result.
+         *     Seeker-originated reason is optional (invitation-refusal exception,
+         *     U-052 addendum); person-written and persisted when present.
+         */
+        patch: operations["reject_invitation_reactivation_api_v1_agency_invitations__invitation_id__reject_reactivation__patch"];
         trace?: never;
     };
     "/api/v1/agency-invitations/{invitation_id}/events/": {
@@ -4857,6 +4924,10 @@ export interface components {
             user_id: number;
             /** Agency Id */
             agency_id: number;
+            /** Profile Complete */
+            profile_complete: boolean;
+            /** Profile Missing Fields */
+            profile_missing_fields: string[];
             /** Membership Id */
             membership_id: number;
             membership_status: components["schemas"]["AgencyAgentMembershipStatus"];
@@ -5012,6 +5083,35 @@ export interface components {
             /** Message */
             message?: string | null;
         };
+        /**
+         * AgencyInvitationReactivationRejectRequest
+         * @description Reject-reactivation body (unified endpoint, direction-dependent rule).
+         *
+         *     Optional at the schema level because the seeker direction is confirm-only
+         *     (invitation-refusal exception, U-052 addendum); the endpoint requires a
+         *     non-blank reason when the agency is the decider. A seeker-sent reason, if
+         *     any, is person-written and persisted (C1).
+         */
+        AgencyInvitationReactivationRejectRequest: {
+            /** Reason */
+            reason?: string | null;
+        };
+        /**
+         * AgencyInvitationRejectRequest
+         * @description Invitee-reject body (Profile A with a note, mirroring accept).
+         *
+         *     Optional applicant note persisted as the reject audit reason so it
+         *     renders beside the Rejected event. Entire body is optional for backward
+         *     compatibility (older callers send none, preserving legacy no-audit-row
+         *     behavior); blank normalizes to None. Never machine-filled (C1: only
+         *     person-written reasons render). Field is `message`, not `reason`: the
+         *     U-052 addendum stands unamended — invitation reject takes no required
+         *     reason; this is the applicant's own optional note.
+         */
+        AgencyInvitationRejectRequest: {
+            /** Message */
+            message?: string | null;
+        };
         /** AgencyInvitationResponse */
         AgencyInvitationResponse: {
             /** Invitation Id */
@@ -5027,6 +5127,8 @@ export interface components {
             email: string;
             /** Invited User Id */
             invited_user_id?: number | null;
+            /** Invitee Display Name */
+            invitee_display_name?: string | null;
             status: components["schemas"]["AgencyInvitationStatus"];
             /**
              * Created At
@@ -5199,6 +5301,7 @@ export interface components {
             seeker_email?: string | null;
             /** Seeker Name */
             seeker_name?: string | null;
+            prior_invitation?: components["schemas"]["PriorInvitationContext"] | null;
             /**
              * Created At
              * Format: date-time
@@ -5363,7 +5466,7 @@ export interface components {
              * Source Type
              * @enum {string}
              */
-            source_type: "review_request" | "membership_review_request" | "join_request";
+            source_type: "review_request" | "membership_review_request" | "join_request" | "invitation";
             /** Reason */
             reason?: string | null;
         };
@@ -5383,7 +5486,7 @@ export interface components {
              * Source Type
              * @enum {string}
              */
-            source_type: "review_request" | "membership_review_request" | "join_request";
+            source_type: "review_request" | "membership_review_request" | "join_request" | "invitation";
             /** Reason */
             reason: string;
         };
@@ -5419,6 +5522,12 @@ export interface components {
             reapplied_from_request_id?: number | null;
             /** Prior Membership Status */
             prior_membership_status?: string | null;
+            /** Origin */
+            origin?: string | null;
+            /** Interest Expressed At */
+            interest_expressed_at?: string | null;
+            /** Reactivation Requested At */
+            reactivation_requested_at?: string | null;
             /** Requester Email */
             requester_email?: string | null;
             /** Requester Name */
@@ -5741,6 +5850,10 @@ export interface components {
             website?: string | null;
             /** Company Name */
             company_name?: string | null;
+            /** Profile Complete */
+            profile_complete: boolean;
+            /** Profile Missing Fields */
+            profile_missing_fields: string[];
             /** Profile Id */
             profile_id: number;
             /**
@@ -6644,6 +6757,27 @@ export interface components {
              * Format: date-time
              */
             created_at: string;
+        };
+        /**
+         * PriorInvitationContext
+         * @description Derived prior-outreach context for a join request (brief item F).
+         *
+         *     The latest rejected, non-deleted invitation for (agency_id, user) that
+         *     predates the application. Lets the agency Pending card render
+         *     "Previously invited {sent}, declined {rejected}" without an extra fetch.
+         *     The invitation captured no artifacts, so this is context only, never an
+         *     origin stem (U-032 amendment).
+         */
+        PriorInvitationContext: {
+            /** Invitation Id */
+            invitation_id: number;
+            /**
+             * Sent At
+             * Format: date-time
+             */
+            sent_at: string;
+            /** Rejected At */
+            rejected_at?: string | null;
         };
         /**
          * ProfileCreate
@@ -9407,19 +9541,15 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["AgencyAgentMembershipActionRequest"];
-            };
-        };
+        requestBody?: never;
         responses: {
             /** @description Successful Response */
-            200: {
+            410: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["AgencyAgentMembershipResponse"];
+                    "application/json": unknown;
                 };
             };
             /** @description Validation Error */
@@ -10242,7 +10372,11 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["AgencyInvitationRejectRequest"] | null;
+            };
+        };
         responses: {
             /** @description Successful Response */
             200: {
@@ -10305,6 +10439,76 @@ export interface operations {
             cookie?: never;
         };
         requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgencyInvitationResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    accept_invitation_reactivation_api_v1_agency_invitations__invitation_id__accept_reactivation__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                invitation_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["AgencyInvitationAcceptRequest"] | null;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgencyInvitationResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    reject_invitation_reactivation_api_v1_agency_invitations__invitation_id__reject_reactivation__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                invitation_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["AgencyInvitationReactivationRejectRequest"] | null;
+            };
+        };
         responses: {
             /** @description Successful Response */
             200: {

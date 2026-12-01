@@ -17,7 +17,8 @@ import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { ApiError } from "@/lib/api/client";
 import {
-  doubleGateOrderedToast,
+  pendingDuplicateNounForKind,
+  resolvePendingDuplicateToast,
   validateDoubleGateMessage,
 } from "@/lib/membership-lifecycle-messages";
 import {
@@ -198,13 +199,10 @@ const UNGATED_ALLOWLIST: Record<string, string> = {
   // Invitations.
   useInviteAgencyAgent: "invite create form, not a gated dialog",
   useAcceptAgencyInvite: "legacy token-page accept path; the inbox accept migrated as invitation_accept",
-  useRejectAgencyInvitation: "U-052 open: carries no reason — B needs a contract change; confirm-only candidate",
   useReactivateInvitation: "decision-side of invitation reactivation; profile unassigned in U-052",
   // Membership consent + restorative (profiles unassigned in U-052).
   useRejectJoinRequestReactivation: "seeker consent reject carries no reason ({requestId} only); profile unassigned in U-052",
-  useRestoreAgencyMembership: "restorative; Profile A candidate",
   useUnblockAgencyMembership: "restorative; Profile A candidate",
-  useCreateAgencyMembershipReviewRequest: "request-creating but unlisted in U-052 Gate-1 scope; 409 string-sniff retained",
   // Dedicated forms owning their own validation (not gate dialogs).
   useUpdateAgencyProfile: "settings form CRUD, ungated",
   useTransferOwnership: "dedicated multi-field form (new owner + reason + demote flag); owns its validation",
@@ -220,6 +218,8 @@ const UNGATED_ALLOWLIST: Record<string, string> = {
   useMarkNotificationRead: "notification flag, ungated",
   useMarkAllNotificationsRead: "notification flag, ungated",
   useUpsertMyProfile: "settings form CRUD, ungated",
+  useUpdateUserMe: "B3 profile-page CRUD (own names/phone), ungated",
+  useUpdateAgentProfile: "B3 profile-page CRUD (own company/specialization), ungated",
   useUploadMyAvatar: "settings CRUD, ungated",
   useDeleteMyAvatar: "settings-scoped delete with own confirm; classify if registry widens to settings",
   // Properties domain (U-052 profiles membership actions only).
@@ -320,7 +320,7 @@ for (const name of REGISTRY_HOOK_NAMES) {
 /* ------------------------------------------------------------------ */
 
 const specs = Object.values(GATE_REGISTRY);
-assert(specs.length === 18, `registry holds 18 actions (found ${specs.length})`);
+assert(specs.length === 22, `registry holds 22 actions (found ${specs.length})`);
 
 const stepIds = (spec: (typeof specs)[number]) => spec.steps.map((s) => s.id).join(",");
 const SEVERE = new Set(["block_membership", "revoke_membership", "suspend_membership"]);
@@ -345,7 +345,10 @@ for (const spec of specs) {
   }
   const ids = stepIds(spec);
   if (spec.profile === "A") {
-    assert(ids === "confirm", `${spec.action}: Profile A is a single confirm`);
+    assert(
+      ids === "confirm" || ids === "intent,confirm",
+      `${spec.action}: Profile A is a single confirm, or intent+confirm for a permanent warning (${ids})`,
+    );
   } else if (spec.profile === "B") {
     assert(
       ids === (SEVERE.has(spec.action) ? "intent,fields,review" : "fields,review"),
@@ -456,6 +459,48 @@ assert(
   GATE_REGISTRY.revoke_membership.confirmLabel === "Revoke membership",
   "copy: revoke renamed (Remove from agency is gone)",
 );
+assert(
+  stepBody(GATE_REGISTRY.invitation_reject, "fields") ===
+    "Rejecting ends the invitation. Enter a reason for rejecting your invitation for {agency}.",
+  "copy: invitation reject step 1 verbatim (warning plus optional reason)",
+);
+assert(
+  stepBody(GATE_REGISTRY.invitation_reject, "review") ===
+    "Invitation from {agency} will be rejected.",
+  "copy: invitation reject step 2 verbatim (consequence line)",
+);
+assert(
+  stepBody(GATE_REGISTRY.invitation_reject, "fields") ===
+    stepBody(GATE_REGISTRY.invitation_reactivation_reject, "fields") &&
+    stepBody(GATE_REGISTRY.invitation_reject, "review") ===
+      stepBody(GATE_REGISTRY.invitation_reactivation_reject, "review"),
+  "copy: inbox and reactivation reject flows stay identical",
+);
+assert(
+  stepBody(GATE_REGISTRY.invitation_reactivation_accept) ===
+    "Accept the reactivation request from {agency}?",
+  "copy: invitation reactivation accept body verbatim",
+);
+assert(
+  stepBody(GATE_REGISTRY.invitation_reactivation_reject, "fields") ===
+    "Rejecting ends the invitation. Enter a reason for rejecting your invitation for {agency}.",
+  "copy: invitation reactivation reject step 1 verbatim (warning plus optional reason)",
+);
+assert(
+  stepBody(GATE_REGISTRY.invitation_reactivation_reject, "review") ===
+    "Invitation from {agency} will be rejected.",
+  "copy: invitation reactivation reject step 2 verbatim (consequence line)",
+);
+assert(
+  stepBody(GATE_REGISTRY.withdraw_invitation, "intent") ===
+    "Withdrawing invitations is permanent. Confirm you want to proceed",
+  "copy: withdraw intent body verbatim (permanent warning locked)",
+);
+assert(
+  stepBody(GATE_REGISTRY.withdraw_invitation, "confirm") ===
+    "Invitations to {name} will not be possible anymore.",
+  "copy: withdraw final body verbatim (no-second-invitation locked)",
+);
 
 // Operator-approved step copy (surgical tune-up): severe reason steps name
 // the action; block final states the technical outcome; decline is
@@ -485,8 +530,13 @@ assert(
     stepBody(GATE_REGISTRY.decline_review, "fields") ===
       "Confirm decline for {name}'s {kind}. A reason is required for decline and will be visible in membership history." &&
     stepTitle(GATE_REGISTRY.decline_review, "review") === "Decline {kind}" &&
-    stepBody(GATE_REGISTRY.decline_review, "review") === "Confirm decline for {name}'s {kind}.",
-  "copy: decline event-aware title+bodies verbatim",
+    stepBody(GATE_REGISTRY.decline_review, "review") === "{name}'s {kind} will be declined.",
+  "copy: decline event-aware title+bodies verbatim (review states the consequence)",
+);
+assert(
+  stepTitle(GATE_REGISTRY.accept_review) === "Accept {kind}" &&
+    stepBody(GATE_REGISTRY.accept_review) === "Confirm membership for {name}.",
+  "copy: accept title names the kind, body the outcome",
 );
 assert(
   declineRequestKind({ source_type: "review_request", join_request_id: 9 }) ===
@@ -512,6 +562,20 @@ assert(
   declineRequestKind({ source_type: "membership_review_request" }) === "review request",
   "kind: membership rows fall back to review request",
 );
+assert(
+  declineRequestKind({ source_type: "invitation", origin: "withdrawn_interest" }) ===
+    "interest request",
+  "kind: withdrawn-interest rows name the interest",
+);
+assert(
+  declineRequestKind({ source_type: "invitation", origin: "reactivation" }) ===
+    "invitation reactivation request",
+  "kind: invitation reactivation rows name the lifecycle",
+);
+assert(
+  declineRequestKind({ source_type: "invitation" }) === "review request",
+  "kind: unknown invitation origin falls back to review request",
+);
 
 // Message blank copy stays canonical (single source in messages lib).
 assert(
@@ -531,7 +595,11 @@ for (const spec of specs) {
 }
 
 // Migrated ratchet: steps 1-4 land 15 actions; U-053 adds invitation_accept
-// (Profile A + note, the only consumer of the new invitation note body).
+// (Profile A + note, the only consumer of the new invitation note body);
+// the invitations crossover adds invitation_reject (Profile A confirm-only)
+// plus the in-tab reactivation pair (accept with note, reject confirm-only);
+// membership review requests migrate as Profile C (message+review, pending
+// Gate-1, titles per tab).
 const migrated = specs.filter((s) => s.migrated).map((s) => s.action);
 for (const action of [
   "cancel_join",
@@ -550,12 +618,16 @@ for (const action of [
   "withdraw_invitation",
   "invitation_reactivation_request",
   "invitation_accept",
+  "invitation_reject",
+  "invitation_reactivation_accept",
+  "invitation_reactivation_reject",
+  "membership_review_request",
 ] as GateActionKind[]) {
   assert(migrated.includes(action), `migrated: ${action}`);
 }
 assert(
-  migrated.length === 16,
-  `exactly 16 migrated actions (found ${migrated.length}) — flip flags only at their migration step`,
+  migrated.length === 20,
+  `exactly 20 migrated actions (found ${migrated.length}) — flip flags only at their migration step`,
 );
 assert(
   GATE_REGISTRY.apply.migrated === false,
@@ -587,6 +659,14 @@ assert(
   validateStepFields(fieldsOf("cancel_join", "fields"), EMPTY).reason ===
     "Enter a reason before continuing.",
   "Gate 2: blank reason blocks with reason copy",
+);
+assert(
+  Object.keys(validateStepFields(fieldsOf("invitation_reject", "fields"), EMPTY)).length === 0,
+  "Gate 2: blank inbox-reject reason passes (optional)",
+);
+assert(
+  fieldsOf("invitation_reject", "fields").some((f) => f.kind === "reason" && !f.required),
+  "invitation reject carries the optional reason field",
 );
 assert(
   Object.keys(
@@ -658,17 +738,20 @@ assert(
 assert(extractPendingExists(new Error("boom")) === null, "extract: non-ApiError is not a signal");
 
 for (const spec of specs.filter((s) => s.profile === "C" && s.migrated)) {
-  for (const kind of ["join_request", "review_request", "reactivation"] as const) {
-    const toast = resolveStaleViewToast(spec, kind, "Acme");
-    const expected = doubleGateOrderedToast(
-      kind === "join_request" ? (spec.nudgeNoun ?? "reapplication") : kind === "review_request" ? "reconsideration" : "reactivation",
-      "Acme",
+  for (const kind of ["join_request", "review_request", "reactivation", "invitation"] as const) {
+    const noun = pendingDuplicateNounForKind(kind)!;
+    assert(
+      resolveStaleViewToast(spec, kind, "Acme", true) === resolvePendingDuplicateToast(true, noun, "Acme"),
+      `stale-view: ${spec.action} + ${kind} maps to Gate-1 toast`,
     );
-    assert(toast === expected, `stale-view: ${spec.action} + ${kind} maps to Gate-1 toast`);
+    assert(
+      resolveStaleViewToast(spec, kind, "Zed", false) === resolvePendingDuplicateToast(false, noun, "Zed"),
+      `stale-view: ${spec.action} + ${kind} renders the agency variant`,
+    );
   }
 }
 assert(
-  resolveStaleViewToast(GATE_REGISTRY.apply, "join_request", "Acme") === null,
+  resolveStaleViewToast(GATE_REGISTRY.apply, "join_request", "Acme", true) === null,
   "stale-view: unmigrated apply falls back to server-verbatim",
 );
 
@@ -695,7 +778,7 @@ assert(
     runGate1Checks(spec, {
       ...base,
       invitations: [{ status: "expired", reactivation_requested_at: "2026-11-19T00:00:00Z" }],
-    }) === "A reactivation is already pending with Acme",
+    }) === "You already have a pending reactivation request with Acme.",
     "Gate 1: requested invitation blocks with reactivation toast",
   );
   assert(
@@ -710,8 +793,65 @@ assert(
     "Gate 1: missing target is clear (server authoritative)",
   );
 }
+/* Membership-review Gate-1 pending check (target-only; the button stays
+   clickable and the runner toasts on click, so this path is spec-covered,
+   not browser-covered). */
+{
+  const spec = GATE_REGISTRY.membership_review_request;
+  const base: Gate1Context = {
+    joinRequests: [],
+    invitations: [],
+    reviewRequests: [],
+    viewerUserId: 1,
+    viewerIsApplicant: true,
+    counterpartyName: "Acme",
+    includeCooldownCheck: false,
+    pendingMembershipReviewId: null,
+  };
+  assert(
+    runGate1Checks(spec, { ...base, pendingMembershipReviewId: 9 }) ===
+      "Review request already submitted - waiting for agency response.",
+    "Gate 1: pending review blocks with pending toast",
+  );
+  assert(
+    runGate1Checks(spec, base) === null,
+    "Gate 1: fresh membership is clear",
+  );
+  assert(
+    runGate1Checks(spec, { ...base, expectedMembershipStatus: "suspended", membershipStatus: "active" }) ===
+      "Your membership with Acme is no longer suspended. You are now an active member." &&
+      runGate1Checks(spec, { ...base, expectedMembershipStatus: "revoked", membershipStatus: "active" }) ===
+        "Your membership with Acme is no longer revoked. You are now an active member." &&
+      runGate1Checks(spec, { ...base, expectedMembershipStatus: "revoked", membershipStatus: "suspended" }) ===
+        "Your membership with Acme is no longer revoked. It is now suspended." &&
+      runGate1Checks(spec, { ...base, expectedMembershipStatus: "left", membershipStatus: null }) ===
+        "Your membership with Acme is no longer left. Its current standing could not be verified." &&
+      runGate1Checks(spec, { ...base, counterpartyName: "", expectedMembershipStatus: "left", membershipStatus: "active" }) ===
+        "Your membership is no longer left. You are now an active member.",
+    "Gate 1: moved-on standing blocks before pending (all three tabs)",
+  );
+  assert(
+    runGate1Checks(spec, { ...base, expectedMembershipStatus: "revoked", membershipStatus: "revoked" }) === null,
+    "Gate 1: matching standing passes to pending",
+  );
+  assert(
+    runGate1Checks(spec, { ...base, hasUnresolvedMembershipAppeal: true }) ===
+      "Review request already submitted - waiting for agency response.",
+    "Gate 1: feed-derived unresolved appeal blocks with the same toast",
+  );
+  assert(
+    spec.steps.map((s) => s.id).join(",") === "fields,review" &&
+      spec.confirmLabel === "Send request",
+    "membership review: Profile C message-plus-review shape",
+  );
+  assert(
+    GATE_REGISTRY.membership_review_request.gate1.map((c) => c.id).join(",") ===
+      "membership-review-status,membership-review-pending",
+    "Gate 1: standing runs before pending",
+  );
+}
 assert(
-  resolveStaleViewToast(GATE_REGISTRY.cancel_join, "join_request", "Acme") === null,
+  resolveStaleViewToast(GATE_REGISTRY.cancel_join, "join_request", "Acme", true) === null,
   "stale-view: non-C actions fall back to server-verbatim",
 );
 

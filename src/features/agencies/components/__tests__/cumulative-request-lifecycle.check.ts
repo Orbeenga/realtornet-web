@@ -6,9 +6,12 @@
  */
 import {
   resolveCumulativeRequestLifecycleTimeline,
+  resolveExpiredNarrativeTimeline,
+  resolveExpiredPairBadgeStatus,
   timelineEntryKey,
   type CumulativeRequestMatch,
 } from "../membershipHistory";
+import type { MembershipTimelineEntry } from "@/types";
 
 let failures = 0;
 function assert(condition: boolean, message: string) {
@@ -139,7 +142,12 @@ assert(
 
 // 9. Timeline keys stay unique without backend ids (null-decided_at cancel
 //    shares its submitted anchor's timestamp and must not collide).
-assert(timelineEntryKey({ id: 7, source_type: "audit_event", timestamp: "2026-09-02T10:00:00Z" }) === "7", "id-carrying entries key on the id");
+assert(timelineEntryKey({ id: 7, source_type: "audit_event", timestamp: "2026-09-02T10:00:00Z" }) === "audit_event:7", "id-carrying entries key on source-qualified id, never bare id (U-033 collision)");
+assert(
+  timelineEntryKey({ id: 7, source_type: "audit_event", timestamp: "2026-09-02T10:00:00Z" }) !==
+    timelineEntryKey({ id: 7, source_type: "join_request", timestamp: "2026-09-02T10:00:00Z" }),
+  "same id from different sources produces distinct keys",
+);
 const anchorKey = timelineEntryKey({ source_type: "join_request", timestamp: "2026-09-10T10:00:00Z" });
 const decisionKey = timelineEntryKey({ source_type: "audit_event", action: "cancelled", timestamp: "2026-09-10T10:00:00Z" });
 assert(anchorKey !== decisionKey, "same-timestamp anchor/decision rows get distinct keys");
@@ -180,6 +188,231 @@ const rejectedNoSynthesize = resolveCumulativeRequestLifecycleTimeline(
 assert(
   rejectedNoSynthesize.entries.every((e) => e.action !== "reconsideration_requested"),
   "emitter never synthesizes appeal rows",
+);
+
+// U-054 Expired conversion (U-022d shape): reactivation sub-events ride
+// narrative_text verbatim; submitted/expired render canonical. Approved
+// and downstream membership moments never emit here (U-054 §2 scope).
+const narrativeRows = resolveExpiredNarrativeTimeline(
+  {
+    status: "approved",
+    submitted_at: "2026-09-01T10:00:00Z",
+    created_at: "2026-09-01T10:00:00Z",
+    originally_expired_at: "2026-09-05T10:00:00Z",
+    reactivation_requested_at: "2026-09-06T10:00:00Z",
+    reactivation_requested_by: 7,
+    reactivation_accepted_at: "2026-09-07T10:00:00Z",
+    decided_at: "2026-09-08T10:00:00Z",
+    agency_id: 42,
+    agency_name: "Staging Test Agency",
+    user_id: 7,
+    seeker_name: "Zed",
+  },
+  { viewerUserId: 7, viewerIsApplicant: true },
+);
+assert(
+  narrativeRows.map((e) => e.action ?? "submitted").join(",") ===
+    "submitted,expired,reactivation_requested,reactivation_accepted" &&
+    narrativeRows.filter((e) => e.narrative_text != null).length === 2 &&
+    narrativeRows.find((e) => e.action === "reactivation_requested")?.narrative_text ===
+      "You requested to reactivate application" &&
+    narrativeRows.every((e) => e.agency_id === 42 && e.user_id === 7),
+  "expired rows scope to the expired lifecycle with U-022d narrative wins",
+);
+assert(
+  resolveExpiredNarrativeTimeline(
+    {
+      status: "expired",
+      submitted_at: "2026-09-01T10:00:00Z",
+      created_at: "2026-09-01T10:00:00Z",
+      originally_expired_at: "2026-09-05T10:00:00Z",
+      reapplied_from_request_id: 9,
+      agency_id: 42,
+      user_id: 7,
+    },
+    { viewerUserId: 7, viewerIsApplicant: true },
+  ).find((e) => e.source_type === "join_request")?.reapplied_from_request_id === 9,
+  "expired submitted anchor forwards reapply lineage (renders Application reapplied)",
+);
+
+// Expired pair header badge (finality rule, staging finding 3): the
+// badge is ALWAYS "expired" — it never follows the pair's live record.
+// A later accept/approval is downstream record (ambient + row), never
+// the badge. Supersedes the earlier live-record badge.
+assert(
+  resolveExpiredPairBadgeStatus() === "expired",
+  "expired pair badge is the finality label, unconditionally",
+);
+
+// U-055 multipath exclusion: superseded rows keep their audit rows but
+// never count as rejections, carry no machine reason, and annotate
+// their resolution for the tier notice.
+const SUPERSEDED_REASON = "Auto-closed: membership resolved through another path.";
+const mixedRejected = resolveCumulativeRequestLifecycleTimeline(
+  [
+    request({ join_request_id: 70, status: "rejected", rejection_reason: "No fit", decided_at: "2026-09-02T10:00:00Z" }),
+    request({
+      join_request_id: 71,
+      status: "rejected",
+      rejection_reason: SUPERSEDED_REASON,
+      submitted_at: "2026-09-10T10:00:00Z",
+      created_at: "2026-09-10T10:00:00Z",
+      decided_at: "2026-09-11T10:00:00Z",
+      reactivation_requested_at: "2026-09-10T12:00:00Z",
+    }),
+  ],
+  { kind: "rejected" },
+);
+assert(mixedRejected.terminal === false, "superseded second rejection stays non-terminal");
+assert(
+  mixedRejected.hasReturningAppealRejection === false,
+  "superseded rows never trip the returning-appeal flag",
+);
+const supersededRow = mixedRejected.entries.find((e) => e.action === "rejected" && e.timestamp === "2026-09-11T10:00:00Z");
+assert(supersededRow?.reason == null, "superseded decision row suppresses the machine reason");
+assert(
+  (supersededRow as { multipathResolution?: string }).multipathResolution === "accepted",
+  "superseded decision row annotates its resolution",
+);
+assert(
+  mixedRejected.entries.filter((e) => e.source_type === "join_request").length === 2,
+  "superseded cycles keep their submitted anchors",
+);
+const cancelledImmune = resolveCumulativeRequestLifecycleTimeline(
+  [
+    request({ join_request_id: 72, status: "cancelled", decided_at: "2026-09-02T10:00:00Z" }),
+    request({
+      join_request_id: 73,
+      status: "rejected",
+      rejection_reason: SUPERSEDED_REASON,
+      submitted_at: "2026-09-10T10:00:00Z",
+      created_at: "2026-09-10T10:00:00Z",
+      decided_at: "2026-09-11T10:00:00Z",
+    }),
+  ],
+  { kind: "cancelled" },
+);
+assert(
+  cancelledImmune.entries.every((e) => (e as { multipathResolution?: string }).multipathResolution == null),
+  "superseded rejected rows never enter cancelled lineage",
+);
+// Machine-code closes (SYS_CLOSE:*) exclude exactly like the prose
+// pair: never a real rejection, reason suppressed, resolution
+// annotated for the tier notice.
+const codeClosed = resolveCumulativeRequestLifecycleTimeline(
+  [
+    request({ join_request_id: 74, status: "rejected", rejection_reason: "No fit", decided_at: "2026-09-02T10:00:00Z" }),
+    request({
+      join_request_id: 75,
+      status: "rejected",
+      rejection_reason: "SYS_CLOSE:JOIN_APPROVE",
+      submitted_at: "2026-09-10T10:00:00Z",
+      created_at: "2026-09-10T10:00:00Z",
+      decided_at: "2026-09-11T10:00:00Z",
+    }),
+  ],
+  { kind: "rejected" },
+);
+const codeClosedRow = codeClosed.entries.find((e) => e.action === "rejected" && e.timestamp === "2026-09-11T10:00:00Z");
+assert(
+  codeClosed.terminal === false &&
+    codeClosedRow?.reason == null &&
+    (codeClosedRow as { multipathResolution?: string }).multipathResolution === "approved",
+  "code-closed joins never count as real rejections",
+);
+// Extension codes (REINSTATE/BLOCK) exclude exactly like the original
+// pair: never a real rejection, reason suppressed, resolution
+// annotated for the tier notice.
+const extensionClosed = resolveCumulativeRequestLifecycleTimeline(
+  [
+    request({ join_request_id: 76, status: "rejected", rejection_reason: "No fit", decided_at: "2026-09-02T10:00:00Z" }),
+    request({
+      join_request_id: 77,
+      status: "rejected",
+      rejection_reason: "SYS_CLOSE:REINSTATE",
+      submitted_at: "2026-09-10T10:00:00Z",
+      created_at: "2026-09-10T10:00:00Z",
+      decided_at: "2026-09-11T10:00:00Z",
+    }),
+    request({
+      join_request_id: 78,
+      status: "rejected",
+      rejection_reason: "SYS_CLOSE:BLOCK",
+      submitted_at: "2026-09-12T10:00:00Z",
+      created_at: "2026-09-12T10:00:00Z",
+      decided_at: "2026-09-13T10:00:00Z",
+    }),
+  ],
+  { kind: "rejected" },
+);
+const reinstatedRow = extensionClosed.entries.find((e) => e.action === "rejected" && e.timestamp === "2026-09-11T10:00:00Z");
+const blockedRow = extensionClosed.entries.find((e) => e.action === "rejected" && e.timestamp === "2026-09-13T10:00:00Z");
+assert(
+  extensionClosed.terminal === false &&
+    reinstatedRow?.reason == null &&
+    (reinstatedRow as { multipathResolution?: string }).multipathResolution === "reinstated" &&
+    blockedRow?.reason == null &&
+    (blockedRow as { multipathResolution?: string }).multipathResolution === "blocked",
+  "reinstate/block-closed joins never count as real rejections",
+);
+
+// 12. Declined-appeal terminality (re-appeal follow-up, U-034b): the
+// backend 400s a second appeal per origin, so a declined appeal on
+// any origin terminalizes the card (Reconsider CTA hides with it).
+// Matched on the raw feed — machine-closed rows count, other pairs
+// and undecided appeals never do. No feed means no signal.
+function feedEntry(partial: Partial<MembershipTimelineEntry> & { id: number }): MembershipTimelineEntry {
+  return {
+    source_type: "audit_event",
+    author_role: "agency",
+    timestamp: "2026-09-06T10:00:00Z",
+    agency_id: 42,
+    user_id: 7,
+    ...partial,
+  } as MembershipTimelineEntry;
+}
+const declinedOrigin = [request({ join_request_id: 80, status: "rejected", decided_at: "2026-09-02T10:00:00Z" })];
+const declinedFeed = [
+  feedEntry({ id: 81, source_type: "review_request", author_role: "seeker", timestamp: "2026-09-03T10:00:00Z", join_request_id: 80 }),
+  feedEntry({ id: 82, action: "review_declined", timestamp: "2026-09-04T10:00:00Z", reason: "No fit" }),
+];
+const declined = resolveCumulativeRequestLifecycleTimeline(declinedOrigin, { kind: "rejected" }, {
+  historyFeed: declinedFeed,
+  pair: { agency_id: 42, user_id: 7 },
+});
+assert(
+  declined.terminal === true && declined.hasDeclinedAppeal === true,
+  "declined appeal on the origin terminalizes (CTA hides)",
+);
+assert(
+  resolveCumulativeRequestLifecycleTimeline(declinedOrigin, { kind: "rejected" }, {
+    historyFeed: [
+      feedEntry({ id: 83, source_type: "review_request", author_role: "seeker", timestamp: "2026-09-03T10:00:00Z", join_request_id: 80 }),
+      feedEntry({ id: 84, action: "review_declined", timestamp: "2026-09-04T10:00:00Z", reason: "SYS_CLOSE:JOIN_APPROVE" }),
+    ],
+    pair: { agency_id: 42, user_id: 7 },
+  }).terminal === true &&
+    resolveCumulativeRequestLifecycleTimeline(declinedOrigin, { kind: "rejected" }, {
+      historyFeed: [
+        feedEntry({ id: 85, source_type: "review_request", author_role: "seeker", timestamp: "2026-09-03T10:00:00Z", join_request_id: 80, reason: "SYS_CLOSE:JOIN_APPROVE" }),
+      ],
+      pair: { agency_id: 42, user_id: 7 },
+    }).terminal === true,
+  "machine-closed declines and appeals count (raw feed, R1)",
+);
+assert(
+  resolveCumulativeRequestLifecycleTimeline(declinedOrigin, { kind: "rejected" }, {
+    historyFeed: [
+      feedEntry({ id: 86, source_type: "review_request", author_role: "seeker", timestamp: "2026-09-03T10:00:00Z", join_request_id: 80 }),
+    ],
+    pair: { agency_id: 42, user_id: 7 },
+  }).terminal === false &&
+    resolveCumulativeRequestLifecycleTimeline(declinedOrigin, { kind: "rejected" }, {
+      historyFeed: declinedFeed,
+      pair: { agency_id: 42, user_id: 999 },
+    }).terminal === false &&
+    resolveCumulativeRequestLifecycleTimeline(declinedOrigin, { kind: "rejected" }).terminal === false,
+  "undecided appeals, other pairs, and missing feeds stay non-terminal",
 );
 
 if (failures > 0) {

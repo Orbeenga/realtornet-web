@@ -90,6 +90,29 @@ assert(unresolvedRequest?.reviewResolution === undefined, "unresolved request ro
 const resolvedRequest = requestRow as { reviewResolution?: string } | undefined;
 assert(resolvedRequest?.reviewResolution === "reinstated", "resolved request row is annotated as reinstated");
 
+// 6. Machine closes are History-only: marker-carrying review rows and
+//    resolution rows leave the Revoked tab; human rows still ride.
+const machineFixture: MembershipTimelineEntry[] = [
+  entry({ id: 11, action: "revoked", timestamp: "2026-08-10T10:00:00Z", reason: "Policy violation" }),
+  entry({
+    id: 12,
+    source_type: "review_request",
+    action: undefined,
+    timestamp: "2026-08-16T10:00:00Z",
+    reason: "SYS_CLOSE:BLOCK",
+  }),
+  entry({ id: 13, action: "review_declined", timestamp: "2026-08-21T10:00:00Z", reason: "SYS_CLOSE:BLOCK" }),
+  entry({ id: 14, action: "review_declined", timestamp: "2026-08-22T10:00:00Z", reason: "Not a fit" }),
+];
+const machineRows = getRevokedMembershipHistory(machineFixture, match, { includeReviewRequests: true });
+assert(
+  machineRows.some((r) => r.id === 11) &&
+    !machineRows.some((r) => r.id === 12) &&
+    !machineRows.some((r) => r.id === 13) &&
+    machineRows.some((r) => r.id === 14),
+  "machine review and resolution rows leave; human rows ride",
+);
+
 if (failures > 0) {
   console.error(`\n${failures} assertion(s) failed`);
   process.exit(1);

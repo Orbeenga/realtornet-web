@@ -1,14 +1,25 @@
 /**
- * Timeline label regression check (F2, U-017 extension; verb rule U-053):
- * join_request rows carrying reapplied_from_request_id render "Reapplied"
- * instead of "Submitted"; agency decisions render Approved (+ origin stem),
- * invitation origin renders Accepted, restoration renders Reinstated; legacy
- * machine reasons never render as messages. All other shapes keep their
- * canonical labels.
+ * Timeline label regression check (F2, U-017 extension; verb rule U-053;
+ * two-word artifact addendum): lifecycle verbs carry their artifact
+ * qualifier (Application submitted/expired/approved, Invitation sent/
+ * expired/accepted). Join_request rows carrying reapplied_from_request_id
+ * render "Application reapplied"; agency decisions render Application
+ * approved (+ origin stem); restoration renders Reinstated; machine
+ * closures render Invitation/Application/Appeal/Review/Rejoin/Membership auto-closed;
+ * reactivation rows
+ * qualify by artifact outside parent tabs (Invitation vs Application
+ * reactivation requested/accepted/rejected, Invitation vs Application
+ * reactivated) and render bare under a scope; legacy machine reasons
+ * never render as messages. All other shapes keep canonical labels.
  *
  * Run: pnpm exec tsx src/features/agencies/components/__tests__/timeline-labels.check.ts
  */
-import { resolveTimelineLabel } from "../MembershipHistoryList";
+import {
+  resolveAgencyHref,
+  resolveHistoryReasonText,
+  resolvePersonProfileHref,
+  resolveTimelineLabel,
+} from "../MembershipHistoryList";
 import {
   annotateApprovalOrigins,
   resolveApprovalOrigin,
@@ -35,18 +46,18 @@ function entry(partial: Record<string, unknown>): MembershipTimelineEntry {
 }
 
 assert(
-  resolveTimelineLabel(entry({ source_type: "join_request" })) === "Submitted",
-  "first submission stays Submitted",
+  resolveTimelineLabel(entry({ source_type: "join_request" })) === "Application submitted",
+  "first submission reads Application submitted",
 );
 assert(
   resolveTimelineLabel(entry({ source_type: "join_request", reapplied_from_request_id: null })) ===
-    "Submitted",
-  "explicit null reapplied marker stays Submitted",
+    "Application submitted",
+  "explicit null reapplied marker reads Application submitted",
 );
 assert(
   resolveTimelineLabel(entry({ source_type: "join_request", reapplied_from_request_id: 12 })) ===
-    "Reapplied",
-  "reapply submission renders Reapplied",
+    "Application reapplied",
+  "reapply submission renders Application reapplied",
 );
 assert(
   resolveTimelineLabel(entry({ source_type: "join_request", action: "cancelled" })) === "Cancelled",
@@ -66,14 +77,14 @@ assert(
   "unknown shape still falls back to Event",
 );
 
-// U-053 verb rule: agency-decides renders Approved (+ stem), never bare Accepted.
+// U-053 verb rule: agency-decides renders Application approved (+ stem), never Accepted.
 assert(
-  resolveTimelineLabel(entry({ source_type: "audit_event", action: "joined" })) === "Approved",
-  "origin-less joined renders bare Approved (fresh default)",
+  resolveTimelineLabel(entry({ source_type: "audit_event", action: "joined" })) === "Application approved",
+  "origin-less joined renders Application approved (fresh default)",
 );
 assert(
-  resolveTimelineLabel(entry({ source_type: "audit_event", action: "approved" })) === "Approved",
-  "origin-less approved renders bare Approved",
+  resolveTimelineLabel(entry({ source_type: "audit_event", action: "approved" })) === "Application approved",
+  "origin-less approved renders Application approved",
 );
 assert(
   resolveTimelineLabel(
@@ -84,8 +95,8 @@ assert(
 assert(
   resolveTimelineLabel(
     entry({ source_type: "audit_event", action: "joined", approvalOrigin: "reactivation" }),
-  ) === "Reactivation approved",
-  "reactivation origin renders Reactivation approved",
+  ) === "Application reactivation approved",
+  "reactivation origin renders Application reactivation approved",
 );
 assert(
   resolveTimelineLabel(
@@ -96,8 +107,8 @@ assert(
 assert(
   resolveTimelineLabel(
     entry({ source_type: "audit_event", action: "joined", invitation_id: 7 }),
-  ) === "Accepted",
-  "invitation origin renders Accepted",
+  ) === "Invitation accepted",
+  "invitation origin renders Invitation accepted",
 );
 assert(
   resolveTimelineLabel(entry({ source_type: "audit_event", action: "reinstated" })) ===
@@ -189,6 +200,273 @@ assert(!isLegacyMachineReason(""), "suppress: empty passes through");
 assert(
   !isLegacyMachineReason("agency reapply approved"),
   "suppress: matching is exact (case-sensitive)",
+);
+
+// Invitation lifecycle actions render through the generic verb mapping —
+// the Withdrawn-tab column timeline and decision rows depend on these.
+assert(
+  resolveTimelineLabel(entry({ source_type: "audit_event", action: "sent" })) === "Invitation sent",
+  "invitation sent renders Invitation sent",
+);
+assert(
+  resolveTimelineLabel(entry({ source_type: "audit_event", action: "withdrawn" })) === "Withdrawn",
+  "invitation withdrawn renders Withdrawn",
+);
+assert(
+  resolveTimelineLabel(entry({ source_type: "audit_event", action: "expired" })) === "Application expired",
+  "expired without invitation context renders Application expired",
+);
+assert(
+  resolveTimelineLabel(entry({ source_type: "audit_event", action: "expired", invitation_id: 7 })) ===
+    "Invitation expired",
+  "expired with invitation context renders Invitation expired",
+);
+assert(
+  resolveTimelineLabel(entry({ source_type: "audit_event", action: "interest_expressed" })) ===
+    "Interest expressed",
+  "interest expressed renders Interest expressed",
+);
+assert(
+  resolveTimelineLabel(entry({ source_type: "audit_event", action: "reactivation_requested" })) ===
+    "Application reactivation requested",
+  "request without invitation context renders Application reactivation requested",
+);
+assert(
+  resolveTimelineLabel(entry({ source_type: "audit_event", action: "reactivation_requested", invitation_id: 9 })) ===
+    "Invitation reactivation requested",
+  "request with invitation context renders Invitation reactivation requested",
+);
+assert(
+  resolveTimelineLabel(entry({ source_type: "audit_event", action: "reactivation_accepted" })) ===
+    "Application reactivation accepted",
+  "accept row without invitation context renders Application reactivation accepted",
+);
+assert(
+  resolveTimelineLabel(entry({ source_type: "audit_event", action: "reactivation_accepted", invitation_id: 9 })) ===
+    "Invitation reactivation accepted",
+  "accept row with invitation context renders Invitation reactivation accepted",
+);
+assert(
+  resolveTimelineLabel(entry({ source_type: "audit_event", action: "reactivation_rejected" })) ===
+    "Application reactivation rejected",
+  "declined interest without invitation context renders Application reactivation rejected",
+);
+assert(
+  resolveTimelineLabel(entry({ source_type: "audit_event", action: "reactivation_rejected", invitation_id: 9 })) ===
+    "Invitation reactivation rejected",
+  "declined interest with invitation context renders Invitation reactivation rejected",
+);
+assert(
+  resolveTimelineLabel(entry({ source_type: "audit_event", action: "reactivated" })) ===
+    "Application reactivated",
+  "reactivated without invitation context renders Application reactivated",
+);
+assert(
+  resolveTimelineLabel(entry({ source_type: "audit_event", action: "reactivated", invitation_id: 9 })) ===
+    "Invitation reactivated",
+  "reactivated with invitation context renders Invitation reactivated",
+);
+assert(
+  resolveTimelineLabel(entry({ source_type: "audit_event", action: "rejected" })) === "Rejected",
+  "invitation rejected renders Rejected",
+);
+assert(
+  resolveTimelineLabel(entry({ source_type: "audit_event", action: "applied" })) === "Applied",
+  "subsequent application renders Applied",
+);
+
+// Header link targets (Rule 20): one resolver per entity. Missing ids
+// yield nothing (plain or mailto name), never a broken link.
+assert(resolveAgencyHref(467) === "/agencies/467", "agency id resolves its page");
+assert(resolveAgencyHref(null) === undefined, "missing agency id yields no link");
+assert(resolvePersonProfileHref(11) === "/agents/11", "profile id resolves its page");
+assert(resolvePersonProfileHref(undefined) === undefined, "missing profile yields no link");
+assert(
+  resolveTimelineLabel(
+    entry({ source_type: "audit_event", action: "joined", invitation_id: 9, user_id: 7, actor_id: 2 }),
+  ) === "Restored",
+  "queue-accepted interest renders Restored",
+);
+assert(
+  resolveTimelineLabel(
+    entry({ source_type: "audit_event", action: "joined", invitation_id: 9, user_id: 7, actor_id: 7 }),
+  ) === "Invitation accepted",
+  "self-accepted invitation stays Invitation accepted",
+);
+assert(
+  resolveTimelineLabel(entry({ source_type: "audit_event", action: "joined", invitation_id: 9 })) ===
+    "Invitation accepted",
+  "unknown actor falls through to Invitation accepted",
+);
+// Machine closures (U-055): close actions carrying the multipath
+// marker render auto-closed, qualified by artifact — invitation
+// closes withdraw, application closes reject or decline. Human
+// closes keep their canonical labels.
+assert(
+  resolveTimelineLabel(entry({ source_type: "audit_event", action: "withdrawn", reason: "SYS_CLOSE:INVITE_ACCEPT" })) ===
+    "Invitation auto-closed",
+  "coded invitation close renders Invitation auto-closed",
+);
+assert(
+  resolveTimelineLabel(entry({ source_type: "audit_event", action: "withdrawn", reason: "Auto-closed: membership resolved through another path." })) ===
+    "Invitation auto-closed",
+  "prose invitation close renders Invitation auto-closed",
+);
+assert(
+  resolveTimelineLabel(entry({ source_type: "audit_event", action: "rejected", reason: "SYS_CLOSE:JOIN_APPROVE" })) ===
+    "Application auto-closed",
+  "coded application close renders Application auto-closed",
+);
+assert(
+  resolveTimelineLabel(entry({ source_type: "audit_event", action: "declined", reason: "SYS_CLOSE:JOIN_APPROVE" })) ===
+    "Declined",
+  "bare declined renders the generic verb (no such audit action exists)",
+);
+assert(
+  resolveTimelineLabel(entry({ source_type: "audit_event", action: "reactivation_rejected", invitation_id: 9, reason: "SYS_CLOSE:INVITE_ACCEPT" })) ===
+    "Invitation auto-closed",
+  "coded invitation reactivation decline renders Invitation auto-closed",
+);
+assert(
+  resolveTimelineLabel(entry({ source_type: "audit_event", action: "reactivation_rejected", reason: "SYS_CLOSE:JOIN_APPROVE" })) ===
+    "Application auto-closed",
+  "coded join reactivation decline renders Application auto-closed",
+);
+assert(
+  resolveTimelineLabel(entry({ source_type: "audit_event", action: "review_declined", reason: "SYS_CLOSE:BLOCK", closeWording: "appeal" })) ===
+    "Appeal auto-closed",
+  "suspended appeal close renders Appeal auto-closed",
+);
+assert(
+  resolveTimelineLabel(entry({ source_type: "audit_event", action: "review_declined", reason: "SYS_CLOSE:BLOCK", closeWording: "review" })) ===
+    "Review auto-closed",
+  "revoked appeal close renders Review auto-closed",
+);
+assert(
+  resolveTimelineLabel(entry({ source_type: "audit_event", action: "review_declined", reason: "SYS_CLOSE:BLOCK", closeWording: "rejoin" })) ===
+    "Rejoin auto-closed",
+  "left appeal close renders Rejoin auto-closed",
+);
+assert(
+  resolveTimelineLabel(entry({ source_type: "audit_event", action: "review_declined", reason: "SYS_CLOSE:BLOCK", closeWording: "membership" })) ===
+    "Membership auto-closed",
+  "blocked appeal close keeps terminal Membership auto-closed",
+);
+assert(
+  resolveTimelineLabel(entry({ source_type: "audit_event", action: "review_declined", reason: "SYS_CLOSE:JOIN_APPROVE" })) ===
+    "Application auto-closed",
+  "unannotated review close defaults to Application auto-closed",
+);
+assert(
+  resolveTimelineLabel(entry({ source_type: "audit_event", action: "withdrawn", reason: "Agency withdrew the invitation" })) ===
+    "Withdrawn",
+  "human withdraw keeps Withdrawn",
+);
+assert(
+  resolveTimelineLabel(entry({ source_type: "audit_event", action: "rejected", reason: "No fit" })) ===
+    "Rejected",
+  "human rejection keeps Rejected",
+);
+// Reactivation accepted (staging findings a/c): an accept landing
+// strictly after its invitation's reactivation request is named for
+// the reactivation it resolves — whoever acted. Three words: two
+// reactivation lifecycles share History, so the bare form is
+// ambiguous outside its parent tab. Annotated upstream.
+assert(
+  resolveTimelineLabel(entry({ source_type: "audit_event", action: "joined", invitation_id: 9, reactivationAccepted: true })) ===
+    "Invitation reactivation accepted",
+  "accept after a reactivation request renders Invitation reactivation accepted",
+);
+assert(
+  resolveTimelineLabel(entry({ source_type: "audit_event", action: "joined", invitation_id: 9, user_id: 7, actor_id: 2, reactivationAccepted: true })) ===
+    "Invitation reactivation accepted",
+  "reactivation naming beats the queue-accept Restored branch",
+);
+assert(
+  resolveTimelineLabel(entry({ source_type: "audit_event", action: "approved", invitation_id: 9, reactivationAccepted: true })) ===
+    "Invitation reactivation accepted",
+  "approved-action accepts share the reactivation naming",
+);
+// Ambient label scope: reactivation rows render bare inside their
+// parent tab and artifact-qualified outside it. Omitted scope means
+// mixed (unknown surfaces stay unambiguous); every other label is
+// scope-independent.
+assert(
+  resolveTimelineLabel(entry({ source_type: "audit_event", action: "reactivation_requested", invitation_id: 9 }), "invitation") ===
+    "Reactivation requested",
+  "scoped invitation request renders bare",
+);
+assert(
+  resolveTimelineLabel(entry({ source_type: "audit_event", action: "reactivation_requested" }), "application") ===
+    "Reactivation requested",
+  "scoped application request renders bare",
+);
+assert(
+  resolveTimelineLabel(entry({ source_type: "audit_event", action: "reactivation_accepted", invitation_id: 9 }), "invitation") ===
+    "Reactivation accepted",
+  "scoped invitation accept renders bare",
+);
+assert(
+  resolveTimelineLabel(entry({ source_type: "audit_event", action: "joined", invitation_id: 9, reactivationAccepted: true }), "invitation") ===
+    "Reactivation accepted",
+  "scoped annotated accept renders bare",
+);
+assert(
+  resolveTimelineLabel(entry({ source_type: "audit_event", action: "reactivation_requested", invitation_id: 9 }), null) ===
+    "Invitation reactivation requested",
+  "explicit null scope qualifies like omitted scope",
+);
+assert(
+  resolveTimelineLabel(entry({ source_type: "audit_event", action: "joined" }), "invitation") === "Application approved" &&
+    resolveTimelineLabel(entry({ source_type: "audit_event", action: "expired", invitation_id: 7 }), "application") === "Invitation expired",
+  "non-reactivation labels ignore scope",
+);
+assert(
+  resolveTimelineLabel(entry({ source_type: "audit_event", action: "reactivation_rejected", invitation_id: 9 }), "invitation") ===
+    "Reactivation rejected",
+  "scoped declined interest renders bare",
+);
+assert(
+  resolveTimelineLabel(entry({ source_type: "audit_event", action: "reactivated", invitation_id: 9 }), "invitation") ===
+    "Reactivated",
+  "scoped reactivated renders bare",
+);
+// History reason lines: markers map on close entries only; the same
+// marker on human request rows suppresses (never merged); legacy
+// suppresses; persons render raw.
+const reasonFeed = [
+  entry({ source_type: "audit_event", action: "withdrawn", reason: "SYS_CLOSE:INVITE_ACCEPT" }),
+];
+assert(
+  resolveHistoryReasonText(reasonFeed[0] as MembershipTimelineEntry, reasonFeed as MembershipTimelineEntry[]) ===
+    "Membership resolved through accepted invitation",
+  "marker on a close entry maps to the resolving path",
+);
+assert(
+  resolveHistoryReasonText(
+    entry({ source_type: "review_request", action: "review_requested", reason: "SYS_CLOSE:JOIN_APPROVE" }),
+    [],
+  ) === null,
+  "marker on a human request row suppresses",
+);
+assert(
+  resolveHistoryReasonText(entry({ source_type: "audit_event", action: "joined", reason: "SYS_CLOSE:JOIN_APPROVE" }), []) ===
+    null,
+  "marker on a non-close audit row suppresses",
+);
+assert(
+  resolveHistoryReasonText(entry({ source_type: "audit_event", action: "withdrawn", reason: "Agency withdrew" }), []) ===
+    "Agency withdrew",
+  "person reasons render raw",
+);
+assert(
+  resolveHistoryReasonText(entry({ source_type: "audit_event", action: "withdrawn", reason: "Agency invitation accepted" }), []) ===
+    null,
+  "legacy machine reasons suppress",
+);
+assert(
+  resolveHistoryReasonText(entry({ source_type: "audit_event", action: "withdrawn" }), []) === null,
+  "missing reason suppresses",
 );
 
 if (failures > 0) {
