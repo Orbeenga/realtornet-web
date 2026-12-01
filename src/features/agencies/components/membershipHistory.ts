@@ -73,6 +73,29 @@ export function isPairActive(membershipStatus: string | null | undefined): boole
    sentence; inactive pairs return null so lifecycle ambients render.
    Every record-tab ambient with a standing flip funnels through this —
    nothing branches win-vs-standing inline. */
+/* Membership-standing ambient lives HERE ONLY (one funnel — the
+   join/invitation standing flip, extended to seeker membership
+   cards). Active pairs read the member sentence; every other
+   standing returns null so the tab's own lifecycle content speaks
+   (a membership card never names an application win — the timeline
+   below already shows the how). Suspended/Revoked/Left call this;
+   Blocked (terminal notice), Active (redundant), History (mixed),
+   and agency tabs (standing already header-visible) stay out. */
+export function resolveMembershipStandingAmbient(input: {
+  membershipStatus: string | null | undefined;
+  viewerIsApplicant: boolean;
+  agencyName?: string | null;
+  seekerName?: string | null;
+}): { text: string; tone: AmbientTextTone } | null {
+  return resolveActivePairAmbient({
+    pairActive: isPairActive(input.membershipStatus),
+    downstream: [],
+    viewerIsApplicant: input.viewerIsApplicant,
+    agencyName: input.agencyName,
+    seekerName: input.seekerName,
+  });
+}
+
 export function resolveActivePairAmbient(input: {
   pairActive: boolean;
   downstream: MembershipTimelineEntry[];

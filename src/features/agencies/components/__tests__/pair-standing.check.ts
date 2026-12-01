@@ -12,6 +12,7 @@ import {
   getApprovedRequestCycleHistory,
   isPairActive,
   resolveActivePairAmbient,
+  resolveMembershipStandingAmbient,
 } from "../membershipHistory";
 import { resolvePairAmbient } from "@/lib/membership-lifecycle-messages";
 import type { MembershipTimelineEntry } from "@/types";
@@ -205,6 +206,25 @@ assert(
 assert(
   resolveActivePairAmbient({ pairActive: false, downstream: [], pairResolution: "approved", viewerIsApplicant: true, agencyName: "Beta" }) === null,
   "inactive pairs ignore the verdict and fall through",
+);
+
+// 7. Membership-standing funnel: active rows read the member sentence
+//    (both viewers); every other standing — and missing data —
+//    returns null so the tab's lifecycle content speaks.
+assert(
+  resolveMembershipStandingAmbient({ membershipStatus: "active", viewerIsApplicant: true, agencyName: "Beta" })?.text ===
+    "You are now a member of Beta." &&
+    resolveMembershipStandingAmbient({ membershipStatus: "active", viewerIsApplicant: false, seekerName: "Zed" })?.text ===
+      "Zed is now a member.",
+  "active membership rows read the member sentence",
+);
+assert(
+  resolveMembershipStandingAmbient({ membershipStatus: "suspended", viewerIsApplicant: true, agencyName: "Beta" }) === null &&
+    resolveMembershipStandingAmbient({ membershipStatus: "revoked", viewerIsApplicant: true, agencyName: "Beta" }) === null &&
+    resolveMembershipStandingAmbient({ membershipStatus: "left", viewerIsApplicant: true, agencyName: "Beta" }) === null &&
+    resolveMembershipStandingAmbient({ membershipStatus: "blocked", viewerIsApplicant: true, agencyName: "Beta" }) === null &&
+    resolveMembershipStandingAmbient({ membershipStatus: null, viewerIsApplicant: true, agencyName: "Beta" }) === null,
+  "non-active and missing standings render no ambient",
 );
 
 if (failures > 0) {

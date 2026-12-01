@@ -44,6 +44,7 @@ import {
   resolveInvitationMultipathResolution,
   resolveJoinCardPairResolution,
   resolveJoinExpiredPairResolution,
+  resolveMembershipStandingAmbient,
   resolveRejectedInvitationTimeline,
   resolveRowAmbientResolution,
   type ApprovalOriginRow,
@@ -1300,6 +1301,16 @@ export function MyJoinRequestsClient() {
                           />
                         );
                       })()}
+                      {(() => {
+                        const ambient = resolveMembershipStandingAmbient({
+                          membershipStatus: membership.status,
+                          viewerIsApplicant: true,
+                          agencyName: membership.agency_name,
+                        });
+                        return ambient ? (
+                          <PairAmbientText text={ambient.text} tone={ambient.tone} size="sm" />
+                        ) : null;
+                      })()}
                       <Button
                         type="button"
                         size="sm"
@@ -1356,6 +1367,16 @@ export function MyJoinRequestsClient() {
                             href={resolveAgencyHref(membership.agency_id)}
                           />
                         );
+                      })()}
+                      {(() => {
+                        const ambient = resolveMembershipStandingAmbient({
+                          membershipStatus: membership.status,
+                          viewerIsApplicant: true,
+                          agencyName: membership.agency_name,
+                        });
+                        return ambient ? (
+                          <PairAmbientText text={ambient.text} tone={ambient.tone} size="sm" />
+                        ) : null;
                       })()}
                       <Button
                         type="button"
@@ -1421,6 +1442,16 @@ export function MyJoinRequestsClient() {
                             href={resolveAgencyHref(membership.agency_id)}
                           />
                         ) : null}
+                        {(() => {
+                          const ambient = resolveMembershipStandingAmbient({
+                            membershipStatus: membership.status,
+                            viewerIsApplicant: true,
+                            agencyName: membership.agency_name,
+                          });
+                          return ambient ? (
+                            <PairAmbientText text={ambient.text} tone={ambient.tone} size="sm" />
+                          ) : null;
+                        })()}
                         {!reinstatementEvent ? (
                           <Button
                             type="button"
