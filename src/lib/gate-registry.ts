@@ -219,11 +219,20 @@ const invitationReactivationPendingCheck: Gate1Check = {
    toasts and the dialog never opens. Absent inputs pass (no signal). */
 const membershipReviewStatusCheck: Gate1Check = {
   id: "membership-review-status",
-  run: (ctx) =>
-    ctx.expectedMembershipStatus != null &&
-    ctx.membershipStatus !== ctx.expectedMembershipStatus
-      ? `This membership is no longer ${ctx.expectedMembershipStatus}.`
-      : null,
+  run: (ctx) => {
+    if (ctx.expectedMembershipStatus == null || ctx.membershipStatus === ctx.expectedMembershipStatus) {
+      return null;
+    }
+    // Copy rule: name the live standing, never the stale state alone —
+    // a bare "no longer X" leaves the user wondering what followed.
+    // Both halves derive from the same context (live lookup); a missing
+    // row honestly reports unverifiable standing instead of guessing.
+    const current =
+      ctx.membershipStatus == null
+        ? "Its current standing could not be verified."
+        : `It is now ${ctx.membershipStatus}.`;
+    return `This membership is no longer ${ctx.expectedMembershipStatus}. ${current}`;
+  },
 };
 
 const membershipReviewPendingCheck: Gate1Check = {

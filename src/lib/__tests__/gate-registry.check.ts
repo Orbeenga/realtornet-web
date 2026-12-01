@@ -819,11 +819,13 @@ assert(
   );
   assert(
     runGate1Checks(spec, { ...base, expectedMembershipStatus: "suspended", membershipStatus: "active" }) ===
-      "This membership is no longer suspended." &&
+      "This membership is no longer suspended. It is now active." &&
       runGate1Checks(spec, { ...base, expectedMembershipStatus: "revoked", membershipStatus: "active" }) ===
-        "This membership is no longer revoked." &&
+        "This membership is no longer revoked. It is now active." &&
+      runGate1Checks(spec, { ...base, expectedMembershipStatus: "revoked", membershipStatus: "suspended" }) ===
+        "This membership is no longer revoked. It is now suspended." &&
       runGate1Checks(spec, { ...base, expectedMembershipStatus: "left", membershipStatus: null }) ===
-        "This membership is no longer left.",
+        "This membership is no longer left. Its current standing could not be verified.",
     "Gate 1: moved-on standing blocks before pending (all three tabs)",
   );
   assert(
