@@ -13,6 +13,7 @@ import {
   getPairStandingDownstreamEvents,
   isPairActive,
   resolveActivePairAmbient,
+  resolveMembershipDecisionToast,
   resolveMembershipStandingAmbient,
 } from "../membershipHistory";
 import { resolvePairAmbient } from "@/lib/membership-lifecycle-messages";
@@ -274,6 +275,20 @@ assert(
     { agency_id: 42, user_id: 7 },
   ).map((e) => e.id).join(",") === "126",
   "selector admits pair audits only (joined/revoked/reinstated)",
+);
+
+// 9. Membership-decision toasts: named member, decision verb, seeker
+// tab pointer (unblock states the restored capability instead).
+assert(
+  resolveMembershipDecisionToast("suspend", "Zed") ===
+    "Zed's membership has been suspended. They can see the reason in their Suspended tab." &&
+    resolveMembershipDecisionToast("revoke", "Zed") ===
+      "Zed's membership has been revoked. They can see the reason in their Revoked tab." &&
+    resolveMembershipDecisionToast("block", "Zed") ===
+      "Zed's membership has been blocked. They can see the reason in their Blocked tab." &&
+    resolveMembershipDecisionToast("unblock", "Zed") ===
+      "Zed's membership has been unblocked. They can now submit a new join request.",
+  "decision toasts name the member, verb, and destination",
 );
 
 if (failures > 0) {

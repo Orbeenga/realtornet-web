@@ -101,6 +101,7 @@ import {
   resolveInviteeHeaderQualifiers,
   resolveJoinCardPairResolution,
   resolveJoinExpiredPairResolution,
+  resolveMembershipDecisionToast,
   resolveMembershipStandingAmbient,
   resolveRejectedInvitationTimeline,
   resolveRowAmbientResolution,
@@ -861,7 +862,7 @@ export function AgencyMembersClient() {
     invoke: (seed, values) =>
       suspendMembership.mutateAsync({ membershipId: seed.membershipId, payload: { reason: values.reason } }),
     title: getMembershipDecisionLabel("suspend"),
-    successToast: "Agent membership suspended. The agent can see the reason in My Agencies.",
+    successToast: (seed) => resolveMembershipDecisionToast("suspend", seed.agentName),
     errorFallback: "Could not update agent membership.",
   });
   const revokeGate = useGatedAction<MembershipDecisionSeed>("revoke_membership", {
@@ -869,7 +870,7 @@ export function AgencyMembersClient() {
     invoke: (seed, values) =>
       revokeMembership.mutateAsync({ membershipId: seed.membershipId, payload: { reason: values.reason } }),
     title: getMembershipDecisionLabel("revoke"),
-    successToast: "Agent membership revoked. The agent can see the reason in My Agencies.",
+    successToast: (seed) => resolveMembershipDecisionToast("revoke", seed.agentName),
     errorFallback: "Could not update agent membership.",
   });
   const blockGate = useGatedAction<MembershipDecisionSeed>("block_membership", {
@@ -878,7 +879,7 @@ export function AgencyMembersClient() {
       blockMembership.mutateAsync({ membershipId: seed.membershipId, payload: { reason: values.reason } }),
     title: getMembershipDecisionLabel("block"),
     typenameTarget: (seed) => seed.agentName,
-    successToast: "Agent membership blocked. The agent can see the reason in My Agencies.",
+    successToast: (seed) => resolveMembershipDecisionToast("block", seed.agentName),
     errorFallback: "Could not update agent membership.",
   });
 
@@ -923,7 +924,7 @@ export function AgencyMembersClient() {
   // (registry step 3) — no bespoke handler. Unblock keeps its handler
   // below (queued as Profile B); restore deleted per U.9.3.
 
-  const handleUnblockMembership = async (membershipId: number) => {
+  const handleUnblockMembership = async (membershipId: number, agentName: string) => {
     const reason = membershipReasons[membershipId]?.trim();
     if (!reason) {
       notify.error(getRequiredDecisionReasonMessage("unblock"));
@@ -931,7 +932,7 @@ export function AgencyMembersClient() {
     }
     try {
       await unblockMembership.mutateAsync({ membershipId, payload: { reason } });
-      notify.success("Agent unblocked. They can now submit a new join request.");
+      notify.success(resolveMembershipDecisionToast("unblock", agentName));
       setMembershipReasons((current) => {
         const next = { ...current };
         delete next[membershipId];
@@ -988,7 +989,7 @@ export function AgencyMembersClient() {
   const handleConfirmMembershipDecision = async () => {
     if (!pendingMembershipDecision) return;
     if (pendingMembershipDecision.action === "unblock") {
-      await handleUnblockMembership(pendingMembershipDecision.membershipId);
+      await handleUnblockMembership(pendingMembershipDecision.membershipId, pendingMembershipDecision.agentName);
     }
     setPendingMembershipDecision(null);
   };

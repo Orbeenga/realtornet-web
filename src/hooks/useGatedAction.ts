@@ -63,15 +63,19 @@ export interface UseGatedActionOpts<Seed> {
   title: string;
   description?: string;
   cancelLabel?: string;
+  successToast: string | ((seed: Seed) => string);
   /* Seed-dependent target: fn form must be seed-pure (see TDZ note).
      Rendered display ALSO needs the JSX-override from gate.seed
      (dialogProps passes "" for the fn form). */
   typenameTarget?: string | ((seed: Seed) => string);
-  successToast: string;
   errorFallback: string;
   onSuccess?: (seed: Seed, result: unknown) => void;
   mapError?: (error: unknown) => string | null;
 }
+
+/* Seed-aware success toasts run in the submit continuation
+   (post-render, via optsRef) — never during render — so the fn form
+   may close over component data without tripping the TDZ rule. */
 
 export interface GatedAction<Seed> {
   attempt: (seed: Seed) => void;
@@ -191,7 +195,8 @@ export function useGatedAction<Seed>(
     void current
       .invoke(activeSeed, trimmed)
       .then((result: unknown) => {
-        notify.success(current.successToast);
+        const toast = current.successToast;
+        notify.success(typeof toast === "function" ? toast(activeSeed) : toast);
         reset();
         current.onSuccess?.(activeSeed, result);
       })

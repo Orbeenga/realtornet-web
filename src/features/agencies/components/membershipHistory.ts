@@ -1940,6 +1940,25 @@ export function resolveInviteTargetVerdict(input: {
   return { proceed: true, refreshed: false };
 }
 
+/* Membership-decision toast copy lives HERE ONLY (one composer —
+   agency suspend/revoke/block/unblock success toasts). Personalized
+   by member name with the seeker-side tab pointer, never the generic
+   "Agent ...". Verbs follow the decision; unblock states the restored
+   capability instead of a tab (no tab receives it). */
+export type MembershipDecisionToastAction = "suspend" | "revoke" | "block" | "unblock";
+
+export function resolveMembershipDecisionToast(
+  action: MembershipDecisionToastAction,
+  agentName: string,
+): string {
+  if (action === "unblock") {
+    return `${agentName}'s membership has been unblocked. They can now submit a new join request.`;
+  }
+  const tab = action === "suspend" ? "Suspended" : action === "revoke" ? "Revoked" : "Blocked";
+  const verb = action === "suspend" ? "suspended" : action === "revoke" ? "revoked" : "blocked";
+  return `${agentName}'s membership has been ${verb}. They can see the reason in their ${tab} tab.`;
+}
+
 /* Shared agency invitation-cycle grouping lives HERE ONLY (canonical
    membershipHistory module, U-054). One group per invitee: stamped rows
    key on invited_user_id, email-only rows on the normalized email.
