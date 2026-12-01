@@ -2556,22 +2556,18 @@ export function AgencyMembersClient() {
                         entity="person"
                         defaultUserDisplayName={agent.display_name || agent.company_name || "Listing agent"}
                         role={agent.user_role}
+                        headerAmbient={resolveMembershipStandingAmbient({
+                          membershipStatus: agent.membership_status,
+                          viewerIsApplicant: false,
+                          seekerName: agent.display_name || agent.company_name || "Listing agent",
+                          downstream: getPairStandingDownstreamEvents(suspendedHistoryQueries[index]?.data ?? [], {
+                            agency_id: agent.agency_id,
+                            user_id: agent.user_id,
+                          }),
+                        })}
+                        headerAmbientSize="xs"
                       />
                     )}
-                    {(() => {
-                      const ambient = resolveMembershipStandingAmbient({
-                        membershipStatus: agent.membership_status,
-                        viewerIsApplicant: false,
-                        seekerName: agent.display_name || agent.company_name || "Listing agent",
-                        downstream: getPairStandingDownstreamEvents(suspendedHistoryQueries[index]?.data ?? [], {
-                          agency_id: agent.agency_id,
-                          user_id: agent.user_id,
-                        }),
-                      });
-                      return ambient ? (
-                        <PairAmbientText text={ambient.text} tone={ambient.tone} size="xs" />
-                      ) : null;
-                    })()}
                     {/* Decision reason captured in the confirmation dialog only —
                         inline input removed (duplicated the dialog's field). */}
                   </div>
@@ -2644,22 +2640,18 @@ export function AgencyMembersClient() {
                         role={agent.user_role}
                         status={formatMembershipStatus(agent.membership_status)}
                         lastSeen={agent.last_login ? fmtTimeAgo(agent.last_login) : undefined}
+                        headerAmbient={resolveMembershipStandingAmbient({
+                          membershipStatus: agent.membership_status,
+                          viewerIsApplicant: false,
+                          seekerName: agent.display_name || agent.company_name || "Listing agent",
+                          downstream: getPairStandingDownstreamEvents(leftHistoryQueries[index]?.data ?? [], {
+                            agency_id: agent.agency_id,
+                            user_id: agent.user_id,
+                          }),
+                        })}
+                        headerAmbientSize="xs"
                       />
                     )}
-                    {(() => {
-                      const ambient = resolveMembershipStandingAmbient({
-                        membershipStatus: agent.membership_status,
-                        viewerIsApplicant: false,
-                        seekerName: agent.display_name || agent.company_name || "Listing agent",
-                        downstream: getPairStandingDownstreamEvents(leftHistoryQueries[index]?.data ?? [], {
-                          agency_id: agent.agency_id,
-                          user_id: agent.user_id,
-                        }),
-                      });
-                      return ambient ? (
-                        <PairAmbientText text={ambient.text} tone={ambient.tone} size="xs" />
-                      ) : null;
-                    })()}
                     {/* Decision reason captured in the confirmation dialog only —
                         inline input removed (duplicated the dialog's field). */}
                   </div>
@@ -2719,23 +2711,20 @@ export function AgencyMembersClient() {
                   qualifiers={historyMemberById.get(agent.user_id)?.qualifiers}
                   href={resolvePersonProfileHref(agent.profile_id)}
                   pendingReviewHighlight
+                  headerAmbient={resolveMembershipStandingAmbient({
+                    membershipStatus: agent.membership_status,
+                    viewerIsApplicant: false,
+                    seekerName: agent.display_name || agent.company_name || "Listing agent",
+                    downstream: getPairStandingDownstreamEvents(revokedHistoryQueries[index]?.data ?? [], {
+                      agency_id: agent.agency_id,
+                      user_id: agent.user_id,
+                    }),
+                  })}
+                  headerAmbientSize="xs"
                 />
               );
             })()}
-            {(() => {
-              const ambient = resolveMembershipStandingAmbient({
-                membershipStatus: agent.membership_status,
-                viewerIsApplicant: false,
-                seekerName: agent.display_name || agent.company_name || "Listing agent",
-                downstream: getPairStandingDownstreamEvents(revokedHistoryQueries[index]?.data ?? [], {
-                  agency_id: agent.agency_id,
-                  user_id: agent.user_id,
-                }),
-              });
-              return ambient ? (
-                <PairAmbientText text={ambient.text} tone={ambient.tone} size="xs" />
-              ) : null;
-            })()}
+            {null}
                     </div>
                     );
                   })}

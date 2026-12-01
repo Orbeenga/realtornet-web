@@ -123,6 +123,13 @@ interface MembershipTimelineProps {
     agencyName?: string | null;
     seekerName?: string | null;
   };
+  /** OPT-IN, membership cards (Suspended/Revoked/Left, both sides):
+      dispatcher output rendered between the header and the rows —
+      the same header/ambient/rows order as the join and invitation
+      pair cards. Null renders nothing. Rich tier only. */
+  headerAmbient?: { text: string; tone: AmbientTextTone } | null;
+  /** Surface size for headerAmbient (agency xs, seeker sm). */
+  headerAmbientSize?: "xs" | "sm";
 }
 
 /* Shared timeline row zebra-banding lives HERE ONLY (canonical MembershipHistoryList
@@ -570,6 +577,8 @@ export function MembershipTimeline({
   pendingReapplyNotice,
   pendingReconsiderationNotice,
   multipathResolvedNotice,
+  headerAmbient,
+  headerAmbientSize = "sm",
 }: MembershipTimelineProps) {
   const [internalExpanded, setInternalExpanded] = useState(false);
   const isExpanded = expandedProp ?? internalExpanded;
@@ -686,6 +695,9 @@ export function MembershipTimeline({
           qualifiers={qualifiers}
           href={href}
         />
+      ) : null}
+      {headerAmbient ? (
+        <PairAmbientText text={headerAmbient.text} tone={headerAmbient.tone} size={headerAmbientSize} />
       ) : null}
       {visibleEntries.map((entry, index) => {
         const entryId = timelineEntryKey(entry);

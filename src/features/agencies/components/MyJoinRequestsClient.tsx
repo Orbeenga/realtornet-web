@@ -1299,22 +1299,17 @@ export function MyJoinRequestsClient() {
                             defaultUserDisplayName={membership.agency_name}
                             verified={membership.is_verified}
                             href={resolveAgencyHref(membership.agency_id)}
+                            headerAmbient={resolveMembershipStandingAmbient({
+                              membershipStatus: membership.status,
+                              viewerIsApplicant: true,
+                              agencyName: membership.agency_name,
+                              downstream: getPairStandingDownstreamEvents(historyQuery.data ?? [], {
+                                agency_id: membership.agency_id,
+                                user_id: user?.user_id ?? null,
+                              }),
+                            })}
                           />
                         );
-                      })()}
-                      {(() => {
-                        const ambient = resolveMembershipStandingAmbient({
-                          membershipStatus: membership.status,
-                          viewerIsApplicant: true,
-                          agencyName: membership.agency_name,
-                          downstream: getPairStandingDownstreamEvents(historyQuery.data ?? [], {
-                            agency_id: membership.agency_id,
-                            user_id: user?.user_id ?? null,
-                          }),
-                        });
-                        return ambient ? (
-                          <PairAmbientText text={ambient.text} tone={ambient.tone} size="sm" />
-                        ) : null;
                       })()}
                       <Button
                         type="button"
@@ -1370,22 +1365,17 @@ export function MyJoinRequestsClient() {
                             defaultUserDisplayName={membership.agency_name}
                             verified={membership.is_verified}
                             href={resolveAgencyHref(membership.agency_id)}
+                            headerAmbient={resolveMembershipStandingAmbient({
+                              membershipStatus: membership.status,
+                              viewerIsApplicant: true,
+                              agencyName: membership.agency_name,
+                              downstream: getPairStandingDownstreamEvents(historyQuery.data ?? [], {
+                                agency_id: membership.agency_id,
+                                user_id: user?.user_id ?? null,
+                              }),
+                            })}
                           />
                         );
-                      })()}
-                      {(() => {
-                        const ambient = resolveMembershipStandingAmbient({
-                          membershipStatus: membership.status,
-                          viewerIsApplicant: true,
-                          agencyName: membership.agency_name,
-                          downstream: getPairStandingDownstreamEvents(historyQuery.data ?? [], {
-                            agency_id: membership.agency_id,
-                            user_id: user?.user_id ?? null,
-                          }),
-                        });
-                        return ambient ? (
-                          <PairAmbientText text={ambient.text} tone={ambient.tone} size="sm" />
-                        ) : null;
                       })()}
                       <Button
                         type="button"
@@ -1449,22 +1439,17 @@ export function MyJoinRequestsClient() {
                             defaultUserDisplayName={membership.agency_name}
                             verified={membership.is_verified}
                             href={resolveAgencyHref(membership.agency_id)}
+                            headerAmbient={resolveMembershipStandingAmbient({
+                              membershipStatus: membership.status,
+                              viewerIsApplicant: true,
+                              agencyName: membership.agency_name,
+                              downstream: getPairStandingDownstreamEvents(historyQuery.data ?? [], {
+                                agency_id: membership.agency_id,
+                                user_id: user?.user_id ?? null,
+                              }),
+                            })}
                           />
                         ) : null}
-                        {(() => {
-                          const ambient = resolveMembershipStandingAmbient({
-                            membershipStatus: membership.status,
-                            viewerIsApplicant: true,
-                            agencyName: membership.agency_name,
-                            downstream: getPairStandingDownstreamEvents(historyQuery.data ?? [], {
-                              agency_id: membership.agency_id,
-                              user_id: user?.user_id ?? null,
-                            }),
-                          });
-                          return ambient ? (
-                            <PairAmbientText text={ambient.text} tone={ambient.tone} size="sm" />
-                          ) : null;
-                        })()}
                         {!reinstatementEvent ? (
                           <Button
                             type="button"
