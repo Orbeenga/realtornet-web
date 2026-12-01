@@ -55,6 +55,7 @@ import {
   resolveInvitationColumnTimeline,
   resolveInvitationDecided,
   resolveInvitationMultipathResolution,
+  resolveInviteTargetVerdict,
   resolveInviteeHeaderQualifiers,
   resolveJoinCardPairResolution,
   resolveJoinExpiredPairResolution,
@@ -1541,6 +1542,59 @@ assert(
     ) === false &&
     pairHasUnresolvedMembershipAppeal(appealFeed, { agency_id: 42, user_id: 999 }) === false,
   "retired, join-linked, and other-pair rows never read as pending",
+);
+
+// 34. Invite-target verdict (agency invite pre-check): mirrors the
+// server guard order — active blocks, pending refreshes (allowed),
+// withdrawn blocks with reactivate-instead; every other standing
+// proceeds. Names prefer roster display names, then invitee names.
+const verdictRoster = [
+  { email: "zed@example.com", display_name: "Zed", company_name: null, membership_status: "active" },
+  { email: "rev@example.com", display_name: "Rev", company_name: null, membership_status: "revoked" },
+];
+const activeVerdict = resolveInviteTargetVerdict({
+  email: "Zed@Example.com", agencyName: "Beta", roster: verdictRoster, invitations: [],
+});
+assert(
+  activeVerdict.proceed === false &&
+    activeVerdict.message === "Zed is already an active member with Beta.",
+  "active member blocks with the personalized standing (email match is case-insensitive)",
+);
+const revokedVerdict = resolveInviteTargetVerdict({
+  email: "rev@example.com", agencyName: "Beta", roster: verdictRoster, invitations: [],
+});
+assert(
+  revokedVerdict.proceed === true,
+  "non-active standings never block the invite",
+);
+const pendingVerdict = resolveInviteTargetVerdict({
+  email: "seeker@example.com",
+  agencyName: "Beta",
+  roster: [],
+  invitations: [invitation({ invitation_id: 201, status: "pending" })],
+});
+assert(
+  pendingVerdict.proceed === true && pendingVerdict.refreshed === true,
+  "pending invitation proceeds as a refresh",
+);
+const withdrawnVerdict = resolveInviteTargetVerdict({
+  email: "seeker@example.com",
+  agencyName: "Beta",
+  roster: [],
+  invitations: [invitation({ invitation_id: 202, status: "withdrawn", invitee_display_name: "Wren" })],
+});
+assert(
+  withdrawnVerdict.proceed === false &&
+    withdrawnVerdict.message ===
+      "Wren already has a withdrawn invitation with Beta. Reactivate it instead of inviting again.",
+  "withdrawn invitation blocks with reactivate-instead",
+);
+const freshVerdict = resolveInviteTargetVerdict({
+  email: "new@example.com", agencyName: "Beta", roster: verdictRoster, invitations: [],
+});
+assert(
+  freshVerdict.proceed === true && freshVerdict.refreshed === false,
+  "unknown email proceeds fresh",
 );
 
 if (failures > 0) {

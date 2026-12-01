@@ -1812,6 +1812,69 @@ export function normalizeInviteeEmail(email?: string | null): string {
   return (email ?? "").trim().toLowerCase();
 }
 
+/* Invite-target verdict lives HERE ONLY (one lookup — agency invite
+   form pre-check). Mirrors the server's guard order exactly, so the
+   client never blocks what the server allows: an active membership
+   blocks first (lead ruling F), a pending invitation refreshes
+   (allowed — the success toast names the refresh), a prior
+   withdrawn invitation blocks with the reactivate-instead line, and
+   every other standing (revoked/suspended/blocked/inactive/left —
+   the server guards none of them) proceeds normally. Email matching
+   is the invite flow's own dedup key on the agency's loaded lists
+   (normalized both sides), the same match the server runs — never
+   cross-table identity stitching. Names prefer roster display names,
+   then the invitation's invitee name, then the typed email. */
+export interface InviteTargetRosterRow {
+  email?: string | null;
+  display_name?: string | null;
+  company_name?: string | null;
+  membership_status?: string | null;
+}
+
+export interface InviteTargetInvitationRow {
+  email?: string | null;
+  status?: string | null;
+  invitee_display_name?: string | null;
+}
+
+export type InviteTargetVerdict =
+  | { proceed: false; message: string }
+  | { proceed: true; refreshed: boolean };
+
+export function resolveInviteTargetVerdict(input: {
+  email: string;
+  agencyName: string;
+  roster: InviteTargetRosterRow[];
+  invitations: InviteTargetInvitationRow[];
+}): InviteTargetVerdict {
+  const key = normalizeInviteeEmail(input.email);
+  const matches = input.roster.filter((row) => normalizeInviteeEmail(row.email) === key);
+  const member = matches[0];
+  if (matches.some((row) => row.membership_status === "active")) {
+    const name = member?.display_name || member?.company_name || input.email;
+    return { proceed: false, message: `${name} is already an active member with ${input.agencyName}.` };
+  }
+  const sameEmail = input.invitations.filter(
+    (invitation) => normalizeInviteeEmail(invitation.email) === key,
+  );
+  if (sameEmail.some((invitation) => invitation.status === "pending")) {
+    return { proceed: true, refreshed: true };
+  }
+  const withdrawn = sameEmail.find((invitation) => invitation.status === "withdrawn");
+  if (withdrawn != null) {
+    const name =
+      withdrawn.invitee_display_name ||
+      member?.display_name ||
+      member?.company_name ||
+      input.email;
+    return {
+      proceed: false,
+      message: `${name} already has a withdrawn invitation with ${input.agencyName}. Reactivate it instead of inviting again.`,
+    };
+  }
+  return { proceed: true, refreshed: false };
+}
+
 /* Shared agency invitation-cycle grouping lives HERE ONLY (canonical
    membershipHistory module, U-054). One group per invitee: stamped rows
    key on invited_user_id, email-only rows on the normalized email.

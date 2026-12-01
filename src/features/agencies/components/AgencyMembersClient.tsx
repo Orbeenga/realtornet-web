@@ -96,6 +96,7 @@ import {
   resolveInvitationColumnTimeline,
   resolveInvitationDecided,
   resolveInvitationMultipathResolution,
+  resolveInviteTargetVerdict,
   resolveInviteeHeaderQualifiers,
   resolveJoinCardPairResolution,
   resolveJoinExpiredPairResolution,
@@ -882,9 +883,23 @@ export function AgencyMembersClient() {
 
 
   const handleInvite = async (values: InviteFormValues) => {
+    const verdict = resolveInviteTargetVerdict({
+      email: values.email.trim(),
+      agencyName: invitations.find((i) => i.agency_name)?.agency_name ?? "this agency",
+      roster: agents,
+      invitations,
+    });
+    if (!verdict.proceed) {
+      setError("root", { type: "server", message: verdict.message });
+      return;
+    }
     try {
       await inviteAgent.mutateAsync({ email: values.email.trim() });
-      notify.success("Invite saved and email delivery queued.");
+      notify.success(
+        verdict.refreshed
+          ? "Invitation refreshed and email delivery queued."
+          : "Invite saved and email delivery queued.",
+      );
       reset();
       setInviteDialogOpen(false);
     } catch (error) {
