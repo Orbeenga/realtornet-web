@@ -73,13 +73,10 @@ import {
   annotateCloseWording,
   annotateReactivationAcceptedJoins,
   countDistinctEntities,
-  excludeCrossPathDownstreamEvents,
-  excludeTimelineTwins,
   getApprovedDownstreamEvents,
   getApprovedRequestCycleHistory,
   getInvitationDecisionResults,
   getInvitationPostAnchorDownstreamEvents,
-  getInvitationSubsequentApplications,
   getJoinPostAnchorDownstreamEvents,
   getMembershipHistoryByAction,
   getPairStandingDownstreamEvents,
@@ -93,6 +90,7 @@ import {
   resolveActivePairAmbient,
   resolveCardTerminalAnchor,
   resolveCumulativeRequestLifecycleTimeline,
+  resolveCycleWindowEnd,
   resolveExpiredNarrativeTimeline,
   resolveExpiredPairBadgeStatus,
   resolveInvitationColumnTimeline,
@@ -104,7 +102,6 @@ import {
   resolveJoinExpiredPairResolution,
   resolveMembershipDecisionToast,
   resolveMembershipStandingAmbient,
-  resolveRejectedInvitationTimeline,
   resolveRowAmbientResolution,
   type ApprovalOriginRow,
   type ReactivationInvitationRef,
@@ -1284,9 +1281,12 @@ export function AgencyMembersClient() {
                       const pairActive = isPairActive(member?.status);
                       // U-054: one card per (user, agency) pair with a
                       // per-request section each; the count equals all rows.
+                      const cycleMoments = group.requests.map((request) => request.created_at);
                       const requestTimelines = group.requests.map((request) => ({
                         request,
-                        history: getApprovedRequestCycleHistory(approvedHistoryByRequestId.get(request.join_request_id) ?? [], request),
+                        history: getApprovedRequestCycleHistory(approvedHistoryByRequestId.get(request.join_request_id) ?? [], request, {
+                          windowEnd: resolveCycleWindowEnd(cycleMoments, request.created_at),
+                        }),
                         reactivationStage: resolveJoinRequestReactivationStage(request, user?.user_id ?? null, false),
                       }));
                       const rowTotal = requestTimelines.reduce((n, t) => n + t.history.length, 0);
@@ -1309,7 +1309,11 @@ export function AgencyMembersClient() {
                           const ambient = resolveActivePairAmbient({
                             pairActive,
                             downstream: group.requests.flatMap((request) =>
-                              getApprovedDownstreamEvents(approvedHistoryByRequestId.get(request.join_request_id) ?? [], request),
+                              getApprovedDownstreamEvents(
+                                approvedHistoryByRequestId.get(request.join_request_id) ?? [],
+                                request,
+                                resolveCycleWindowEnd(cycleMoments, request.created_at),
+                              ),
                             ),
                             pairResolution: resolveJoinCardPairResolution({
                               userId: group.userId,
@@ -1398,7 +1402,6 @@ export function AgencyMembersClient() {
                         },
                         { viewerUserId: user?.user_id ?? null, viewerIsApplicant: false },
                       );
-                      const displayDownstream = excludeCrossPathDownstreamEvents(downstream);
                       return (
                       <div key={group.userId} className="rounded-lg border border-border p-4">
                         <TimelineHeader
@@ -1412,7 +1415,7 @@ export function AgencyMembersClient() {
                           qualifiers={member?.qualifiers}
                           verified={group.requests[0]?.is_verified}
                           applicationStatus="rejected"
-                          eventCount={cumulative.entries.length + appealRows.length + displayDownstream.length}
+                          eventCount={cumulative.entries.length + appealRows.length}
                           href={resolvePersonProfileHref(member?.profileId)}
                         />
                         {(() => {
@@ -1442,7 +1445,7 @@ export function AgencyMembersClient() {
                         <div className="mt-3 space-y-2">
                           <MembershipTimeline
                             tier="rich"
-                            history={[...cumulative.entries, ...appealRows, ...displayDownstream]}
+                            history={[...cumulative.entries, ...appealRows]}
                             showHeader={false}
                             labelScope="application"
                             pendingReconsiderationNotice={{
@@ -1611,7 +1614,6 @@ export function AgencyMembersClient() {
                         },
                         { viewerUserId: user?.user_id ?? null, viewerIsApplicant: false },
                       );
-                      const displayDownstream = excludeCrossPathDownstreamEvents(downstream);
                       return (
                       <div key={group.userId} className="rounded-lg border border-border p-4">
                         {/* Rich person header via the shared TimelineHeader SSOT
@@ -1629,7 +1631,7 @@ export function AgencyMembersClient() {
                           qualifiers={member?.qualifiers}
                           verified={group.requests[0]?.is_verified}
                           applicationStatus="cancelled"
-                          eventCount={cumulative.entries.length + displayDownstream.length}
+                          eventCount={cumulative.entries.length}
                           href={resolvePersonProfileHref(member?.profileId)}
                         />
                         {(() => {
@@ -1662,7 +1664,7 @@ export function AgencyMembersClient() {
                         <div className="mt-3 space-y-2">
                           <MembershipTimeline
                             tier="rich"
-                            history={[...cumulative.entries, ...displayDownstream]}
+                            history={[...cumulative.entries]}
                             showHeader={false}
                             labelScope="application"
                             pendingReapplyNotice={{
@@ -2154,12 +2156,14 @@ export function AgencyMembersClient() {
                     const member = group.userId != null ? historyMemberById.get(group.userId) : undefined;
                     // U-054: one card per invitee with a per-invitation
                     // section each; the count equals all rows.
+                    const invitationMoments = group.invitations.map((invitation) => invitation.created_at);
                     const invitationTimelines = group.invitations.map((invitation) => ({
                       invitation,
                       history: resolveAcceptedInvitationTimeline(
                         invitation,
                         acceptedHistoryByInvitationId.get(invitation.invitation_id) ?? [],
                         { viewerUserId: user?.user_id ?? null, viewerIsApplicant: false },
+                        resolveCycleWindowEnd(invitationMoments, invitation.created_at),
                       ),
                     }));
                     const rowTotal = invitationTimelines.reduce((n, t) => n + t.history.length, 0);
@@ -2194,20 +2198,11 @@ export function AgencyMembersClient() {
                     // render the rich tier: Rejected is message-bearing
                     // (Tier 2b), the join Rejected shape.
                     const invitationTimelines = group.invitations.map((invitation) => {
-                      const subsequent = getInvitationSubsequentApplications(
-                        invitation,
-                        joinRequests.map((request) => ({
-                          agency_id: request.agency_id,
-                          user_id: request.user_id,
-                          submitted_at: request.created_at,
-                        })),
-                        { viewerUserId: user?.user_id ?? null, viewerIsApplicant: false },
-                      );
-                      // Rejected downstream (U-030 pattern) doubles as the
-                      // resolve signal: a later membership flips the ambient
-                      // to resolved wording. No marker arm (multipath never
-                      // closes onto rejected) and no same-record arm
-                      // (rejected is terminal).
+                      // Rejected downstream doubles as the resolve signal
+                      // only: rows stay column-lifecycle, while a later
+                      // membership flips the ambient to resolved wording.
+                      // No marker arm (multipath never closes onto rejected)
+                      // and no same-record arm (rejected is terminal).
                       const memberHistory = rejectedMemberHistoryByInvitationId.get(invitation.invitation_id) ?? [];
                       const downstream = getInvitationPostAnchorDownstreamEvents(
                         memberHistory,
@@ -2220,12 +2215,7 @@ export function AgencyMembersClient() {
                       );
                       return {
                         invitation,
-                        history: resolveRejectedInvitationTimeline(
-                          invitation,
-                          subsequent,
-                          memberHistory,
-                          { viewerUserId: user?.user_id ?? null, viewerIsApplicant: false },
-                        ),
+                        history: resolveInvitationColumnTimeline(invitation),
                         ambientResolution: resolveRowAmbientResolution({ downstream }),
                       };
                     });
@@ -2312,7 +2302,6 @@ export function AgencyMembersClient() {
                       const history = [
                         ...resolveInvitationColumnTimeline(invitation),
                         ...decision,
-                        ...excludeTimelineTwins(downstream, decision),
                       ];
                       return {
                         invitation,
@@ -2433,7 +2422,6 @@ export function AgencyMembersClient() {
                       const history = [
                         ...resolveInvitationColumnTimeline(invitation),
                         ...decision,
-                        ...excludeTimelineTwins(downstream, decision),
                       ];
                       return {
                         invitation,

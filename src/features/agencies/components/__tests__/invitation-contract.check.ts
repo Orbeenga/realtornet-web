@@ -35,12 +35,9 @@ import {
   annotateCloseWording,
   annotateReactivationAcceptedJoins,
   countDistinctEntities,
-  excludeCrossPathDownstreamEvents,
-  excludeTimelineTwins,
   getAcceptedInvitationDownstreamEvents,
   getInvitationDecisionResults,
   getInvitationPostAnchorDownstreamEvents,
-  getInvitationSubsequentApplications,
   getJoinPostAnchorDownstreamEvents,
   groupAgencyInvitationCycles,
   groupMyInvitationCycles,
@@ -62,7 +59,6 @@ import {
   resolveJoinExpiredPairResolution,
   resolveJoinPairResolution,
   resolveMultipathResolution,
-  resolveRejectedInvitationTimeline,
   resolveRowAmbientResolution,
 } from "../membershipHistory";
 import type { AgencyInvitationResponse, MembershipTimelineEntry } from "@/types";
@@ -243,66 +239,9 @@ assert(
   "context line degrades without a declined date",
 );
 
-// 6. Subsequent-application correlation: (agency_id, user_id) only —
-//    never email — strictly after the rejection, ascending.
-const rejectedInvitation = {
-  agency_id: 42,
-  invited_user_id: 7,
-  rejected_at: "2026-10-03T10:00:00Z",
-};
-const candidateRequests = [
-  { agency_id: 42, user_id: 7, submitted_at: "2026-10-05T10:00:00Z" },
-  { agency_id: 42, user_id: 7, submitted_at: "2026-10-01T10:00:00Z" },
-  { agency_id: 42, user_id: 8, submitted_at: "2026-10-06T10:00:00Z" },
-  { agency_id: 43, user_id: 7, submitted_at: "2026-10-06T10:00:00Z" },
-  { agency_id: 42, user_id: 7, submitted_at: "2026-10-03T10:00:00Z" },
-];
-assert(
-  getInvitationSubsequentApplications(rejectedInvitation, candidateRequests, {
-    viewerUserId: 99,
-    viewerIsApplicant: false,
-  }).map((r) => r.submitted_at).join(",") === "2026-10-05T10:00:00Z",
-  "agency view matches same pair strictly after rejection only",
-);
-assert(
-  getInvitationSubsequentApplications(
-    rejectedInvitation,
-    [{ agency_id: 42, submitted_at: "2026-10-05T10:00:00Z" }],
-    { viewerUserId: 7, viewerIsApplicant: true },
-  ).length === 1,
-  "applicant view treats missing user ids as the viewer",
-);
-assert(
-  getInvitationSubsequentApplications(
-    { agency_id: 42, invited_user_id: null, rejected_at: "2026-10-03T10:00:00Z" },
-    [{ agency_id: 42, submitted_at: "2026-10-05T10:00:00Z" }],
-    { viewerUserId: 7, viewerIsApplicant: true },
-  ).length === 1,
-  "legacy NULL invitee still correlates for the viewer (list attested)",
-);
-assert(
-  getInvitationSubsequentApplications(
-    { agency_id: 42, invited_user_id: null, rejected_at: "2026-10-03T10:00:00Z" },
-    [{ agency_id: 42, user_id: 7, submitted_at: "2026-10-05T10:00:00Z" }],
-    { viewerUserId: 99, viewerIsApplicant: false },
-  ).length === 0,
-  "legacy NULL invitee never correlates agency-side (no email fallback)",
-);
-assert(
-  getInvitationSubsequentApplications(
-    { agency_id: 42, invited_user_id: 7, rejected_at: null },
-    [{ agency_id: 42, user_id: 7, submitted_at: "2026-10-05T10:00:00Z" }],
-    { viewerUserId: 99, viewerIsApplicant: false },
-  ).length === 0,
-  "missing rejection date correlates nothing",
-);
-assert(
-  getInvitationSubsequentApplications(rejectedInvitation, candidateRequests, {
-    viewerUserId: null,
-    viewerIsApplicant: true,
-  }).length === 0,
-  "applicant view without a viewer correlates nothing",
-);
+// 6. U-041 Applied emission removed (lead ruling, this session):
+//    invitation Rejected cards render column lifecycle only; later
+//    applications live on join surfaces and in History.
 
 // 7. Invitee display name: registered accounts render as Invitee, the
 //    invitation payload carries no display names.
@@ -501,6 +440,12 @@ assert(
   getAcceptedInvitationDownstreamEvents([], acceptedInvitation, AGENCY_VIEWER).length === 0,
   "empty feed yields no timeline",
 );
+assert(
+  getAcceptedInvitationDownstreamEvents(acceptedFeed, acceptedInvitation, AGENCY_VIEWER, "2026-11-23T10:00:00Z")
+    .map((e) => e.action)
+    .join(",") === "revoked",
+  "window end drops downstream at or past the next cycle start",
+);
 
 // 13. Invitee header qualifiers (Rule 20/24): one resolver over the
 //     shared member map. Record present returns its lines; missing key
@@ -623,25 +568,10 @@ const rejectedFull = invitation({
   rejected_at: "2026-11-14T10:00:00Z",
 });
 assert(
-  resolveRejectedInvitationTimeline(rejectedFull, [
-    { agency_id: 42, user_id: 7, submitted_at: "2026-11-28T10:00:00Z" },
-    { agency_id: 42, user_id: 7, submitted_at: "2026-11-25T10:00:00Z" },
-  ])
-    .map((e) => e.action)
-    .join(",") === "sent,rejected,applied,applied",
-  "rejected composes column plus applied rows, ascending",
-);
-assert(
-  resolveRejectedInvitationTimeline(rejectedFull, [])
+  resolveInvitationColumnTimeline(rejectedFull)
     .map((e) => e.action)
     .join(",") === "sent,rejected",
-  "rejected without applications renders lifecycle only",
-);
-assert(
-  resolveRejectedInvitationTimeline(rejectedFull, [
-    { agency_id: 42, user_id: 7, submitted_at: "2026-11-25T10:00:00Z" },
-  ]).find((e) => e.action === "applied")?.timestamp === "2026-11-25T10:00:00Z",
-  "applied rows carry the application submit time",
+  "rejected renders column lifecycle only (U-041 Applied pruned)",
 );
 
 // 17. Agency pair grouping (U-054): stamped rows key on invited_user_id,
@@ -1116,42 +1046,10 @@ assert(
   "resolved newest row short-circuits older pending rows",
 );
 
-// 25. Rejected downstream capture (U-030 pattern): membership events
-//     strictly after the rejection ride the card; same viewer rules.
-//     A resolved row short-circuits the rejected ambient (finding 4).
-const rejectedDownstreamHistory: MembershipTimelineEntry[] = [
-  feedEntry({ id: 11, action: "joined", agency_id: 42, user_id: 7, timestamp: "2026-10-20T10:00:00Z", invitation_id: 12 }),
-  feedEntry({ id: 12, action: "revoked", agency_id: 42, user_id: 7, timestamp: "2026-11-03T10:00:00Z" }),
-  feedEntry({ id: 13, action: "joined", agency_id: 42, user_id: 7, timestamp: "2026-10-10T10:00:00Z" }),
-];
-const rejectedDownstreamInv = invitation({ invitation_id: 11, status: "rejected", rejected_at: "2026-10-15T10:00:00Z", invited_user_id: 7 });
-assert(
-  resolveRejectedInvitationTimeline(
-    rejectedDownstreamInv,
-    [],
-    rejectedDownstreamHistory,
-    { viewerUserId: null, viewerIsApplicant: false },
-  ).map((e) => e.action).join(",") === "sent,rejected,joined,revoked",
-  "rejected timeline captures downstream joined/revoked strictly after",
-);
-assert(
-  resolveRejectedInvitationTimeline(
-    { ...rejectedDownstreamInv, invited_user_id: null },
-    [],
-    rejectedDownstreamHistory,
-    { viewerUserId: null, viewerIsApplicant: false },
-  ).map((e) => e.action).join(",") === "sent,rejected",
-  "agency rejected downstream needs the stamped pair",
-);
-assert(
-  resolveRejectedInvitationTimeline(
-    { ...rejectedDownstreamInv, invited_user_id: null },
-    [],
-    rejectedDownstreamHistory,
-    { viewerUserId: 7, viewerIsApplicant: true },
-  ).map((e) => e.action).join(",") === "sent,rejected,joined,revoked",
-  "applicant rejected downstream NULL-attests with a viewer",
-);
+// 25. Rejected downstream capture removed (lead ruling, this session):
+//     downstream feeds the ambient resolve signal only; rows stay
+//     column-lifecycle. A resolved row short-circuits the rejected
+//     ambient (finding 4).
 const rejectedShortCircuit = resolvePairAmbientForRecords(
   [{ resolved: true as const }, { resolved: false as const }],
   (row): PairAmbientInput =>
@@ -1297,26 +1195,13 @@ assert(
   "flavor needs an invite-accept marker plus a flagged win at or after the close",
 );
 
-// 30. Downstream twin-exclusion: a same-record accept lands in both
-//     the invitation feed (decision rows) and member history
-//     (downstream) — the downstream twin drops by key so the winning
-//     event renders once. Sibling wins never match and always ride.
-const twinDecision = [
-  feedEntry({ id: 61, action: "joined", invitation_id: 9, timestamp: "2026-11-05T10:00:00Z" }),
-];
-const twinDownstream = [
-  feedEntry({ id: 61, action: "joined", invitation_id: 9, timestamp: "2026-11-05T10:00:00Z" }),
-  feedEntry({ id: 62, action: "revoked", timestamp: "2026-11-06T10:00:00Z" }),
-];
-assert(
-  excludeTimelineTwins(twinDownstream, twinDecision).map((e) => e.id).join(",") === "62" &&
-    excludeTimelineTwins(twinDownstream, []).length === 2,
-  "downstream twins of decision rows drop by key; the rest ride",
-);
+// 30. Downstream twin-exclusion removed with the row appends (lead
+//     ruling, this session): no downstream rows render, so no twins.
 
-// 33. Join downstream adapter + card anchor: Rejected/Cancelled cards
-//     append winning downstream events past the card's terminal edge
-//     (the latest lifecycle moment across its requests).
+// 33. Join downstream adapter + card anchor: the adapter selects pair
+//     downstream past the card's terminal edge (the latest lifecycle
+//     moment across its requests) for the ambient resolve signal;
+//     rows stay own-lifecycle.
 assert(
   getJoinPostAnchorDownstreamEvents(anchorHistory, { agency_id: 42, user_id: 7, anchor_at: "2026-10-31T10:00:00Z" }, { viewerUserId: null, viewerIsApplicant: false }).map((e) => e.id).join(",") === "1,2",
   "join adapter admits pair downstream strictly after the anchor",
@@ -1576,9 +1461,30 @@ const blockedVerdict = resolveInviteTargetVerdict({
   invitations: [],
 });
 assert(
-  blockedVerdict.proceed === true &&
-    blockedVerdict.confirm === "Block Co is currently blocked with Beta. Send the invite anyway?",
-  "confirm names company fallback and server standing verbatim",
+  blockedVerdict.proceed === false &&
+    blockedVerdict.message === "Block Co is currently blocked with Beta. Unblock them before inviting.",
+  "blocked hard-refuses with the unblock pointer",
+);
+const suspendedVerdict = resolveInviteTargetVerdict({
+  email: "sus@example.com",
+  agencyName: "Beta",
+  roster: [{ email: "sus@example.com", display_name: "Sus", company_name: null, membership_status: "suspended" }],
+  invitations: [],
+});
+assert(
+  suspendedVerdict.proceed === false &&
+    suspendedVerdict.message === "Sus is currently suspended with Beta. Reinstate them via review before inviting.",
+  "suspended hard-refuses with the reinstate pointer",
+);
+const refuseBeatsPending = resolveInviteTargetVerdict({
+  email: "sus@example.com",
+  agencyName: "Beta",
+  roster: [{ email: "sus@example.com", display_name: "Sus", company_name: null, membership_status: "suspended" }],
+  invitations: [invitation({ invitation_id: 205, email: "sus@example.com", status: "pending" })],
+});
+assert(
+  refuseBeatsPending.proceed === false,
+  "standing refuse wins over pending refresh (order assumes server matches)",
 );
 const pendingBeatsConfirm = resolveInviteTargetVerdict({
   email: "rev@example.com",
@@ -1631,20 +1537,6 @@ assert(
   freshVerdict.proceed === true && freshVerdict.refreshed === false,
   "unknown email proceeds fresh",
 );
-
-// 35. Join downstream display prune (production note): join cards
-// show own-path wins only — revoked audits and invitation-linked
-// joins never render there. Bare joins and reinstatements stay.
-assert(
-  excludeCrossPathDownstreamEvents([
-    feedEntry({ id: 211, action: "revoked", timestamp: "2026-09-06T10:00:00Z" }),
-    feedEntry({ id: 212, action: "joined", invitation_id: 9, timestamp: "2026-09-07T10:00:00Z" }),
-    feedEntry({ id: 213, action: "joined", invitation_id: null, timestamp: "2026-09-08T10:00:00Z" }),
-    feedEntry({ id: 214, action: "reinstated", timestamp: "2026-09-09T10:00:00Z" }),
-  ]).map((e) => e.id).join(",") === "213,214",
-  "revoked and invitation-linked rows prune; bare joined and reinstated stay",
-);
-
 if (failures > 0) {
   console.error(`\n${failures} assertion(s) failed`);
   process.exit(1);

@@ -16,13 +16,10 @@ import {
   annotateCloseWording,
   annotateReactivationAcceptedJoins,
   countDistinctEntities,
-  excludeCrossPathDownstreamEvents,
-  excludeTimelineTwins,
   getApprovedDownstreamEvents,
   getApprovedRequestCycleHistory,
   getInvitationDecisionResults,
   getInvitationPostAnchorDownstreamEvents,
-  getInvitationSubsequentApplications,
   getJoinPostAnchorDownstreamEvents,
   getMembershipHistoryByAction,
   getPairStandingDownstreamEvents,
@@ -39,6 +36,7 @@ import {
   resolveActivePairAmbient,
   resolveCardTerminalAnchor,
   resolveCumulativeRequestLifecycleTimeline,
+  resolveCycleWindowEnd,
   resolveExpiredNarrativeTimeline,
   resolveExpiredPairBadgeStatus,
   resolveInvitationColumnTimeline,
@@ -47,7 +45,6 @@ import {
   resolveJoinCardPairResolution,
   resolveJoinExpiredPairResolution,
   resolveMembershipStandingAmbient,
-  resolveRejectedInvitationTimeline,
   resolveRowAmbientResolution,
   type ApprovalOriginRow,
   type ReactivationInvitationRef,
@@ -854,6 +851,10 @@ export function MyJoinRequestsClient() {
                       invitation,
                       historyQuery.data ?? [],
                       { viewerUserId: user?.user_id ?? null, viewerIsApplicant: true },
+                      resolveCycleWindowEnd(
+                        group.invitations.map((row) => row.created_at),
+                        invitation.created_at,
+                      ),
                     ),
                   }));
                   const rowTotal = invitationTimelines.reduce((n, t) => n + t.history.length, 0);
@@ -891,19 +892,11 @@ export function MyJoinRequestsClient() {
                   // render the rich tier: Rejected is message-bearing
                   // (Tier 2b), the join Rejected shape.
                   const invitationTimelines = group.invitations.map((invitation) => {
-                    const subsequent = getInvitationSubsequentApplications(
-                      invitation,
-                      requests.map((request) => ({
-                        agency_id: request.agency_id,
-                        submitted_at: request.submitted_at,
-                      })),
-                      { viewerUserId: user?.user_id ?? null, viewerIsApplicant: true },
-                    );
-                    // Rejected downstream (U-030 pattern) doubles as the
-                    // resolve signal: a later membership flips the ambient
-                    // to resolved wording. No marker arm (multipath never
-                    // closes onto rejected) and no same-record arm
-                    // (rejected is terminal).
+                    // Rejected downstream doubles as the resolve signal
+                    // only: rows stay column-lifecycle, while a later
+                    // membership flips the ambient to resolved wording.
+                    // No marker arm (multipath never closes onto rejected)
+                    // and no same-record arm (rejected is terminal).
                     const memberHistory = historyQuery.data ?? [];
                     const downstream = getInvitationPostAnchorDownstreamEvents(
                       memberHistory,
@@ -916,12 +909,7 @@ export function MyJoinRequestsClient() {
                     );
                     return {
                       invitation,
-                      history: resolveRejectedInvitationTimeline(
-                        invitation,
-                        subsequent,
-                        memberHistory,
-                        { viewerUserId: user?.user_id ?? null, viewerIsApplicant: true },
-                      ),
+                      history: resolveInvitationColumnTimeline(invitation),
                       ambientResolution: resolveRowAmbientResolution({ downstream }),
                     };
                   });
@@ -1009,7 +997,6 @@ export function MyJoinRequestsClient() {
                     const history = [
                       ...resolveInvitationColumnTimeline(invitation),
                       ...decision,
-                      ...excludeTimelineTwins(downstream, decision),
                     ];
                     return {
                       invitation,
@@ -1128,7 +1115,6 @@ export function MyJoinRequestsClient() {
                     const history = [
                       ...resolveInvitationColumnTimeline(invitation),
                       ...decision,
-                      ...excludeTimelineTwins(downstream, decision),
                     ];
                     return {
                       invitation,
@@ -1222,9 +1208,11 @@ export function MyJoinRequestsClient() {
           <h2 className="text-xl font-semibold text-gray-900 dark:text-white">
             Agency memberships
             {/* DEF-U-DEMOTED-SEEKER-DISC-001: persistent indicator for seekers
-                who formerly held agent membership (prior agent_membership_audit
-                records). Preflight Rule 21 / U-015 disclosure. */}
-            {role === "seeker" && historyQuery.data && historyQuery.data.length > 0 ? (
+                who formerly held agent membership (membership ROWS — an
+                invitation writes an audit row but creates no membership,
+                so feed presence alone is not the signal). Preflight
+                Rule 21 / U-015 disclosure. */}
+            {role === "seeker" && memberships.length > 0 ? (
               <Badge variant="outline">Former Agent</Badge>
             ) : null}
           </h2>
@@ -1639,9 +1627,12 @@ export function MyJoinRequestsClient() {
                 const pairActive = isPairActive(memberships.find((m) => m.agency_id === group.agencyId)?.status);
                 // U-054: one card per (user, agency) pair with a per-request
                 // section each; the count equals all rows.
+                const cycleMoments = group.requests.map((request) => request.submitted_at);
                 const requestTimelines = group.requests.map((request) => ({
                   request,
-                  history: getApprovedRequestCycleHistory(historyQuery.data ?? [], request),
+                  history: getApprovedRequestCycleHistory(historyQuery.data ?? [], request, {
+                    windowEnd: resolveCycleWindowEnd(cycleMoments, request.submitted_at),
+                  }),
                   reactivationStage: resolveJoinRequestReactivationStage(request, user?.user_id ?? null, true),
                 }));
                 const rowTotal = requestTimelines.reduce((n, t) => n + t.history.length, 0);
@@ -1660,7 +1651,11 @@ export function MyJoinRequestsClient() {
                           const ambient = resolveActivePairAmbient({
                             pairActive,
                             downstream: group.requests.flatMap((request) =>
-                              getApprovedDownstreamEvents(historyQuery.data ?? [], request),
+                              getApprovedDownstreamEvents(
+                                historyQuery.data ?? [],
+                                request,
+                                resolveCycleWindowEnd(cycleMoments, request.submitted_at),
+                              ),
                             ),
                             pairResolution: resolveJoinCardPairResolution({
                               userId: user?.user_id ?? null,
@@ -1762,7 +1757,6 @@ export function MyJoinRequestsClient() {
                   },
                   { viewerUserId: user?.user_id ?? null, viewerIsApplicant: true },
                 );
-                const displayDownstream = excludeCrossPathDownstreamEvents(downstream);
                 return (
                 <Card key={agencyId}>
                   <CardBody className="space-y-4">
@@ -1774,7 +1768,7 @@ export function MyJoinRequestsClient() {
                       name={group.agencyName}
                       verified={latestRequest?.is_verified ?? groupRequests[0]?.is_verified}
                       applicationStatus="rejected"
-                      eventCount={cumulative.entries.length + appealRows.length + displayDownstream.length}
+                      eventCount={cumulative.entries.length + appealRows.length}
                       href={resolveAgencyHref(group.agencyId)}
                     />
                     {(() => {
@@ -1813,7 +1807,7 @@ export function MyJoinRequestsClient() {
                     })()}
                     <MembershipTimeline
                       tier="rich"
-                      history={[...cumulative.entries, ...appealRows, ...displayDownstream]}
+                      history={[...cumulative.entries, ...appealRows]}
                       showHeader={false}
                       labelScope="application"
                       multipathResolvedNotice={{
@@ -1989,7 +1983,6 @@ export function MyJoinRequestsClient() {
                   },
                   { viewerUserId: user?.user_id ?? null, viewerIsApplicant: true },
                 );
-                const displayDownstream = excludeCrossPathDownstreamEvents(downstream);
                 return (
                 <Card key={group.agencyId}>
                   <CardBody className="space-y-4">
@@ -2000,7 +1993,7 @@ export function MyJoinRequestsClient() {
                       entity="agency"
                       name={group.agencyName}
                       verified={group.requests[0]?.is_verified}
-                      eventCount={cumulative.entries.length + displayDownstream.length}
+                      eventCount={cumulative.entries.length}
                       applicationStatus="cancelled"
                       href={resolveAgencyHref(group.agencyId)}
                     />
@@ -2032,7 +2025,7 @@ export function MyJoinRequestsClient() {
                     <div className="space-y-2">
                       <MembershipTimeline
                         tier="rich"
-                        history={[...cumulative.entries, ...displayDownstream]}
+                        history={[...cumulative.entries]}
                         showHeader={false}
                         labelScope="application"
                         pendingReapplyNotice={{

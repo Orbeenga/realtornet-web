@@ -13,6 +13,7 @@ import {
   getPairStandingDownstreamEvents,
   isPairActive,
   resolveActivePairAmbient,
+  resolveCycleWindowEnd,
   resolveMembershipDecisionToast,
   resolveMembershipStandingAmbient,
 } from "../membershipHistory";
@@ -289,6 +290,29 @@ assert(
     resolveMembershipDecisionToast("unblock", "Zed") ===
       "Zed's membership has been unblocked. They can now submit a new join request.",
   "decision toasts name the member, verb, and destination",
+);
+
+// 10. Cycle-window bound (O-002 Approved/Accepted exception): the end
+// is the next cycle start strictly after the anchor (original string,
+// last cycle open); bounded selectors drop rows at or past the end.
+assert(
+  resolveCycleWindowEnd(["2026-09-01T10:00:00Z", "2026-09-10T10:00:00Z"], "2026-09-01T10:00:00Z") ===
+    "2026-09-10T10:00:00Z" &&
+    resolveCycleWindowEnd(["2026-09-01T10:00:00Z"], "2026-09-01T10:00:00Z") === null &&
+    resolveCycleWindowEnd([null, "2026-09-10T10:00:00Z"], null) === null,
+  "window end is the next start after the anchor, else open",
+);
+assert(
+  getApprovedDownstreamEvents(
+    [
+      auditEntry({ id: 131, action: "revoked", timestamp: "2026-09-05T10:00:00Z" }),
+      auditEntry({ id: 132, action: "revoked", timestamp: "2026-09-10T10:00:00Z" }),
+      auditEntry({ id: 133, action: "reinstated", timestamp: "2026-09-12T10:00:00Z" }),
+    ],
+    approvedRequest({ submitted_at: "2026-09-01T10:00:00Z" }),
+    "2026-09-10T10:00:00Z",
+  ).map((e) => e.id).join(",") === "131",
+  "bounded downstream drops rows at or past the window end",
 );
 
 if (failures > 0) {

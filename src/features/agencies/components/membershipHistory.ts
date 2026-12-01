@@ -184,20 +184,50 @@ export interface RequestLifecycleMatch {
    several records, so decided_at alone misses interleavings and
    undecided rows), pair-matched. Dedup against lifecycle rows stays in
    the composer, which owns both lists. */
+/* Cycle-window end lives HERE ONLY (one bound — O-002 Approved/
+   Accepted exception). The next cycle's start moment strictly after
+   the anchor (original string returned, never re-serialized); null
+   when there is none (last cycle stays open) or the anchor is
+   missing/unparsable (fail open, matching the skip-invalid custom). */
+export function resolveCycleWindowEnd(
+  moments: Array<string | null | undefined>,
+  anchorMoment: string | null | undefined,
+): string | null {
+  if (anchorMoment == null) return null;
+  const anchorTime = new Date(anchorMoment).getTime();
+  if (Number.isNaN(anchorTime)) return null;
+  let end: string | null = null;
+  let endTime = Number.POSITIVE_INFINITY;
+  for (const moment of moments) {
+    if (moment == null) continue;
+    const time = new Date(moment).getTime();
+    if (!Number.isNaN(time) && time > anchorTime && time < endTime) {
+      end = moment;
+      endTime = time;
+    }
+  }
+  return end;
+}
+
 export function getApprovedDownstreamEvents(
   history: MembershipTimelineEntry[],
   request: RequestLifecycleMatch,
+  windowEnd?: string | null,
 ): MembershipTimelineEntry[] {
   const anchorMoments = [request.submitted_at, request.created_at, request.decided_at]
     .filter((value): value is string => value != null)
     .map((value) => new Date(value).getTime());
   const anchorTime = anchorMoments.length > 0 ? Math.min(...anchorMoments) : null;
   if (anchorTime == null) return [];
+  const windowEndTime = windowEnd == null ? null : new Date(windowEnd).getTime();
   return history.filter(
     (entry) =>
       entry.source_type === "audit_event" &&
       (entry.action === "revoked" || entry.action === "reinstated") &&
       new Date(entry.timestamp).getTime() > anchorTime &&
+      (windowEndTime == null ||
+        Number.isNaN(windowEndTime) ||
+        new Date(entry.timestamp).getTime() < windowEndTime) &&
       !(request.agency_id != null && entry.agency_id != null && entry.agency_id !== request.agency_id) &&
       !(request.user_id != null && entry.user_id != null && entry.user_id !== request.user_id),
   );
@@ -206,7 +236,7 @@ export function getApprovedDownstreamEvents(
 export function getApprovedRequestCycleHistory(
   history: MembershipTimelineEntry[],
   request: RequestLifecycleMatch,
-  opts?: { excludeReactivationSubEvents?: boolean },
+  opts?: { excludeReactivationSubEvents?: boolean; windowEnd?: string | null },
 ): MembershipTimelineEntry[] {
   const submittedTime = request.submitted_at ?? request.created_at;
   const sameLifecycleMoment = (entryTimestamp: string, requestTimestamp: string | null | undefined) =>
@@ -271,7 +301,7 @@ export function getApprovedRequestCycleHistory(
   // U-026 (extended): downstream rows append via the shared selector —
   // never renaming the terminal "Application approved" label (Rule 21
   // append-only preserved); dedup below keeps twins out.
-  for (const entry of getApprovedDownstreamEvents(history, request)) {
+  for (const entry of getApprovedDownstreamEvents(history, request, opts?.windowEnd)) {
     const alreadyPresent = result.some(
       (existing) =>
         (existing.id !== undefined && existing.id === entry.id) ||
@@ -614,56 +644,6 @@ export function resolveInvitationDecided(
   );
 }
 
-/* Rejected-then-apply correlation lives HERE ONLY (shared helper, both
-   invitation surfaces). Matches join requests that followed a rejected
-   invitation for the same person, so the Rejected card gains its later
-   "Applied" events. Match key is (agency_id, user_id) ONLY — never email
-   (lead ruling on item 2). Missing user ids mean the viewer (the seeker
-   list carries no user_id; legacy invitations carry no invitee): the
-   applicant view trusts list membership, so NULLs attest; the agency view
-   requires the stamped pair, so legacy NULL rows never correlate there.
-   Strictly after the rejection; ascending. No rejection date, no match. */
-export interface InvitationApplicationCandidate {
-  agency_id?: number | null;
-  user_id?: number | null;
-  submitted_at: string;
-}
-
-export function getInvitationSubsequentApplications(
-  invitation: {
-    agency_id: number;
-    invited_user_id?: number | null;
-    rejected_at?: string | null;
-  },
-  requests: InvitationApplicationCandidate[],
-  viewer: { viewerUserId: number | null; viewerIsApplicant: boolean },
-): InvitationApplicationCandidate[] {
-  if (!invitation.rejected_at) return [];
-  if (viewer.viewerIsApplicant && viewer.viewerUserId == null) return [];
-  const rejectedTime = new Date(invitation.rejected_at).getTime();
-  return requests
-    .filter((request) => {
-      if ((request.agency_id ?? null) !== invitation.agency_id) return false;
-      if (new Date(request.submitted_at).getTime() <= rejectedTime) return false;
-      if (viewer.viewerIsApplicant) {
-        const inviteeIsViewer =
-          invitation.invited_user_id == null ||
-          invitation.invited_user_id === viewer.viewerUserId;
-        const requesterIsViewer =
-          request.user_id == null || request.user_id === viewer.viewerUserId;
-        return inviteeIsViewer && requesterIsViewer;
-      }
-      return (
-        invitation.invited_user_id != null &&
-        request.user_id === invitation.invited_user_id
-      );
-    })
-    .sort(
-      (a, b) =>
-        new Date(a.submitted_at).getTime() - new Date(b.submitted_at).getTime(),
-    );
-}
-
 /* U-030: accepted-invitation downstream events live HERE ONLY (extension
    of the U-026 shape to the invitations lifecycle). An accepted
    invitation's card already carries its own lifecycle as Sent/Accepted
@@ -674,7 +654,7 @@ export function getInvitationSubsequentApplications(
    card dates speak for them, and admitting them would render every event
    twice. No accepted_at, no downstream. The agency view requires the
    stamped invitee pair; the applicant view trusts own-feed membership, so
-   NULLs attest (same rule as getInvitationSubsequentApplications). */
+   NULLs attest (applicant trusts own-feed membership; agency requires the stamped pair). */
 export interface AcceptedInvitationMatch {
   agency_id?: number | null;
   invited_user_id?: number | null;
@@ -727,9 +707,11 @@ export function getAcceptedInvitationDownstreamEvents(
   history: MembershipTimelineEntry[],
   invitation: AcceptedInvitationMatch,
   viewer: { viewerUserId: number | null; viewerIsApplicant: boolean },
+  windowEnd?: string | null,
 ): MembershipTimelineEntry[] {
   if (!invitation.accepted_at) return [];
   const acceptedTime = new Date(invitation.accepted_at).getTime();
+  const windowEndTime = windowEnd == null ? null : new Date(windowEnd).getTime();
   return history
     .filter((entry) => {
       if (entry.source_type !== "audit_event") return false;
@@ -737,6 +719,9 @@ export function getAcceptedInvitationDownstreamEvents(
         return false;
       }
       if (new Date(entry.timestamp).getTime() <= acceptedTime) return false;
+      if (windowEndTime != null && !Number.isNaN(windowEndTime) && new Date(entry.timestamp).getTime() >= windowEndTime) {
+        return false;
+      }
       if (
         invitation.agency_id != null &&
         entry.agency_id != null &&
@@ -773,7 +758,7 @@ export function getAcceptedInvitationDownstreamEvents(
    it is record the row post-dates, correctly ignored. The joined
    action is admitted (unlike U-030's set) because the plain
    apply-and-approve resolution has no revoke — without joined, the
-   lead's primary case would leave no downstream row. Viewer rules
+   lead's primary case would leave no downstream signal. Viewer rules
    mirror U-030 exactly: agency requires the stamped invitee pair;
    applicant NULLs attest with a viewer. No anchor, no downstream. */
 export interface PostAnchorDownstreamMatch {
@@ -829,10 +814,11 @@ export function getInvitationPostAnchorDownstreamEvents(
 }
 
 /* Join post-anchor downstream lives HERE ONLY (thin join-shaped adapter
-   over the U-030-mechanics selector). Rejected/Cancelled pair cards
-   append the pair's winning downstream events (joined/revoked/
-   reinstated strictly after the card anchor); matching is equality-only
-   so the join user_id rides the invitation parameter. */
+   over the U-030-mechanics selector). Selects the pair's winning
+   downstream events (joined/revoked/reinstated strictly after the
+   card anchor) for the ambient resolve signal; rows stay
+   own-lifecycle. Matching is equality-only so the join user_id rides
+   the invitation parameter. */
 export function getJoinPostAnchorDownstreamEvents(
   history: MembershipTimelineEntry[],
   match: { agency_id?: number | null; user_id?: number | null; anchor_at?: string | null },
@@ -842,21 +828,6 @@ export function getJoinPostAnchorDownstreamEvents(
     history,
     { agency_id: match.agency_id, invited_user_id: match.user_id, anchor_at: match.anchor_at },
     viewer,
-  );
-}
-
-/* Join downstream display prune lives HERE ONLY (one filter —
-   production note, this session). Join Rejected/Cancelled cards show
-   own-path wins only: revoked audits and invitation-linked joins
-   belong to membership/invitation surfaces, never to a join-request
-   card. Display-only: ambient win derivation keeps reading the full
-   downstream (naming a real resolution is information, not a leak —
-   same as the Expired pair-verdict precedent). */
-export function excludeCrossPathDownstreamEvents(
-  downstream: MembershipTimelineEntry[],
-): MembershipTimelineEntry[] {
-  return downstream.filter(
-    (entry) => entry.action !== "revoked" && !(entry.action === "joined" && entry.invitation_id != null),
   );
 }
 
@@ -914,6 +885,7 @@ export function resolveAcceptedInvitationTimeline(
   invitation: AcceptedInvitationTimeline,
   history: MembershipTimelineEntry[],
   viewer: { viewerUserId: number | null; viewerIsApplicant: boolean },
+  windowEnd?: string | null,
 ): MembershipTimelineEntry[] {
   const rows = [
     ...resolveInvitationColumnTimeline(invitation),
@@ -921,7 +893,7 @@ export function resolveAcceptedInvitationTimeline(
       history.filter((entry) => entry.invitation_id === invitation.invitation_id),
       invitation,
     ),
-    ...getAcceptedInvitationDownstreamEvents(history, invitation, viewer),
+    ...getAcceptedInvitationDownstreamEvents(history, invitation, viewer, windowEnd),
   ];
   if (invitation.accepted_at && !rows.some((entry) => entry.action === "joined")) {
     const requestedAt = invitation.reactivation_requested_at;
@@ -945,63 +917,6 @@ export function resolveAcceptedInvitationTimeline(
   );
 }
 
-/* Rejected-invitation full timeline lives HERE ONLY (same ruling).
-   Column lifecycle rows (sent plus the status-gated rejected arm) plus
-   subsequent applications mapped to canonical rows plus the U-030-pattern
-   downstream membership events (joined/revoked/reinstated strictly after
-   the rejection — a later membership is record the card must carry, and
-   doubles as the resolve signal for the ambient), ascending. The three
-   sources are action-disjoint by construction (column never emits
-   joined/revoked/reinstated/applied; applications map to applied only;
-   downstream admits only joined/revoked/reinstated), so no dedup pass is
-   needed. History/viewer are optional for the legacy two-arg shape (no
-   downstream); both cards pass them. The card's ambient sentence is not
-   an event and stays outside the rows. */
-export function resolveRejectedInvitationTimeline(
-  invitation: Pick<
-    AgencyInvitationResponse,
-    | "agency_id"
-    | "agency_name"
-    | "created_at"
-    | "expires_at"
-    | "interest_expressed_at"
-    | "invitation_id"
-    | "invited_user_id"
-    | "reactivation_requested_at"
-    | "reactivation_requested_by"
-    | "rejected_at"
-    | "status"
-    | "withdrawn_at"
-  >,
-  applications: InvitationApplicationCandidate[],
-  history: MembershipTimelineEntry[] = [],
-  viewer: { viewerUserId: number | null; viewerIsApplicant: boolean } = {
-    viewerUserId: null,
-    viewerIsApplicant: false,
-  },
-): MembershipTimelineEntry[] {
-  return [
-    ...resolveInvitationColumnTimeline(invitation),
-    ...applications.map((application) => ({
-      source_type: "audit_event",
-      action: "applied",
-      author_role: "seeker",
-      timestamp: application.submitted_at,
-      agency_id: application.agency_id ?? undefined,
-      user_id: application.user_id ?? undefined,
-    })),
-    ...getInvitationPostAnchorDownstreamEvents(
-      history,
-      {
-        agency_id: invitation.agency_id,
-        invited_user_id: invitation.invited_user_id,
-        anchor_at: invitation.rejected_at,
-      },
-      viewer,
-    ),
-  ].sort((a, b) => new Date(a.timestamp).getTime() - new Date(b.timestamp).getTime());
-}
-
 /* Shared Expired-tab narration lives HERE ONLY (canonical membershipHistory module).
    U-022d + expired-tab incident fix (2026-08-29): the Expired tab narrates its
    ENTIRE lifecycle as ONE chronological stream — submitted, expired, reactivation
@@ -1017,9 +932,6 @@ export function resolveRejectedInvitationTimeline(
    moments belong to other tabs and are never emitted here. */
 export type ExpiredNarrativeEntry = MembershipTimelineEntry & {
   narrative_text?: string;
-  /** Forwarded so reapplied rows render "Application reapplied" per the
-      locked S-b terminology (same arm the cumulative emitter uses). */
-  reapplied_from_request_id?: number | null;
 };
 
 export function resolveExpiredNarrativeTimeline(
@@ -1061,9 +973,9 @@ export function resolveExpiredNarrativeTimeline(
       author_role: "seeker",
       timestamp: submittedAt,
       ...(request.cover_note ? { cover_note: request.cover_note } : {}),
-      ...(request.reapplied_from_request_id != null
-        ? { reapplied_from_request_id: request.reapplied_from_request_id }
-        : {}),
+      // No reapplied_from forwarding: reapplied belongs to the Cancelled
+      // lineage (lead ruling) — an expired row reactivates, it never
+      // reapplies, so Expired anchors always read submitted.
       ...identity,
     });
   }
@@ -1718,20 +1630,6 @@ export function timelineEntryKey(entry: {
   return `${entry.source_type}:${entry.action ?? "row"}:${entry.timestamp}`;
 }
 
-/* Timeline twin-exclusion lives HERE ONLY (one differencing rule).
-   Invitation Expired/Withdrawn cards compose decision rows (from the
-   invitation-scoped feed) plus downstream rows (from member history);
-   a same-record accept lands in BOTH feeds. The downstream twin drops
-   by U-033 key so the winning event renders once. Sibling wins (other
-   invitation, or none) never match a decision key and always ride. */
-export function excludeTimelineTwins(
-  rows: MembershipTimelineEntry[],
-  excluded: MembershipTimelineEntry[],
-): MembershipTimelineEntry[] {
-  const excludedKeys = new Set(excluded.map((entry) => timelineEntryKey(entry)));
-  return rows.filter((entry) => !excludedKeys.has(timelineEntryKey(entry)));
-}
-
 /* Shared agency request-cycle grouping lives HERE ONLY (canonical
    membershipHistory module). Groups are anchored by users carrying the
    given anchor; member rows follow the anchor kind: cancelled/rejected
@@ -1882,12 +1780,14 @@ export function normalizeInviteeEmail(email?: string | null): string {
 /* Invite-target verdict lives HERE ONLY (one lookup — agency invite
    form pre-check). Mirrors the server's guard order exactly, so the
    client never blocks what the server allows: an active membership
-   blocks first (lead ruling F), a pending invitation refreshes
-   (allowed — the success toast names the refresh), a prior
-   withdrawn invitation blocks with the reactivate-instead line, and
-   every other standing (revoked/suspended/blocked/inactive/left —
-   the server guards none of them) proceeds after a state-naming
-   confirm. Email matching
+   blocks first (lead ruling F), suspended and blocked hard-refuse
+   next (O-002 bypass / Phase Q finality — backend 400 lands
+   alongside; order assumes standing guards run before row guards
+   server-side), a pending invitation refreshes (allowed — the
+   success toast names the refresh), a prior withdrawn invitation
+   blocks with the reactivate-instead line, and revoked/left/
+   inactive proceed after a state-naming confirm (fresh decisions,
+   path 10). Email matching
    is the invite flow's own dedup key on the agency's loaded lists
    (normalized both sides), the same match the server runs — never
    cross-table identity stitching. Names prefer roster display names,
@@ -1922,6 +1822,20 @@ export function resolveInviteTargetVerdict(input: {
     const name = member?.display_name || member?.company_name || input.email;
     return { proceed: false, message: `${name} is already an active member with ${input.agencyName}.` };
   }
+  const refused = matches.find(
+    (row) => row.membership_status === "suspended" || row.membership_status === "blocked",
+  );
+  if (refused != null) {
+    const name = refused.display_name || refused.company_name || input.email;
+    const remedy =
+      refused.membership_status === "suspended"
+        ? "Reinstate them via review before inviting."
+        : "Unblock them before inviting.";
+    return {
+      proceed: false,
+      message: `${name} is currently ${refused.membership_status} with ${input.agencyName}. ${remedy}`,
+    };
+  }
   const sameEmail = input.invitations.filter(
     (invitation) => normalizeInviteeEmail(invitation.email) === key,
   );
@@ -1940,10 +1854,12 @@ export function resolveInviteTargetVerdict(input: {
       message: `${name} already has a withdrawn invitation with ${input.agencyName}. Reactivate it instead of inviting again.`,
     };
   }
-  // Non-active roster standings confirm before a first pending invitation
-  // is created (Tier 2 UX): the server allows these, so the verdict
-  // proceeds — but the agency sees the state first. Refreshes skip the
-  // confirm (the agency already decided once on the pending row).
+  // Revoked/left/inactive confirm before a first pending invitation
+  // is created (fresh decisions, path 10): the server allows these,
+  // so the verdict proceeds — but the agency sees the state first.
+  // Refreshes skip the confirm (the agency already decided once on
+  // the pending row). Suspended/blocked never reach here (refused
+  // above); unknown statuses fail open to confirm, server decides.
   if (member?.membership_status != null && member.membership_status !== "active") {
     const name = member.display_name || member.company_name || input.email;
     return {
