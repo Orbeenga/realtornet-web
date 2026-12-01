@@ -47,6 +47,7 @@ import {
   isMultipathSupersededReason,
   isReactivationFlavoredClose,
   normalizeInviteeEmail,
+  pairHasUnresolvedMembershipAppeal,
   resolveAcceptedInvitationTimeline,
   resolveAgencyIsVerified,
   resolveCardTerminalAnchor,
@@ -1506,6 +1507,40 @@ assert(
     (e, i) => (i === 0 ? wordingOf(e) === "review" : wordingOf(e) == null),
   ),
   "human reasons and non-review actions pass through unannotated",
+);
+
+// 33. Unresolved-appeal scan (membership-review Gate 1 pending arm):
+// unlinked appeals without a following resolution block; resolved,
+// machine-retired, join-linked, and other-pair rows never do.
+const appealFeed = [
+  feedEntry({ id: 101, source_type: "review_request", author_role: "seeker", agency_id: 42, user_id: 7, timestamp: "2026-09-03T10:00:00Z" }),
+];
+assert(
+  pairHasUnresolvedMembershipAppeal(appealFeed, { agency_id: 42, user_id: 7 }) === true,
+  "bare appeal without resolution is unresolved",
+);
+assert(
+  pairHasUnresolvedMembershipAppeal(
+    [...appealFeed, feedEntry({ id: 102, action: "review_declined", agency_id: 42, user_id: 7, reason: "No fit", timestamp: "2026-09-04T10:00:00Z" })],
+    { agency_id: 42, user_id: 7 },
+  ) === false &&
+    pairHasUnresolvedMembershipAppeal(
+      [...appealFeed, feedEntry({ id: 103, action: "reinstated", agency_id: 42, user_id: 7, timestamp: "2026-09-04T10:00:00Z" })],
+      { agency_id: 42, user_id: 7 },
+    ) === false,
+  "following decline or reinstatement resolves the appeal",
+);
+assert(
+  pairHasUnresolvedMembershipAppeal(
+    [feedEntry({ id: 104, source_type: "review_request", author_role: "seeker", agency_id: 42, user_id: 7, timestamp: "2026-09-03T10:00:00Z", reason: "SYS_CLOSE:BLOCK" })],
+    { agency_id: 42, user_id: 7 },
+  ) === false &&
+    pairHasUnresolvedMembershipAppeal(
+      [feedEntry({ id: 105, source_type: "review_request", author_role: "seeker", agency_id: 42, user_id: 7, timestamp: "2026-09-03T10:00:00Z", join_request_id: 9 })],
+      { agency_id: 42, user_id: 7 },
+    ) === false &&
+    pairHasUnresolvedMembershipAppeal(appealFeed, { agency_id: 42, user_id: 999 }) === false,
+  "retired, join-linked, and other-pair rows never read as pending",
 );
 
 if (failures > 0) {

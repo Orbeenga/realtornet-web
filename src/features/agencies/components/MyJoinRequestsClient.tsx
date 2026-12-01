@@ -31,6 +31,7 @@ import {
   isMachineClosedInvitation,
   isMultipathSupersededReason,
   isPairActive,
+  pairHasUnresolvedMembershipAppeal,
   resolveAcceptedInvitationTimeline,
   resolveAgencyIsVerified,
   resolveActivePairAmbient,
@@ -207,6 +208,7 @@ interface MembershipReviewSeed {
   agencyId: number;
   membershipId: number;
   pendingReviewRequestId?: number | null;
+  expectedStatus: "suspended" | "revoked" | "left";
 }
 
 export function MyJoinRequestsClient() {
@@ -447,16 +449,25 @@ export function MyJoinRequestsClient() {
   // message dialog → POST. Titles differ per tab (organogram CTA labels);
   // context, invoke, and the 409/400 backstop are shared. No pre-rendered
   // box: the dialog owns the message field.
-  const buildMembershipReviewContext = (seed: MembershipReviewSeed) => ({
-    joinRequests: [],
-    invitations: [],
-    reviewRequests: [],
-    viewerUserId: user?.user_id ?? null,
-    viewerIsApplicant: true,
-    counterpartyName: "",
-    includeCooldownCheck: false,
-    pendingMembershipReviewId: seed.pendingReviewRequestId ?? null,
-  });
+  const buildMembershipReviewContext = (seed: MembershipReviewSeed) => {
+    const membership = memberships.find((m) => m.membership_id === seed.membershipId) ?? null;
+    return {
+      joinRequests: [],
+      invitations: [],
+      reviewRequests: [],
+      viewerUserId: user?.user_id ?? null,
+      viewerIsApplicant: true,
+      counterpartyName: "",
+      includeCooldownCheck: false,
+      pendingMembershipReviewId: seed.pendingReviewRequestId ?? null,
+      membershipStatus: membership?.status ?? null,
+      expectedMembershipStatus: seed.expectedStatus,
+      hasUnresolvedMembershipAppeal: pairHasUnresolvedMembershipAppeal(historyQuery.data ?? [], {
+        agency_id: seed.agencyId,
+        user_id: user?.user_id ?? null,
+      }),
+    };
+  };
   const invokeMembershipReviewRequest = (seed: MembershipReviewSeed, values: GateFieldValues) =>
     createReviewRequest.mutateAsync({
       agencyId: seed.agencyId,
@@ -1297,6 +1308,7 @@ export function MyJoinRequestsClient() {
                             agencyId: membership.agency_id,
                             membershipId: membership.membership_id,
                             pendingReviewRequestId: membership.pending_review_request_id,
+                            expectedStatus: "suspended",
                           })
                         }
                       >
@@ -1353,6 +1365,7 @@ export function MyJoinRequestsClient() {
                             agencyId: membership.agency_id,
                             membershipId: membership.membership_id,
                             pendingReviewRequestId: membership.pending_review_request_id,
+                            expectedStatus: "left",
                           })
                         }
                       >
@@ -1417,6 +1430,7 @@ export function MyJoinRequestsClient() {
                                 agencyId: membership.agency_id,
                                 membershipId: membership.membership_id,
                                 pendingReviewRequestId: membership.pending_review_request_id,
+                                expectedStatus: "revoked",
                               })
                             }
                           >

@@ -62,6 +62,9 @@ export interface Gate1Context {
   counterpartyName: string;
   includeCooldownCheck: boolean;
   pendingMembershipReviewId?: number | null;
+  membershipStatus?: string | null;
+  expectedMembershipStatus?: string | null;
+  hasUnresolvedMembershipAppeal?: boolean;
 }
 
 /* Empty context for actions without Gate-1 checks (profiles A/B/D).
@@ -209,10 +212,24 @@ const invitationReactivationPendingCheck: Gate1Check = {
       : null,
 };
 
+/* Membership-review Gate 1 runs in click order: current standing
+   first (stale tabs list memberships that moved on — the Revoked tab
+   lists by past events, not live status), then pending state (the
+   served id plus feed-derived unresolved appeals). Either block
+   toasts and the dialog never opens. Absent inputs pass (no signal). */
+const membershipReviewStatusCheck: Gate1Check = {
+  id: "membership-review-status",
+  run: (ctx) =>
+    ctx.expectedMembershipStatus != null &&
+    ctx.membershipStatus !== ctx.expectedMembershipStatus
+      ? `This membership is no longer ${ctx.expectedMembershipStatus}.`
+      : null,
+};
+
 const membershipReviewPendingCheck: Gate1Check = {
   id: "membership-review-pending",
   run: (ctx) =>
-    ctx.pendingMembershipReviewId != null
+    ctx.pendingMembershipReviewId != null || ctx.hasUnresolvedMembershipAppeal === true
       ? "Review request already submitted - waiting for agency response."
       : null,
 };
@@ -613,7 +630,7 @@ export const GATE_REGISTRY: Record<GateActionKind, ActionGateSpec> = {
     profile: "C",
     hooks: ["useCreateAgencyMembershipReviewRequest"],
     endpoint: "POST /api/v1/agencies/{agencyId}/agents/{membershipId}/review-request/",
-    gate1: [membershipReviewPendingCheck],
+    gate1: [membershipReviewStatusCheck, membershipReviewPendingCheck],
     steps: [
       fieldsStep([messageField("Message", "Explain why this decision should be reviewed")]),
       reviewStep("Send request", ["message"]),
@@ -621,7 +638,7 @@ export const GATE_REGISTRY: Record<GateActionKind, ActionGateSpec> = {
     dialog: true,
     confirmLabel: "Send request",
     migrated: true,
-    note: "Seeker review requests on Suspended/Left/Revoked tabs (Profile C per lead ruling; mirrors reconsideration_request). Client pending-id Gate-1; server 409/400 pending-sniff stays as mapError backstop (no structured pending_exists on this endpoint — backend item logged). No nudgeNoun: stale-view mapping only fires on pending_exists signals the backend does not emit here.",
+    note: "Seeker review requests on Suspended/Left/Revoked tabs (Profile C per lead ruling; mirrors reconsideration_request). Gate-1 runs standing-then-pending: live status must still equal the tab, and the served pending id plus feed-derived unresolved appeals block with one toast; server 409/400 pending-sniff stays as mapError backstop (no structured pending_exists on this endpoint — backend item logged). No nudgeNoun: stale-view mapping only fires on pending_exists signals the backend does not emit here.",
   },
   block_membership: {
     action: "block_membership",

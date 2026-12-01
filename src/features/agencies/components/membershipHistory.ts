@@ -1567,6 +1567,42 @@ export function groupHasDeclinedAppeal(
   });
 }
 
+/* Unresolved-appeal scan lives HERE ONLY (one scan — membership-review
+   Gate 1 pending arm). A membership appeal (UNLINKED review_request
+   row — join-linked rows are the reconsideration flow's own pending
+   signal) is unresolved while no reinstated/review_declined audit for
+   the pair lands after it (Revoked-mechanism pairing). Marker-carrying
+   appeal rows count as RESOLVED here (the closer retired them —
+   terminal, not pending — the inverse of the declined discriminator,
+   which counts closes as terminal). Pair match is null-tolerant
+   (NULL attests); feeds arrive pair-scoped from the caller. */
+export function pairHasUnresolvedMembershipAppeal(
+  historyFeed: MembershipTimelineEntry[],
+  pair: { agency_id?: number | null; user_id?: number | null },
+): boolean {
+  const pairMatches = (entry: MembershipTimelineEntry): boolean =>
+    (pair.agency_id == null || entry.agency_id == null || entry.agency_id === pair.agency_id) &&
+    (pair.user_id == null || entry.user_id == null || entry.user_id === pair.user_id);
+  return historyFeed
+    .filter(
+      (entry) =>
+        entry.source_type === "review_request" &&
+        entry.join_request_id == null &&
+        pairMatches(entry) &&
+        !isMultipathSupersededReason(entry.reason),
+    )
+    .some((appeal) => {
+      const appealTime = new Date(appeal.timestamp).getTime();
+      return !historyFeed.some(
+        (other) =>
+          other.source_type === "audit_event" &&
+          (other.action === "reinstated" || other.action === "review_declined") &&
+          pairMatches(other) &&
+          new Date(other.timestamp).getTime() > appealTime,
+      );
+    });
+}
+
 /** A timeline entry annotated by the cumulative emitter with its pending-
     reapply state. Used ONLY for the ephemeral "New" marker + ambient notice
     affordance on the pending reapply's submission row (U-035 family) — never

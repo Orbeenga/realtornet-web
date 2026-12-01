@@ -818,9 +818,32 @@ assert(
     "Gate 1: fresh membership is clear",
   );
   assert(
+    runGate1Checks(spec, { ...base, expectedMembershipStatus: "suspended", membershipStatus: "active" }) ===
+      "This membership is no longer suspended." &&
+      runGate1Checks(spec, { ...base, expectedMembershipStatus: "revoked", membershipStatus: "active" }) ===
+        "This membership is no longer revoked." &&
+      runGate1Checks(spec, { ...base, expectedMembershipStatus: "left", membershipStatus: null }) ===
+        "This membership is no longer left.",
+    "Gate 1: moved-on standing blocks before pending (all three tabs)",
+  );
+  assert(
+    runGate1Checks(spec, { ...base, expectedMembershipStatus: "revoked", membershipStatus: "revoked" }) === null,
+    "Gate 1: matching standing passes to pending",
+  );
+  assert(
+    runGate1Checks(spec, { ...base, hasUnresolvedMembershipAppeal: true }) ===
+      "Review request already submitted - waiting for agency response.",
+    "Gate 1: feed-derived unresolved appeal blocks with the same toast",
+  );
+  assert(
     spec.steps.map((s) => s.id).join(",") === "fields,review" &&
       spec.confirmLabel === "Send request",
     "membership review: Profile C message-plus-review shape",
+  );
+  assert(
+    GATE_REGISTRY.membership_review_request.gate1.map((c) => c.id).join(",") ===
+      "membership-review-status,membership-review-pending",
+    "Gate 1: standing runs before pending",
   );
 }
 assert(
