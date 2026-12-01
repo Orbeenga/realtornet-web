@@ -661,7 +661,8 @@ export type PairAmbientKind =
   | "invitation-expired"
   | "invitation-withdrawn"
   | "resolved"
-  | "member-standing";
+  | "member-standing"
+  | "membership-resolved";
 
 export interface PairAmbientInput {
   kind: PairAmbientKind;
@@ -825,6 +826,20 @@ export function resolvePairAmbient(input: PairAmbientInput): { text: string; ton
           : `${input.seekerName ?? "This seeker"} is now a member.`,
         tone: "neutral",
       };
+    case "membership-resolved": {
+      // Membership-framed win (Suspended/Revoked/Left cards): the
+      // locked machine-close reason names the resolving path, then
+      // the standing sentence lands it — the same two halves as the
+      // join-tab resolved copy, in membership words. No reactivation
+      // flavor: card-level wins never carry close context.
+      if (input.resolution == null) return null;
+      const path = resolveMachineCloseReasonText(input.resolution);
+      if (path == null) return null;
+      const standing = input.viewerIsApplicant
+        ? `You are now a member of ${input.agencyName ?? "the agency"}.`
+        : `${input.seekerName ?? "This seeker"} is now a member.`;
+      return { text: `${path}. ${standing}`, tone: "neutral" };
+    }
   }
 }
 

@@ -24,6 +24,7 @@ import {
   getInvitationSubsequentApplications,
   getJoinPostAnchorDownstreamEvents,
   getMembershipHistoryByAction,
+  getPairStandingDownstreamEvents,
   getRejectedAppealHistory,
   getRevokedMembershipHistory,
   groupMyInvitationCycles,
@@ -1306,6 +1307,10 @@ export function MyJoinRequestsClient() {
                           membershipStatus: membership.status,
                           viewerIsApplicant: true,
                           agencyName: membership.agency_name,
+                          downstream: getPairStandingDownstreamEvents(historyQuery.data ?? [], {
+                            agency_id: membership.agency_id,
+                            user_id: user?.user_id ?? null,
+                          }),
                         });
                         return ambient ? (
                           <PairAmbientText text={ambient.text} tone={ambient.tone} size="sm" />
@@ -1373,6 +1378,10 @@ export function MyJoinRequestsClient() {
                           membershipStatus: membership.status,
                           viewerIsApplicant: true,
                           agencyName: membership.agency_name,
+                          downstream: getPairStandingDownstreamEvents(historyQuery.data ?? [], {
+                            agency_id: membership.agency_id,
+                            user_id: user?.user_id ?? null,
+                          }),
                         });
                         return ambient ? (
                           <PairAmbientText text={ambient.text} tone={ambient.tone} size="sm" />
@@ -1447,6 +1456,10 @@ export function MyJoinRequestsClient() {
                             membershipStatus: membership.status,
                             viewerIsApplicant: true,
                             agencyName: membership.agency_name,
+                            downstream: getPairStandingDownstreamEvents(historyQuery.data ?? [], {
+                              agency_id: membership.agency_id,
+                              user_id: user?.user_id ?? null,
+                            }),
                           });
                           return ambient ? (
                             <PairAmbientText text={ambient.text} tone={ambient.tone} size="sm" />

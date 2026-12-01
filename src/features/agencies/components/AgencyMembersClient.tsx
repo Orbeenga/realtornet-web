@@ -81,6 +81,7 @@ import {
   getInvitationSubsequentApplications,
   getJoinPostAnchorDownstreamEvents,
   getMembershipHistoryByAction,
+  getPairStandingDownstreamEvents,
   getRejectedAppealHistory,
   getRevokedMembershipHistory,
   groupAgencyInvitationCycles,
@@ -100,6 +101,7 @@ import {
   resolveInviteeHeaderQualifiers,
   resolveJoinCardPairResolution,
   resolveJoinExpiredPairResolution,
+  resolveMembershipStandingAmbient,
   resolveRejectedInvitationTimeline,
   resolveRowAmbientResolution,
   type ApprovalOriginRow,
@@ -2556,6 +2558,20 @@ export function AgencyMembersClient() {
                         role={agent.user_role}
                       />
                     )}
+                    {(() => {
+                      const ambient = resolveMembershipStandingAmbient({
+                        membershipStatus: agent.membership_status,
+                        viewerIsApplicant: false,
+                        seekerName: agent.display_name || agent.company_name || "Listing agent",
+                        downstream: getPairStandingDownstreamEvents(suspendedHistoryQueries[index]?.data ?? [], {
+                          agency_id: agent.agency_id,
+                          user_id: agent.user_id,
+                        }),
+                      });
+                      return ambient ? (
+                        <PairAmbientText text={ambient.text} tone={ambient.tone} size="xs" />
+                      ) : null;
+                    })()}
                     {/* Decision reason captured in the confirmation dialog only —
                         inline input removed (duplicated the dialog's field). */}
                   </div>
@@ -2630,6 +2646,20 @@ export function AgencyMembersClient() {
                         lastSeen={agent.last_login ? fmtTimeAgo(agent.last_login) : undefined}
                       />
                     )}
+                    {(() => {
+                      const ambient = resolveMembershipStandingAmbient({
+                        membershipStatus: agent.membership_status,
+                        viewerIsApplicant: false,
+                        seekerName: agent.display_name || agent.company_name || "Listing agent",
+                        downstream: getPairStandingDownstreamEvents(leftHistoryQueries[index]?.data ?? [], {
+                          agency_id: agent.agency_id,
+                          user_id: agent.user_id,
+                        }),
+                      });
+                      return ambient ? (
+                        <PairAmbientText text={ambient.text} tone={ambient.tone} size="xs" />
+                      ) : null;
+                    })()}
                     {/* Decision reason captured in the confirmation dialog only —
                         inline input removed (duplicated the dialog's field). */}
                   </div>
@@ -2692,7 +2722,20 @@ export function AgencyMembersClient() {
                 />
               );
             })()}
-            {null}
+            {(() => {
+              const ambient = resolveMembershipStandingAmbient({
+                membershipStatus: agent.membership_status,
+                viewerIsApplicant: false,
+                seekerName: agent.display_name || agent.company_name || "Listing agent",
+                downstream: getPairStandingDownstreamEvents(revokedHistoryQueries[index]?.data ?? [], {
+                  agency_id: agent.agency_id,
+                  user_id: agent.user_id,
+                }),
+              });
+              return ambient ? (
+                <PairAmbientText text={ambient.text} tone={ambient.tone} size="xs" />
+              ) : null;
+            })()}
                     </div>
                     );
                   })}

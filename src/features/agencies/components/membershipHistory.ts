@@ -73,23 +73,52 @@ export function isPairActive(membershipStatus: string | null | undefined): boole
    sentence; inactive pairs return null so lifecycle ambients render.
    Every record-tab ambient with a standing flip funnels through this —
    nothing branches win-vs-standing inline. */
+/* Pair standing-audit selector lives HERE ONLY (one filter —
+   membership-card win derivation). The pair's joined/revoked/
+   reinstated audits, pair-matched and null-tolerant; the win
+   derivation reads latest-wins off this set. Feeds arrive
+   pair-scoped from the caller. */
+export function getPairStandingDownstreamEvents(
+  history: MembershipTimelineEntry[],
+  pair: { agency_id?: number | null; user_id?: number | null },
+): MembershipTimelineEntry[] {
+  return history.filter(
+    (entry) =>
+      entry.source_type === "audit_event" &&
+      (entry.action === "joined" || entry.action === "revoked" || entry.action === "reinstated") &&
+      (pair.agency_id == null || entry.agency_id == null || entry.agency_id === pair.agency_id) &&
+      (pair.user_id == null || entry.user_id == null || entry.user_id === pair.user_id),
+  );
+}
+
 /* Membership-standing ambient lives HERE ONLY (one funnel — the
-   join/invitation standing flip, extended to seeker membership
-   cards). Active pairs read the member sentence; every other
-   standing returns null so the tab's own lifecycle content speaks
-   (a membership card never names an application win — the timeline
-   below already shows the how). Suspended/Revoked/Left call this;
-   Blocked (terminal notice), Active (redundant), History (mixed),
-   and agency tabs (standing already header-visible) stay out. */
+   join/invitation standing flip, extended to membership cards on
+   both sides). Active pairs with a downstream win read the
+   membership-resolved copy (path plus standing); active pairs
+   without one read the member sentence; every other standing
+   returns null so the tab's own lifecycle content speaks.
+   Suspended/Revoked/Left call this; Blocked (terminal notice),
+   Active (redundant), and History (mixed) stay out. */
 export function resolveMembershipStandingAmbient(input: {
   membershipStatus: string | null | undefined;
   viewerIsApplicant: boolean;
   agencyName?: string | null;
   seekerName?: string | null;
+  downstream?: MembershipTimelineEntry[];
 }): { text: string; tone: AmbientTextTone } | null {
-  return resolveActivePairAmbient({
-    pairActive: isPairActive(input.membershipStatus),
-    downstream: [],
+  if (!isPairActive(input.membershipStatus)) return null;
+  const winResolution = resolveDownstreamResolution(input.downstream ?? []);
+  if (winResolution != null) {
+    return resolvePairAmbient({
+      kind: "membership-resolved",
+      viewerIsApplicant: input.viewerIsApplicant,
+      resolution: winResolution,
+      agencyName: input.agencyName,
+      seekerName: input.seekerName,
+    });
+  }
+  return resolvePairAmbient({
+    kind: "member-standing",
     viewerIsApplicant: input.viewerIsApplicant,
     agencyName: input.agencyName,
     seekerName: input.seekerName,

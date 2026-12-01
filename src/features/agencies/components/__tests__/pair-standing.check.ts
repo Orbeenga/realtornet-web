@@ -10,6 +10,7 @@
 import {
   getApprovedDownstreamEvents,
   getApprovedRequestCycleHistory,
+  getPairStandingDownstreamEvents,
   isPairActive,
   resolveActivePairAmbient,
   resolveMembershipStandingAmbient,
@@ -225,6 +226,54 @@ assert(
     resolveMembershipStandingAmbient({ membershipStatus: "blocked", viewerIsApplicant: true, agencyName: "Beta" }) === null &&
     resolveMembershipStandingAmbient({ membershipStatus: null, viewerIsApplicant: true, agencyName: "Beta" }) === null,
   "non-active and missing standings render no ambient",
+);
+
+// 8. Membership-resolved copy: active pairs with a downstream win read
+// path plus standing (both viewers); revoked-latest falls back to the
+// member sentence; the selector admits pair audits only.
+const standingWin = [
+  auditEntry({ id: 121, action: "revoked", timestamp: "2026-09-06T10:00:00Z" }),
+  auditEntry({ id: 122, action: "joined", invitation_id: 9, timestamp: "2026-09-07T10:00:00Z" }),
+];
+assert(
+  resolveMembershipStandingAmbient({ membershipStatus: "active", viewerIsApplicant: true, agencyName: "Beta", downstream: standingWin })?.text ===
+    "Membership resolved through accepted invitation. You are now a member of Beta." &&
+    resolveMembershipStandingAmbient({ membershipStatus: "active", viewerIsApplicant: false, seekerName: "Zed", downstream: standingWin })?.text ===
+      "Membership resolved through accepted invitation. Zed is now a member.",
+  "downstream win names path plus standing on both viewers",
+);
+assert(
+  resolveMembershipStandingAmbient({
+    membershipStatus: "active",
+    viewerIsApplicant: true,
+    agencyName: "Beta",
+    downstream: [
+      auditEntry({ id: 123, action: "revoked", timestamp: "2026-09-06T10:00:00Z" }),
+      auditEntry({ id: 124, action: "reinstated", timestamp: "2026-09-07T10:00:00Z" }),
+    ],
+  })?.text === "Membership reinstated and active. You are now a member of Beta.",
+  "reinstatement win reads restored and active",
+);
+assert(
+  resolveMembershipStandingAmbient({
+    membershipStatus: "active",
+    viewerIsApplicant: true,
+    agencyName: "Beta",
+    downstream: [auditEntry({ id: 125, action: "revoked", timestamp: "2026-09-06T10:00:00Z" })],
+  })?.text === "You are now a member of Beta.",
+  "revoked-latest downstream falls back to the member sentence",
+);
+assert(
+  getPairStandingDownstreamEvents(
+    [
+      auditEntry({ id: 126, action: "joined", timestamp: "2026-09-07T10:00:00Z" }),
+      auditEntry({ id: 127, source_type: "review_request", timestamp: "2026-09-08T10:00:00Z" }),
+      auditEntry({ id: 128, action: "revoked", agency_id: 43, timestamp: "2026-09-09T10:00:00Z" }),
+      auditEntry({ id: 129, action: "left", timestamp: "2026-09-10T10:00:00Z" }),
+    ],
+    { agency_id: 42, user_id: 7 },
+  ).map((e) => e.id).join(",") === "126",
+  "selector admits pair audits only (joined/revoked/reinstated)",
 );
 
 if (failures > 0) {
