@@ -893,6 +893,12 @@ export function AgencyMembersClient() {
       setError("root", { type: "server", message: verdict.message });
       return;
     }
+    // Native confirm (delete-listing precedent): the only neutral
+    // confirm surface — the gated dialog is destructive-toned. A styled
+    // Tier-2 dialog can replace this call without touching the verdict.
+    if (verdict.confirm != null && !window.confirm(verdict.confirm)) {
+      return;
+    }
     try {
       await inviteAgent.mutateAsync({ email: values.email.trim() });
       notify.success(

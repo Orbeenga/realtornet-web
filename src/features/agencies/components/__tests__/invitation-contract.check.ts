@@ -1564,8 +1564,42 @@ const revokedVerdict = resolveInviteTargetVerdict({
   email: "rev@example.com", agencyName: "Beta", roster: verdictRoster, invitations: [],
 });
 assert(
-  revokedVerdict.proceed === true,
-  "non-active standings never block the invite",
+  revokedVerdict.proceed === true &&
+    revokedVerdict.confirm === "Rev is currently revoked with Beta. Send the invite anyway?",
+  "non-active standings proceed after a state-naming confirm",
+);
+const blockedVerdict = resolveInviteTargetVerdict({
+  email: "block@example.com",
+  agencyName: "Beta",
+  roster: [{ email: "block@example.com", display_name: null, company_name: "Block Co", membership_status: "blocked" }],
+  invitations: [],
+});
+assert(
+  blockedVerdict.proceed === true &&
+    blockedVerdict.confirm === "Block Co is currently blocked with Beta. Send the invite anyway?",
+  "confirm names company fallback and server standing verbatim",
+);
+const pendingBeatsConfirm = resolveInviteTargetVerdict({
+  email: "rev@example.com",
+  agencyName: "Beta",
+  roster: verdictRoster,
+  invitations: [invitation({ invitation_id: 203, email: "rev@example.com", status: "pending" })],
+});
+assert(
+  pendingBeatsConfirm.proceed === true &&
+    pendingBeatsConfirm.refreshed === true &&
+    pendingBeatsConfirm.confirm == null,
+  "pending refresh skips the confirm (already decided once)",
+);
+const withdrawnBeatsConfirm = resolveInviteTargetVerdict({
+  email: "rev@example.com",
+  agencyName: "Beta",
+  roster: verdictRoster,
+  invitations: [invitation({ invitation_id: 204, email: "rev@example.com", status: "withdrawn" })],
+});
+assert(
+  withdrawnBeatsConfirm.proceed === false,
+  "withdrawn block wins over the confirm",
 );
 const pendingVerdict = resolveInviteTargetVerdict({
   email: "seeker@example.com",

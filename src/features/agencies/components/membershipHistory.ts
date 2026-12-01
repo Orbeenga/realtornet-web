@@ -1819,7 +1819,8 @@ export function normalizeInviteeEmail(email?: string | null): string {
    (allowed — the success toast names the refresh), a prior
    withdrawn invitation blocks with the reactivate-instead line, and
    every other standing (revoked/suspended/blocked/inactive/left —
-   the server guards none of them) proceeds normally. Email matching
+   the server guards none of them) proceeds after a state-naming
+   confirm. Email matching
    is the invite flow's own dedup key on the agency's loaded lists
    (normalized both sides), the same match the server runs — never
    cross-table identity stitching. Names prefer roster display names,
@@ -1839,7 +1840,7 @@ export interface InviteTargetInvitationRow {
 
 export type InviteTargetVerdict =
   | { proceed: false; message: string }
-  | { proceed: true; refreshed: boolean };
+  | { proceed: true; refreshed: boolean; confirm?: string };
 
 export function resolveInviteTargetVerdict(input: {
   email: string;
@@ -1870,6 +1871,18 @@ export function resolveInviteTargetVerdict(input: {
     return {
       proceed: false,
       message: `${name} already has a withdrawn invitation with ${input.agencyName}. Reactivate it instead of inviting again.`,
+    };
+  }
+  // Non-active roster standings confirm before a first pending invitation
+  // is created (Tier 2 UX): the server allows these, so the verdict
+  // proceeds — but the agency sees the state first. Refreshes skip the
+  // confirm (the agency already decided once on the pending row).
+  if (member?.membership_status != null && member.membership_status !== "active") {
+    const name = member.display_name || member.company_name || input.email;
+    return {
+      proceed: true,
+      refreshed: false,
+      confirm: `${name} is currently ${member.membership_status} with ${input.agencyName}. Send the invite anyway?`,
     };
   }
   return { proceed: true, refreshed: false };
