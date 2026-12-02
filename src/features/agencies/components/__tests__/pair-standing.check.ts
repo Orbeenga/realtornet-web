@@ -435,6 +435,50 @@ assert(
   "seeker cancelled cooler passes standing",
 );
 
+// 14. Reactivation-moment synthesis (column parity with the invitation
+//     column timeline): bare feeds anchor the requested/accepted rows
+//     from the columns in audit vocabulary; real audits suppress; the
+//     requested row still drops on reactivated cycles (pre-entry)
+//     while the accepted row survives as the cycle entry.
+const reactivatedBare = getApprovedRequestCycleHistory(
+  [],
+  approvedRequest({
+    reactivation_requested_at: "2026-09-06T10:00:00Z",
+    reactivation_requested_by: 7,
+    reactivation_accepted_at: "2026-09-07T10:00:00Z",
+  }),
+);
+assert(
+  reactivatedBare.some(
+    (entry) => entry.action === "reactivated" && entry.timestamp === "2026-09-07T10:00:00Z",
+  ) && !reactivatedBare.some((entry) => entry.action === "reactivation_requested"),
+  "reactivated bare feed synthesizes the entry, requested stays pre-entry",
+);
+const requestedOnly = getApprovedRequestCycleHistory(
+  [],
+  approvedRequest({ reactivation_requested_at: "2026-09-06T10:00:00Z", reactivation_requested_by: 7 }),
+);
+assert(
+  requestedOnly.some(
+    (entry) => entry.action === "reactivation_requested" && entry.timestamp === "2026-09-06T10:00:00Z",
+  ),
+  "requested-only columns anchor the requested row",
+);
+assert(
+  getApprovedRequestCycleHistory(
+    [
+      auditEntry({ id: 154, action: "reactivation_requested", timestamp: "2026-09-06T10:00:00Z" }),
+      auditEntry({ id: 155, action: "reactivated", timestamp: "2026-09-07T10:00:00Z" }),
+    ],
+    approvedRequest({
+      reactivation_requested_at: "2026-09-06T10:00:00Z",
+      reactivation_requested_by: 7,
+      reactivation_accepted_at: "2026-09-07T10:00:00Z",
+    }),
+  ).filter((entry) => entry.action === "reactivation_requested" || entry.action === "reactivated").length === 1,
+  "real reactivation audits suppress both syntheses",
+);
+
 if (failures > 0) {
   console.error(`\n${failures} assertion(s) failed`);
   process.exit(1);

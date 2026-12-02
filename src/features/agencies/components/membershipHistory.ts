@@ -169,6 +169,7 @@ export interface RequestLifecycleMatch {
   created_at?: string | null;
   originally_expired_at?: string | null;
   reactivation_requested_at?: string | null;
+  reactivation_requested_by?: number | null;
   reactivation_accepted_at?: string | null;
   decided_at?: string | null;
   reapplied_from_request_id?: number | null;
@@ -411,6 +412,48 @@ export function getApprovedRequestCycleHistory(
       action: "approved",
       author_role: "agency",
       timestamp: request.decided_at,
+      agency_id: request.agency_id ?? undefined,
+      agency_name: request.agency_name ?? undefined,
+      user_id: request.user_id ?? undefined,
+    });
+  }
+
+  // Reactivation-moment synthesis (column parity with the invitation
+  // column timeline): the request's reactivation moments anchor as rows
+  // when the feed holds no matching audit, so the lifecycle never reads
+  // sparse. Guarded like every synthesis (real audits suppress); the
+  // requested row still drops on reactivated cycles (pre-entry) while
+  // the accepted row survives as the cycle entry. Audit vocabulary
+  // ("reactivated"), never the narrative form — this composer speaks
+  // audits, and the entry row must match its siblings.
+  if (
+    request.reactivation_requested_at &&
+    !result.some((entry) => entry.action === "reactivation_requested")
+  ) {
+    result.push({
+      source_type: "audit_event",
+      action: "reactivation_requested",
+      author_role:
+        request.reactivation_requested_by != null && request.reactivation_requested_by === request.user_id
+          ? "seeker"
+          : "agency",
+      timestamp: request.reactivation_requested_at,
+      agency_id: request.agency_id ?? undefined,
+      agency_name: request.agency_name ?? undefined,
+      user_id: request.user_id ?? undefined,
+    });
+  }
+  if (
+    request.reactivation_accepted_at &&
+    !result.some((entry) => entry.action === "reactivated" || entry.action === "reactivation_accepted")
+  ) {
+    const requesterIsSeeker =
+      request.reactivation_requested_by != null && request.reactivation_requested_by === request.user_id;
+    result.push({
+      source_type: "audit_event",
+      action: "reactivated",
+      author_role: requesterIsSeeker ? "agency" : "seeker",
+      timestamp: request.reactivation_accepted_at,
       agency_id: request.agency_id ?? undefined,
       agency_name: request.agency_name ?? undefined,
       user_id: request.user_id ?? undefined,
