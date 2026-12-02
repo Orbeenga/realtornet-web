@@ -63,6 +63,34 @@ assert(
   "seeker withdrawn cards wait for feed-ready",
 );
 
+// 3. Counters resolve with the cards: the withdrawn sub-tab label and
+//    the broad invitations badge both wait for feed-ready (bare labels
+//    until then, never a pre-resolution count), and the broad union
+//    reads the visible groups so parent and child always agree.
+const gatedSubLabel =
+  'withdrawnFeedsReady ? `Withdrawn (${visibleWithdrawnInvitationGroups.length})` : "Withdrawn"';
+assert(
+  agencySource.includes(gatedSubLabel),
+  "agency withdrawn sub-tab count waits for feed-ready",
+);
+assert(
+  seekerSource.includes(gatedSubLabel),
+  "seeker withdrawn sub-tab count waits for feed-ready",
+);
+assert(
+  agencySource.includes("expiredInvitationGroups, visibleWithdrawnInvitationGroups") &&
+    seekerSource.includes("expiredInvitationGroups, visibleWithdrawnInvitationGroups"),
+  "broad invitations unions read the visible withdrawn groups",
+);
+assert(
+  /invitations: withdrawnFeedsReady\s*\? countDistinctEntities/.test(agencySource),
+  "agency broad invitations badge waits for feed-ready",
+);
+assert(
+  /count: withdrawnFeedsReady\s*\? countDistinctEntities/.test(seekerSource),
+  "seeker broad invitations badge waits for feed-ready",
+);
+
 if (failures > 0) {
   console.error(`\n${failures} assertion(s) failed`);
   process.exit(1);

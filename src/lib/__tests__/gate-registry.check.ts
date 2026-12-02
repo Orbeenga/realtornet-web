@@ -850,6 +850,54 @@ assert(
     "Gate 1: standing runs before pending",
   );
 }
+/* Reapply Gate-1 standing check (the new refuses land pre-dialog; the
+   button stays clickable and the runner toasts on click, so this path
+   is spec-covered, not browser-covered). */
+{
+  const spec = GATE_REGISTRY.reapply;
+  const base: Gate1Context = {
+    joinRequests: [],
+    invitations: [],
+    reviewRequests: [],
+    viewerUserId: 1,
+    viewerIsApplicant: true,
+    counterpartyName: "Acme",
+    includeCooldownCheck: false,
+  };
+  assert(
+    spec.gate1.map((c) => c.id).join(",") === "reapply-standing,nudge-ordered:reapplication",
+    "Gate 1: reapply standing runs before the nudge unit",
+  );
+  assert(
+    runGate1Checks(spec, { ...base, membershipStatus: "active" }) ===
+      "You are already an active member of Acme." &&
+      runGate1Checks(spec, { ...base, membershipStatus: "suspended" }) ===
+        "Your membership with Acme is currently suspended. You can appeal from the Suspended tab." &&
+      runGate1Checks(spec, { ...base, membershipStatus: "blocked" }) ===
+        "Your membership with Acme is currently blocked." &&
+      runGate1Checks(spec, { ...base, membershipStatus: "revoked" }) ===
+        "Your membership with Acme is currently revoked. You can request a review from the Revoked tab.",
+    "Gate 1: reapply refuses active/suspended/blocked/revoked with standing copy",
+  );
+  assert(
+    runGate1Checks(spec, { ...base, membershipStatus: "left" }) === null &&
+      runGate1Checks(spec, { ...base, membershipStatus: "inactive" }) === null &&
+      runGate1Checks(spec, { ...base, membershipStatus: null }) === null &&
+      runGate1Checks(spec, base) === null,
+    "Gate 1: reapply passes the return path and unknown standing",
+  );
+  const pendingReapply = [{ status: "pending", reapplication_message: "back again" }];
+  assert(
+    runGate1Checks(spec, { ...base, joinRequests: pendingReapply }) ===
+      "You already have a pending application with Acme.",
+    "Gate 1: pending reapply still blocks without standing (control)",
+  );
+  assert(
+    runGate1Checks(spec, { ...base, joinRequests: pendingReapply, membershipStatus: "revoked" }) ===
+      "Your membership with Acme is currently revoked. You can request a review from the Revoked tab.",
+    "Gate 1: standing wins over pending on reapply (server order)",
+  );
+}
 assert(
   resolveStaleViewToast(GATE_REGISTRY.cancel_join, "join_request", "Acme", true) === null,
   "stale-view: non-C actions fall back to server-verbatim",

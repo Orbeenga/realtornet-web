@@ -97,6 +97,97 @@ export function requesterCtaFor(origin: CtaOrigin): string {
   return REQUESTER_CTAS[origin];
 }
 
+/** Live membership standing (tri-state — Rule 14: the membership row
+    is the standing authority, never audit events). Known carries the
+    served status; none means a loaded lookup found no membership;
+    unknown means the row was never loaded. Tabs must resolve through
+    resolveLiveStanding (which forces the loaded question) — never
+    default an unloaded pair to none. */
+export type LiveStanding =
+  | { kind: "known"; standing: string }
+  | { kind: "none" }
+  | { kind: "unknown" };
+
+export const UNKNOWN_STANDING: LiveStanding = { kind: "unknown" };
+
+export function resolveLiveStanding(input: {
+  row?: { status?: string | null } | null;
+  loaded: boolean;
+}): LiveStanding {
+  if (!input.loaded) return { kind: "unknown" };
+  if (input.row == null) return { kind: "none" };
+  if (input.row.status == null) return { kind: "unknown" };
+  return { kind: "known", standing: input.row.status };
+}
+
+/** Standing sentence per standing per viewer (second ambient line).
+    Active keeps the existing member sentence verbatim; every other
+    known standing names itself; unknown returns null (quiet while
+    unloaded — never a guess, never none). */
+export function standingSentenceFor(
+  standing: LiveStanding,
+  viewer: { viewerIsApplicant: boolean; agencyName?: string | null; seekerName?: string | null },
+): string | null {
+  const agency = viewer.agencyName ?? "the agency";
+  const seeker = viewer.seekerName ?? "This seeker";
+  if (standing.kind === "unknown") return null;
+  if (standing.kind === "none") {
+    return viewer.viewerIsApplicant
+      ? `You have no membership with ${agency}.`
+      : `${seeker} has no membership with ${agency}.`;
+  }
+  if (standing.standing === "active") {
+    return viewer.viewerIsApplicant
+      ? `You are now a member of ${agency}.`
+      : `${seeker} is now a member.`;
+  }
+  if (standing.standing === "left") {
+    return viewer.viewerIsApplicant
+      ? `You have left ${agency}.`
+      : `${seeker} has left ${agency}.`;
+  }
+  return viewer.viewerIsApplicant
+    ? `Your membership with ${agency} is currently ${standing.standing}.`
+    : `${seeker} is currently ${standing.standing}.`;
+}
+
+/** Standing-gated suggestion (CTA vocabulary, terminal/buttonless
+    surfaces only): only actions the server permits for the standing.
+    Active, blocked, and unknown suggest nothing. */
+export function standingSuggestionFor(
+  standing: LiveStanding,
+  viewerIsApplicant: boolean,
+): string | null {
+  if (standing.kind !== "known") {
+    if (standing.kind === "none") {
+      return viewerIsApplicant
+        ? "You can apply to join them any time from Find an Agency."
+        : "They can still apply to join any time.";
+    }
+    return null;
+  }
+  switch (standing.standing) {
+    case "inactive":
+      return viewerIsApplicant
+        ? "You can apply to join them any time from Find an Agency."
+        : "They can still apply to join any time.";
+    case "revoked":
+      return viewerIsApplicant
+        ? "You can request a review from the Revoked tab."
+        : "They can request a review.";
+    case "left":
+      return viewerIsApplicant
+        ? "You can rejoin from the Left tab."
+        : "They can rejoin.";
+    case "suspended":
+      return viewerIsApplicant
+        ? "You can appeal from the Suspended tab."
+        : "They can appeal.";
+    default:
+      return null;
+  }
+}
+
 /** Legacy fallback (unresolvable origin only). "Review" is the family
     word every queue fallback shared before the table existed. */
 export const LEGACY_UNKNOWN_QUALIFIER = "Review";

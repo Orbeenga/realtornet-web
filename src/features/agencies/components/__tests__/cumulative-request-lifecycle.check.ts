@@ -219,20 +219,21 @@ assert(
     narrativeRows.every((e) => e.agency_id === 42 && e.user_id === 7),
   "expired rows scope to the expired lifecycle with U-022d narrative wins",
 );
+const expiredReapplyAnchor = resolveExpiredNarrativeTimeline(
+  {
+    status: "expired",
+    submitted_at: "2026-09-01T10:00:00Z",
+    created_at: "2026-09-01T10:00:00Z",
+    originally_expired_at: "2026-09-05T10:00:00Z",
+    reapplied_from_request_id: 9,
+    agency_id: 42,
+    user_id: 7,
+  },
+  { viewerUserId: 7, viewerIsApplicant: true },
+).find((e) => e.source_type === "join_request");
 assert(
-  resolveExpiredNarrativeTimeline(
-    {
-      status: "expired",
-      submitted_at: "2026-09-01T10:00:00Z",
-      created_at: "2026-09-01T10:00:00Z",
-      originally_expired_at: "2026-09-05T10:00:00Z",
-      reapplied_from_request_id: 9,
-      agency_id: 42,
-      user_id: 7,
-    },
-    { viewerUserId: 7, viewerIsApplicant: true },
-  ).find((e) => e.source_type === "join_request")?.reapplied_from_request_id === 9,
-  "expired submitted anchor forwards reapply lineage (renders Application reapplied)",
+  expiredReapplyAnchor != null && !("reapplied_from_request_id" in expiredReapplyAnchor),
+  "expired submitted anchor drops reapply lineage (Cancelled owns reapplied)",
 );
 
 // Expired pair header badge (finality rule, staging finding 3): the

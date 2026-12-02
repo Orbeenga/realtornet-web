@@ -21,6 +21,11 @@ import {
   validateDoubleGateMessage,
   type NudgeActionNoun,
 } from "@/lib/membership-lifecycle-messages";
+import {
+  standingSentenceFor,
+  standingSuggestionFor,
+  type LiveStanding,
+} from "@/lib/request-qualifier-vocabulary";
 
 export type GateProfile = "A" | "B" | "C" | "D";
 export type GateFieldKind = "message" | "reason" | "typename" | "note";
@@ -246,6 +251,37 @@ const membershipReviewPendingCheck: Gate1Check = {
     ctx.pendingMembershipReviewId != null || ctx.hasUnresolvedMembershipAppeal === true
       ? "Review request already submitted - waiting for agency response."
       : null,
+};
+
+/* Reapply Gate-1 standing check: the pair's live membership standing
+   refuses before anything else (server order: standing, then cooldown,
+   then row guards). Active/suspended/blocked/revoked members never reach
+   the dialog; left/none/inactive pass (the return path); unknown or
+   missing standing passes (no signal — the server decides). Copy composes
+   the locked standing vocabulary (sentence + suggestion) so the toast
+   always matches what the tabs say; active reads its own line (the member
+   sentence's "now" misleads as a refusal). */
+const reapplyStandingCheck: Gate1Check = {
+  id: "reapply-standing",
+  run: (ctx) => {
+    const standing = ctx.membershipStatus;
+    if (
+      standing !== "active" &&
+      standing !== "suspended" &&
+      standing !== "blocked" &&
+      standing !== "revoked"
+    ) {
+      return null;
+    }
+    const agencyName = ctx.counterpartyName.trim() === "" ? undefined : ctx.counterpartyName;
+    if (standing === "active") {
+      return `You are already an active member of ${agencyName ?? "this agency"}.`;
+    }
+    const live: LiveStanding = { kind: "known", standing };
+    return [standingSentenceFor(live, { viewerIsApplicant: true, agencyName }), standingSuggestionFor(live, true)]
+      .filter((part): part is string => part != null)
+      .join(" ");
+  },
 };
 
 const messageField = (label: string, placeholder: string): GateFieldSpec => ({
@@ -588,7 +624,7 @@ export const GATE_REGISTRY: Record<GateActionKind, ActionGateSpec> = {
     profile: "C",
     hooks: ["useReapplyAgencyJoinRequest"],
     endpoint: "POST /api/v1/agencies/{agencyId}/join-requests/reapply/",
-    gate1: [],
+    gate1: [reapplyStandingCheck],
     steps: [
       fieldsStep([messageField("Message", "Reapplication message (required)")]),
       reviewStep("Submit application", ["message"]),
@@ -688,7 +724,9 @@ export const GATE_REGISTRY: Record<GateActionKind, ActionGateSpec> = {
    invented. Invitation reactivation keeps its own same-kind check above. */
 for (const spec of Object.values(GATE_REGISTRY)) {
   if (spec.nudgeNoun && spec.action !== "invitation_reactivation_request") {
-    spec.gate1 = [nudgeOrderedCheck(spec.nudgeNoun)];
+    // Literal checks run first (standing before pending/cooldown, mirroring
+    // server order); the nudge unit appends as one locked block.
+    spec.gate1 = [...spec.gate1, nudgeOrderedCheck(spec.nudgeNoun)];
   }
 }
 

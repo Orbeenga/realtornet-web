@@ -67,8 +67,8 @@ const agencyGroups = groupAgencyRequestCycles(
 );
 assert(agencyGroups.length === 2, `agency admits only expired-history users, got ${agencyGroups.length} groups`);
 assert(
-  agencyGroups[0]?.seekerName === "Amy" && agencyGroups[1]?.seekerName === "Zed",
-  "agency groups sort alphabetically by seeker name",
+  agencyGroups[0]?.seekerName === "Zed" && agencyGroups[1]?.seekerName === "Amy",
+  "agency groups sort by latest held request desc (Zed 09-03 before Amy 09-02)",
 );
 const zed = agencyGroups.find((g) => g.userId === 7);
 assert(
@@ -81,7 +81,8 @@ assert(
   "pending row with a reactivation trace is admitted via expired history",
 );
 
-// 2. Agency expired-history requests sort ascending by created_at.
+// 2. Agency expired-history requests sort newest-first by created_at,
+//    row-id tiebreak; groups tiebreak by pair key (user_id).
 const agencyOrdered = groupAgencyRequestCycles(
   [
     agencyRequest({ join_request_id: 11, user_id: 7, created_at: "2026-09-03T10:00:00Z" }),
@@ -90,8 +91,19 @@ const agencyOrdered = groupAgencyRequestCycles(
   "expired-history",
 );
 assert(
-  agencyOrdered[0]?.requests.map((r) => r.join_request_id).join(",") === "12,11",
-  "agency expired requests sort ascending by created_at",
+  agencyOrdered[0]?.requests.map((r) => r.join_request_id).join(",") === "11,12",
+  "agency expired requests sort newest-first by created_at",
+);
+const agencyTied = groupAgencyRequestCycles(
+  [
+    agencyRequest({ join_request_id: 13, user_id: 9, seeker_name: "Amy", created_at: "2026-09-03T10:00:00Z" }),
+    agencyRequest({ join_request_id: 14, user_id: 7, seeker_name: "Zed", created_at: "2026-09-03T10:00:00Z" }),
+  ],
+  "expired-history",
+);
+assert(
+  agencyTied.map((g) => g.userId).join(",") === "7,9",
+  "agency groups tiebreak by pair key on equal latest",
 );
 
 // 3. Cancelled anchor is untouched (status-based, no expired-history filter).
@@ -126,7 +138,9 @@ assert(
   "seeker expired/cancelled subsets stay consistent",
 );
 
-// 5. Seeker expired-history requests sort ascending by submitted_at; groups by agency name.
+// 5. Seeker expired-history requests sort newest-first by submitted_at,
+//    row-id tiebreak; groups by latest held request desc with the pair
+//    key (agency_id) tiebreak.
 const seekerOrdered = groupMyJoinRequestCycles(
   [
     seekerRequest({ join_request_id: 41, agency_id: 2, agency_name: "Beta", submitted_at: "2026-09-03T10:00:00Z" }),
@@ -136,12 +150,23 @@ const seekerOrdered = groupMyJoinRequestCycles(
   "expired-history",
 );
 assert(
-  seekerOrdered.map((g) => g.agencyName).join(",") === "Alpha,Beta",
-  "seeker groups sort alphabetically by agency name",
+  seekerOrdered.map((g) => g.agencyName).join(",") === "Beta,Alpha",
+  "seeker groups sort by latest held request desc (Beta 09-03 before Alpha 09-02)",
 );
 assert(
-  seekerOrdered[1]?.requests.map((r) => r.join_request_id).join(",") === "42,41",
-  "seeker expired requests sort ascending by submitted_at",
+  seekerOrdered[0]?.requests.map((r) => r.join_request_id).join(",") === "41,42",
+  "seeker expired requests sort newest-first by submitted_at",
+);
+const seekerTied = groupMyJoinRequestCycles(
+  [
+    seekerRequest({ join_request_id: 44, agency_id: 2, agency_name: "Beta", submitted_at: "2026-09-03T10:00:00Z" }),
+    seekerRequest({ join_request_id: 45, agency_id: 1, agency_name: "Alpha", submitted_at: "2026-09-03T10:00:00Z" }),
+  ],
+  "expired-history",
+);
+assert(
+  seekerTied.map((g) => g.agencyId).join(",") === "1,2",
+  "seeker groups tiebreak by pair key on equal latest",
 );
 
 // 5b. Approved anchor (U-054 addendum): groups admit users/agencies with
