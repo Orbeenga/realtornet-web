@@ -667,9 +667,12 @@ export interface PairAmbientInput {
   /** Live standing for cooler gating (Rule 14: row-derived via
       resolveLiveStanding). Absent fails closed (no cooler text). */
   standing?: LiveStanding;
-  /** Whether the card's CTA renders (lifecycle kinds only). Tab prose
-      renders only when actionable; absent defaults true for legacy
-      direct callers — production builders always pass it explicitly. */
+  /** Whether the row is CTA-eligible (lifecycle kinds only):
+      mirrors the card's action-slot conditions minus pair-active
+      (builder-nulled) and win (resolved-kind) rows. Gates initial
+      prose only — pending arms are state-describing and render
+      regardless. Absent defaults true; cards without a CTA slot
+      omit it (their prose is state-describing). */
   actionable?: boolean;
 }
 
@@ -726,7 +729,10 @@ export function resolvePairAmbient(input: PairAmbientInput): { text: string; ton
       };
     case "reactivation": {
       if (input.stage == null || input.stage === "terminal") return null;
-      if (input.actionable === false) return null;
+      // Actionable gates the initial arm only: its prose is
+      // CTA-coupled ("you can request..."), while pending arms
+      // describe state and render regardless.
+      if (input.actionable === false && input.stage === "initial") return null;
       let base: { text: string; tone: AmbientTextTone } | null = null;
       if (input.viewerIsApplicant) {
         switch (input.stage) {
@@ -770,7 +776,9 @@ export function resolvePairAmbient(input: PairAmbientInput): { text: string; ton
     }
     case "invitation-expired": {
       if (input.decided || input.reactivatedAt) return null;
-      if (input.actionable === false) return null;
+      // Actionable gates the initial arm only (no outstanding
+      // request): pending arms describe state and render regardless.
+      if (input.actionable === false && input.requestedAt == null) return null;
       const name = input.inviteeName ?? "the invitee";
       let base: string | null = null;
       if (input.viewerIsApplicant) {
@@ -799,7 +807,10 @@ export function resolvePairAmbient(input: PairAmbientInput): { text: string; ton
     }
     case "invitation-withdrawn": {
       if (input.decided || input.reactivatedAt) return null;
-      if (input.actionable === false) return null;
+      // Actionable gates the initial arm only (no expressed
+      // interest): the interest arm describes state and renders
+      // regardless.
+      if (input.actionable === false && input.interestAt == null) return null;
       let base: { text: string; tone: AmbientTextTone } | null = null;
       if (input.viewerIsApplicant) {
         base = input.interestAt

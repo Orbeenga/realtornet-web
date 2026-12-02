@@ -2193,9 +2193,40 @@ export function AgencyMembersClient() {
                       ),
                     }));
                     const rowTotal = invitationTimelines.reduce((n, t) => n + t.history.length, 0);
+                    // Accepted ambient: the post-anchor win (the routing
+                    // win — an invitation-linked join proves the accept
+                    // path) plus live standing, via the combiner. A
+                    // revoked-latest (or empty) downstream proves no win,
+                    // so the card reads standing plus suggestion.
+                    const downstream = group.invitations.flatMap((invitation) =>
+                      getInvitationPostAnchorDownstreamEvents(
+                        acceptedHistoryByInvitationId.get(invitation.invitation_id) ?? [],
+                        {
+                          agency_id: invitation.agency_id,
+                          invited_user_id: invitation.invited_user_id,
+                          anchor_at: invitation.accepted_at,
+                        },
+                        { viewerUserId: user?.user_id ?? null, viewerIsApplicant: false },
+                      ),
+                    );
+                    const standing = resolveLiveStanding({
+                      row: member === undefined ? null : { status: member.status },
+                      loaded: agentsQuery.isSuccess,
+                    });
+                    const ambient = composeRecordAmbient({
+                      scanned: resolvePairWinScan({ downstream, rowKind: "invitation" }),
+                      standing,
+                      viewerIsApplicant: false,
+                      seekerName: member?.displayName ?? group.inviteeName,
+                    });
                     return (
                     <div key={group.key} className="rounded-lg border border-border p-3 text-sm">
                       <TimelineHeader entity="person" name={member?.displayName ?? group.inviteeName} email={member?.email ?? group.inviteeEmail ?? undefined} avatarUrl={member?.avatarUrl} role={member?.role} status={member?.status} lastSeen={member?.lastSeen} qualifiers={resolveInviteeHeaderQualifiers(historyMemberById, group.userId)} eventCount={rowTotal} applicationStatus="accepted" href={resolvePersonProfileHref(member?.profileId)} />
+                      {ambient != null ? (
+                      <div className="mt-3 space-y-2">
+                        <PairAmbientText text={ambient.text} tone={ambient.tone} size="xs" />
+                      </div>
+                      ) : null}
                       {invitationTimelines.map(({ invitation, history }) => (
                         <div key={invitation.invitation_id} className="mt-3 space-y-2">
                           <MembershipTimeline
@@ -2374,6 +2405,11 @@ export function AgencyMembersClient() {
                               reactivatedAt: invitation.reactivated_at,
                               decided,
                               standing,
+                              actionable:
+                                !decided &&
+                                !invitation.reactivated_at &&
+                                invitation.reactivation_requested_at == null &&
+                                invitation.status === "expired",
                             },
                     );
                     const ambient = composeRecordAmbient({

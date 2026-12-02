@@ -860,10 +860,37 @@ export function MyJoinRequestsClient() {
                     ),
                   }));
                   const rowTotal = invitationTimelines.reduce((n, t) => n + t.history.length, 0);
+                  // Accepted ambient: the post-anchor win (the routing
+                  // win — an invitation-linked join proves the accept
+                  // path) plus live standing, via the combiner.
+                  const downstream = group.invitations.flatMap((invitation) =>
+                    getInvitationPostAnchorDownstreamEvents(
+                      historyQuery.data ?? [],
+                      {
+                        agency_id: invitation.agency_id,
+                        invited_user_id: invitation.invited_user_id,
+                        anchor_at: invitation.accepted_at,
+                      },
+                      { viewerUserId: user?.user_id ?? null, viewerIsApplicant: true },
+                    ),
+                  );
+                  const standing = resolveLiveStanding({
+                    row: memberships.find((m) => m.agency_id === group.agencyId) ?? null,
+                    loaded: membershipsQuery.isSuccess,
+                  });
+                  const ambient = composeRecordAmbient({
+                    scanned: resolvePairWinScan({ downstream, rowKind: "invitation" }),
+                    standing,
+                    viewerIsApplicant: true,
+                    agencyName: group.agencyName,
+                  });
                   return (
                   <Card key={group.agencyId}>
                     <CardBody className="space-y-4">
                       <TimelineHeader entity="agency" name={group.agencyName} verified={resolveAgencyIsVerified(memberships, group.agencyId)} eventCount={rowTotal} applicationStatus="accepted" href={resolveAgencyHref(group.agencyId)} />
+                      {ambient != null ? (
+                      <PairAmbientText text={ambient.text} tone={ambient.tone} size="sm" />
+                      ) : null}
                       {invitationTimelines.map(({ invitation, history }) => (
                         <div key={invitation.invitation_id} className="mt-3 space-y-2">
                           <MembershipTimeline
@@ -1038,6 +1065,10 @@ export function MyJoinRequestsClient() {
                             inviteeId: invitation.invited_user_id,
                             reactivatedAt: invitation.reactivated_at,
                             decided,
+                            actionable:
+                              !decided &&
+                              !invitation.reactivated_at &&
+                              invitation.reactivation_requested_at == null,
                           },
                   );
                   const ambient = composeRecordAmbient({
@@ -1163,6 +1194,10 @@ export function MyJoinRequestsClient() {
                             reactivatedAt: invitation.reactivated_at,
                             decided,
                             standing,
+                            actionable:
+                              !decided &&
+                              !invitation.reactivated_at &&
+                              !invitation.interest_expressed_at,
                           },
                   );
                   const ambient = composeRecordAmbient({
