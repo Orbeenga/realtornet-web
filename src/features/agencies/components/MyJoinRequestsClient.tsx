@@ -274,6 +274,7 @@ export function MyJoinRequestsClient() {
         viewerIsApplicant: true,
         counterpartyName: group?.agencyName ?? "the agency",
         includeCooldownCheck: true,
+        membershipStatus: memberships.find((m) => m.agency_id === agencyId)?.status ?? null,
       };
     },
     invoke: (agencyId, values) =>
@@ -380,10 +381,11 @@ export function MyJoinRequestsClient() {
     errorFallback: "Could not accept reactivation",
   });
 
-  /* Reapply runs through reapplyGate (registry Profile C): Gate-1 ordered
-     checks (pending 1-2 + cooldown 3 with date) pre-dialog, message Gate 2
-     in-dialog, pending_exists stale-view mapping on the server path. Button
-     stays clickable — never hard-disable (UI-008). */
+  /* Reapply runs through reapplyGate (registry Profile C): Gate-1 standing
+     check first, then the ordered checks (pending 1-2 + cooldown 3 with
+     date) pre-dialog, message Gate 2 in-dialog, pending_exists stale-view
+     mapping on the server path. Button stays clickable — never
+     hard-disable (UI-008). */
 
   const requestJoinRequestReactivationAsApplicant = useRequestJoinRequestReactivationAsApplicant();
   const rejectReactivation = useRejectJoinRequestReactivation();
