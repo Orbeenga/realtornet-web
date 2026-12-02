@@ -57,7 +57,6 @@ import {
   hasExpiredHistory,
   resolveInvitationPendingAgencyText,
   resolveInviteeName,
-  resolveJoinRequestReactivationTrace,
   resolveJoinRequestReactivationStage,
   composeRecordAmbient,
   resolvePairAmbient,
@@ -1289,7 +1288,6 @@ export function AgencyMembersClient() {
                         history: getApprovedRequestCycleHistory(approvedHistoryByRequestId.get(request.join_request_id) ?? [], request, {
                           windowEnd: resolveCycleWindowEnd(cycleMoments, request.created_at),
                         }),
-                        reactivationStage: resolveJoinRequestReactivationStage(request, user?.user_id ?? null, false),
                       }));
                       const rowTotal = requestTimelines.reduce((n, t) => n + t.history.length, 0);
                       return (
@@ -1340,7 +1338,7 @@ export function AgencyMembersClient() {
                             </div>
                           ) : null;
                         })()}
-                        {requestTimelines.map(({ request, history, reactivationStage }) => (
+                        {requestTimelines.map(({ request, history }) => (
                           <div key={request.join_request_id} className="mt-3 space-y-2">
                             <MembershipTimeline
                               tier="simple"
@@ -1348,15 +1346,6 @@ export function AgencyMembersClient() {
                               showHeader={false}
                               labelScope="application"
                             />
-                        {reactivationStage !== "terminal" ? (
-                         <div className="mt-2 space-y-1 rounded-lg bg-gray-50 p-2 dark:bg-gray-950/40">
-                           {resolveJoinRequestReactivationTrace(request, user?.user_id ?? null, false).map((event) => (
-                             <p key={`${event.at ?? ""}-${event.text}`} className="text-sm text-gray-600 dark:text-gray-300">
-                               {event.text} — {formatDate(event.at!)}
-                             </p>
-                           ))}
-                         </div>
-                            ) : null}
                           </div>
                         ))}
                       </div>
@@ -1679,6 +1668,7 @@ export function AgencyMembersClient() {
                               viewerIsApplicant: false,
                               seekerName: group.seekerName,
                               cooldownDate,
+                              standing,
                             })?.text ?? null,
                           });
                           return ambient != null ? (

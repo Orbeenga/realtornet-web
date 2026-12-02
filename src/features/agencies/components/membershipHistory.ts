@@ -179,19 +179,24 @@ export interface RequestLifecycleMatch {
 
 /* Shared join-request cycle-scoping lives HERE ONLY (canonical membershipHistory module).
    Scopes a timeline to one join request's own lifecycle; downstream membership
-   events appended per U-026. Callers: Approved tab (MyJoinRequestsClient),
-   Expired tabs (MyJoinRequestsClient, AgencyMembersClient — U-026 parity).
-   U-022d: callers serving the Expired tab pass `excludeReactivationSubEvents`
-   while the record is mid-cycle, so reactivation sub-events render only via
-   resolveJoinRequestReactivationTrace narrative lines, never flattened. */
+   events appended per U-026. Callers: the Approved tabs on both sides (plus
+   the Rejected-lifecycle emitter, which extends the base). Expired tabs
+   render column-narrated rows via resolveExpiredNarrativeTimeline, never
+   this composer. */
 
 /* Approved downstream selector lives HERE ONLY (U-026 rule, shared by the
-   Approved composer and the ambient win derivation). Revoked/reinstated
-   audit events timestamped after the request's earliest lifecycle moment
-   (submitted/created/decided — multipath-era pairs resolve through
-   several records, so decided_at alone misses interleavings and
-   undecided rows), pair-matched. Dedup against lifecycle rows stays in
-   the composer, which owns both lists. */
+   Approved composer and the ambient win derivation). Joined/revoked/
+   reinstated audit events timestamped after the request's earliest
+   lifecycle moment (submitted/created/decided — multipath-era pairs
+   resolve through several records, so decided_at alone misses
+   interleavings and undecided rows), pair-matched. Joined is admitted
+   because the plain apply-and-approve resolution has no revoke —
+   without it the lead's primary case leaves no win signal (same rule
+   as the post-anchor selector). Dedup against lifecycle rows stays in
+   the composer, which owns both lists — and the composer's
+   downstream append stays revoked/reinstated-only (cycle-joined
+   still rides as approval evidence via the main filter; the later
+   downstream slot never takes a join). */
 /* Cycle-entry rule lives HERE ONLY (one predicate — U-043 narrowing
    for Approved/Accepted). A reactivated cycle starts at its
    re-entry: pre-cycle rows (the old submitted anchor, sent, expired,
@@ -269,7 +274,7 @@ export function getApprovedDownstreamEvents(
   return history.filter(
     (entry) =>
       entry.source_type === "audit_event" &&
-      (entry.action === "revoked" || entry.action === "reinstated") &&
+      (entry.action === "joined" || entry.action === "revoked" || entry.action === "reinstated") &&
       new Date(entry.timestamp).getTime() > anchorTime &&
       (windowEndTime == null ||
         Number.isNaN(windowEndTime) ||
@@ -347,8 +352,14 @@ export function getApprovedRequestCycleHistory(
   // U-026 (extended, O-002 exception): the FIRST downstream row appends
   // via the shared selector — never renaming the terminal "Application
   // approved" label (Rule 21 append-only preserved); dedup below keeps
-  // twins out.
-  for (const entry of firstDownstreamEvent(getApprovedDownstreamEvents(history, request, opts?.windowEnd))) {
+  // twins out. The append takes revoked/reinstated only: a joined audit
+  // is the ambient's win signal, and as a row it would duplicate the
+  // approval anchor (cycle-joined rides via the main filter instead).
+  for (const entry of firstDownstreamEvent(
+    getApprovedDownstreamEvents(history, request, opts?.windowEnd).filter(
+      (candidate) => candidate.action !== "joined",
+    ),
+  )) {
     const alreadyPresent = result.some(
       (existing) =>
         (existing.id !== undefined && existing.id === entry.id) ||
@@ -379,6 +390,27 @@ export function getApprovedRequestCycleHistory(
       action: "expired",
       author_role: "system",
       timestamp: request.originally_expired_at,
+      agency_id: request.agency_id ?? undefined,
+      agency_name: request.agency_name ?? undefined,
+      user_id: request.user_id ?? undefined,
+    });
+  }
+
+  // Approval-anchor synthesis (Accepted joined-parity): the decision
+  // row is the tab's finality — when the feed holds no approved or
+  // joined audit, the decided_at column anchors it so the card never
+  // reads submitted-only. Synthesized as "approved" (the agency
+  // decision), never "joined": the join is the ambient's win signal
+  // and the downstream slot never takes one either.
+  if (
+    request.decided_at &&
+    !result.some((entry) => entry.action === "approved" || entry.action === "joined")
+  ) {
+    result.push({
+      source_type: "audit_event",
+      action: "approved",
+      author_role: "agency",
+      timestamp: request.decided_at,
       agency_id: request.agency_id ?? undefined,
       agency_name: request.agency_name ?? undefined,
       user_id: request.user_id ?? undefined,

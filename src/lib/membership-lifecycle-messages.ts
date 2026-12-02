@@ -308,59 +308,6 @@ export function joinRequestHasPendingAction(
   );
 }
 
-/**
- * Full "nothing lost" reactivation event trace for a join request, rendered on
- * BOTH the applicant side and the agency-owner side. Two events exist:
- *   1. the reactivation REQUEST (either party can initiate) with its timestamp,
- *   2. the ACCEPTANCE (always the applicant — the only accept endpoint is
- *      applicant-scoped, join_requests.py:180) with its timestamp.
- * Actor labels are viewer-relative: the viewing party sees "You ..." for the
- * events it performed, the other party's name for events it did not.
- */
-export function resolveJoinRequestReactivationTrace(
-  request: JoinRequestIdentity,
-  viewerUserId: number | null,
-  viewerIsApplicant: boolean,
-): Array<{ text: string; at: string | null }> {
-  const events: Array<{ text: string; at: string | null }> = [];
-
-  if (request.reactivation_requested_at) {
-    // On the seeker's own list `user_id` isn't returned — the viewer IS the
-    // applicant. On the agency list it is a real column.
-    const applicantId = viewerIsApplicant ? viewerUserId : (request.user_id ?? null);
-    const seekerInitiated =
-      request.reactivation_requested_by != null &&
-      applicantId != null &&
-      request.reactivation_requested_by === applicantId;
-    const viewerInitiated =
-      request.reactivation_requested_by != null &&
-      request.reactivation_requested_by === viewerUserId;
-
-    let text: string;
-    if (viewerInitiated) {
-      text = "Reactivation requested";
-    } else if (seekerInitiated) {
-      text = `${request.seeker_name ?? "Applicant"} requested reactivation`;
-    } else {
-      text = request.agency_name
-        ? `${request.agency_name} requested reactivation`
-        : "Agency requested reactivation";
-    }
-    events.push({ text, at: request.reactivation_requested_at });
-  }
-
-  if (request.reactivation_accepted_at) {
-    events.push({
-      text: viewerIsApplicant
-        ? "Reactivation accepted"
-        : `${request.seeker_name ?? "Applicant"} accepted reactivation`,
-      at: request.reactivation_accepted_at,
-    });
-  }
-
-  return events;
-}
-
 export function resolveTerminalApprovalEvent(
   request: JoinRequestIdentity & { decided_at?: string | null; reactivation_accepted_at?: string | null },
   viewerUserId: number | null,
@@ -380,7 +327,7 @@ export function resolveTerminalApprovalEvent(
   // Terminal-outcome label fix (item b, 2026-08-26): this event IS the
   // resolution of the cycle, so it always states the actual outcome:
   // "Approved". Who requested the reactivation is historical context and is
-  // already carried by resolveJoinRequestReactivationTrace — never let the
+  // already carried by the timeline's reactivation rows — never let the
   // initiator direction relabel a terminal approval as "Reactivated".
   const text = !viewerIsApplicant && !seekerInitiated
     ? "Approved"

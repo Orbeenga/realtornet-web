@@ -74,7 +74,6 @@ import {
   composeRecordAmbient,
   resolveInvitationPendingSeekerText,
   resolveJoinRequestReactivationStage,
-  resolveJoinRequestReactivationTrace,
   resolvePairAmbient,
   resolvePairAmbientForRecords,
 } from "@/lib/membership-lifecycle-messages";
@@ -1678,7 +1677,7 @@ export function MyJoinRequestsClient() {
           <div className="grid gap-5 md:grid-cols-2 xl:grid-cols-3">
             {approvedRequestGroups.length === 0 ? (
               <div className="md:col-span-2 xl:col-span-3">
-                <EmptyState title="No accepted requests" description="Approved join requests will appear here." />
+                <EmptyState title="No approved requests" description="Approved join requests will appear here." />
               </div>
             ) : (
               approvedRequestGroups.map((group) => {
@@ -1690,7 +1689,6 @@ export function MyJoinRequestsClient() {
                   history: getApprovedRequestCycleHistory(historyQuery.data ?? [], request, {
                     windowEnd: resolveCycleWindowEnd(cycleMoments, request.submitted_at),
                   }),
-                  reactivationStage: resolveJoinRequestReactivationStage(request, user?.user_id ?? null, true),
                 }));
                 const rowTotal = requestTimelines.reduce((n, t) => n + t.history.length, 0);
                 return (
@@ -1733,7 +1731,7 @@ export function MyJoinRequestsClient() {
                             <PairAmbientText text={ambient.text} tone={ambient.tone} size="sm" />
                           ) : null;
                         })()}
-                        {requestTimelines.map(({ request, history, reactivationStage }) => (
+                        {requestTimelines.map(({ request, history }) => (
                           <div key={request.join_request_id} className="mt-3 space-y-2">
                             <MembershipTimeline
                               tier="simple"
@@ -1741,22 +1739,6 @@ export function MyJoinRequestsClient() {
                               showHeader={false}
                               labelScope="application"
                             />
-                            {reactivationStage !== "terminal" ? (
-                            <div className="space-y-1.5 pt-1">
-                              {(() => {
-                                const reactivationEvents = resolveJoinRequestReactivationTrace(
-                                  request,
-                                  user?.user_id ?? null,
-                                  true,
-                                );
-                                return reactivationEvents.map((event) => (
-                                  <p key={`${event.at ?? ""}-${event.text}`} className="text-sm text-gray-700 dark:text-gray-300">
-                                    {event.text} — {formatDate(event.at!)}
-                                  </p>
-                                ));
-                              })()}
-                            </div>
-                          ) : null}
                           </div>
                         ))}
                     </CardBody>
@@ -2101,6 +2083,7 @@ export function MyJoinRequestsClient() {
                           viewerIsApplicant: true,
                           agencyName: group.agencyName,
                           applyAgainDate,
+                          standing,
                         })?.text ?? null,
                       });
                       return ambient != null ? (

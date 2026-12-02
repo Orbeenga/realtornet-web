@@ -7,6 +7,8 @@
  *
  * Run: pnpm exec tsx src/features/agencies/components/__tests__/pair-standing.check.ts
  */
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import {
   firstDownstreamEvent,
   getApprovedDownstreamEvents,
@@ -367,6 +369,70 @@ assert(
     }),
   ).map((e) => e.action ?? e.source_type).join(",") === "reactivated,joined,revoked",
   "reactivated sections read entry, approval, first downstream",
+);
+
+// 12. Approval-anchor synthesis (Accepted joined-parity): a bare
+//     feed still anchors the decision row at decided_at; a real
+//     approved or joined audit suppresses the synthesis (never two
+//     anchors); joined feeds the ambient win derivation but never
+//     the downstream row slot.
+assert(
+  getApprovedRequestCycleHistory([], approvedRequest({})).some(
+    (entry) => entry.action === "approved" && entry.timestamp === "2026-09-05T10:00:00Z",
+  ),
+  "bare feed synthesizes the approval anchor at decided_at",
+);
+assert(
+  getApprovedRequestCycleHistory(
+    [auditEntry({ id: 151, action: "approved", timestamp: "2026-09-05T10:00:00Z" })],
+    approvedRequest({}),
+  ).filter((entry) => entry.action === "approved").length === 1,
+  "real approved audit suppresses the synthesis",
+);
+assert(
+  getApprovedRequestCycleHistory(
+    [auditEntry({ id: 152, action: "joined", timestamp: "2026-09-05T10:00:00Z" })],
+    approvedRequest({}),
+  ).some((entry) => entry.action === "joined") &&
+    !getApprovedRequestCycleHistory(
+      [auditEntry({ id: 152, action: "joined", timestamp: "2026-09-05T10:00:00Z" })],
+      approvedRequest({}),
+    ).some((entry) => entry.action === "approved"),
+  "cycle-joined evidence suppresses the synthesis",
+);
+assert(
+  getApprovedDownstreamEvents(
+    [auditEntry({ id: 153, action: "joined", timestamp: "2026-09-06T10:00:00Z" })],
+    approvedRequest({}),
+  ).some((entry) => entry.action === "joined"),
+  "joined feeds the ambient win derivation",
+);
+assert(
+  !getApprovedRequestCycleHistory(
+    [auditEntry({ id: 153, action: "joined", timestamp: "2026-09-06T10:00:00Z" })],
+    approvedRequest({}),
+  ).some((entry) => entry.action === "joined"),
+  "post-decision joined never takes the downstream row slot",
+);
+
+// 13. Cancelled cooler wiring: both Cancelled tabContent calls pass
+//     live standing — without it the standing gate nulls the cooler
+//     and the reapply date never renders.
+const agencyClientSource = readFileSync(
+  join(process.cwd(), "src", "features", "agencies", "components", "AgencyMembersClient.tsx"),
+  "utf8",
+);
+const seekerClientSource = readFileSync(
+  join(process.cwd(), "src", "features", "agencies", "components", "MyJoinRequestsClient.tsx"),
+  "utf8",
+);
+assert(
+  /kind: "cooldown",[\s\S]*?cooldownDate,[\s\S]*?standing,/.test(agencyClientSource),
+  "agency cancelled cooler passes standing",
+);
+assert(
+  /kind: "cancelled",[\s\S]*?applyAgainDate,[\s\S]*?standing,/.test(seekerClientSource),
+  "seeker cancelled cooler passes standing",
 );
 
 if (failures > 0) {
