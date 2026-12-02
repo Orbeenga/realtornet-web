@@ -104,6 +104,7 @@ import {
   resolveJoinExpiredPairResolution,
   resolveMembershipDecisionToast,
   resolveMembershipStandingAmbient,
+  resolvePairWinScan,
   resolveRowAmbientResolution,
   type ApprovalOriginRow,
   type ReactivationInvitationRef,
@@ -1333,11 +1334,11 @@ export function AgencyMembersClient() {
                             viewerIsApplicant: false,
                             seekerName: member?.displayName ?? group.seekerName,
                           });
-                          return (
+                          return ambient != null ? (
                             <div className="mt-3 space-y-2">
                               <PairAmbientText text={ambient.text} tone={ambient.tone} size="xs" />
                             </div>
-                          );
+                          ) : null;
                         })()}
                         {requestTimelines.map(({ request, history, reactivationStage }) => (
                           <div key={request.join_request_id} className="mt-3 space-y-2">
@@ -1426,8 +1427,7 @@ export function AgencyMembersClient() {
                             row: member === undefined ? null : { status: member.status },
                             loaded: agentsQuery.isSuccess,
                           });
-                          const base = resolveActivePairAmbient({
-                            standing,
+                          const base = resolvePairWinScan({
                             downstream,
                             pairResolution: resolveJoinCardPairResolution({
                               userId: group.userId,
@@ -1438,8 +1438,6 @@ export function AgencyMembersClient() {
                               viewer: { viewerUserId: user?.user_id ?? null, viewerIsApplicant: false },
                               historyFeed: rejectedHistoryByUserId.get(group.userId) ?? [],
                             }),
-                            viewerIsApplicant: false,
-                            seekerName: member?.displayName ?? group.seekerName,
                           });
                           const ambient = composeRecordAmbient({
                             scanned: base,
@@ -1450,11 +1448,11 @@ export function AgencyMembersClient() {
                               ? (resolvePairAmbient({ kind: "terminal", viewerIsApplicant: false })?.text ?? null)
                               : null,
                           });
-                          return (
+                          return ambient != null ? (
                             <div className="mt-3 space-y-2">
                               <PairAmbientText text={ambient.text} tone={ambient.tone} size="xs" />
                             </div>
-                          );
+                          ) : null;
                         })()}
                         <div className="mt-3 space-y-2">
                           <MembershipTimeline
@@ -1540,12 +1538,7 @@ export function AgencyMembersClient() {
                               standing,
                             }
                           : pairActive
-                            ? {
-                                kind: "member-standing",
-                                viewerIsApplicant: false,
-                                seekerName: request.seeker_name,
-                                standing,
-                              }
+                            ? null
                             : {
                                 kind: "reactivation",
                               viewerIsApplicant: false,
@@ -1580,9 +1573,11 @@ export function AgencyMembersClient() {
                           eventCount={rowTotal}
                           href={resolvePersonProfileHref(member?.profileId)}
                         />
+                        {ambient != null ? (
                         <div className="mt-3 space-y-2">
                           <PairAmbientText text={ambient.text} tone={ambient.tone} size="xs" />
                         </div>
+                        ) : null}
                         {requestHistories.map(({ request, history }) => (
                           <div key={request.join_request_id} className="mt-3 space-y-2">
                             <MembershipTimeline tier="simple" history={history} showHeader={false} labelScope="application" />
@@ -1662,8 +1657,7 @@ export function AgencyMembersClient() {
                             row: member === undefined ? null : { status: member.status },
                             loaded: agentsQuery.isSuccess,
                           });
-                          const base = resolveActivePairAmbient({
-                            standing,
+                          const base = resolvePairWinScan({
                             downstream,
                             pairResolution: resolveJoinCardPairResolution({
                               userId: group.userId,
@@ -1674,8 +1668,6 @@ export function AgencyMembersClient() {
                               viewer: { viewerUserId: user?.user_id ?? null, viewerIsApplicant: false },
                               historyFeed: cancelledJoinHistoryByUserId.get(group.userId) ?? [],
                             }),
-                            viewerIsApplicant: false,
-                            seekerName: member?.displayName ?? group.seekerName,
                           });
                           const ambient = composeRecordAmbient({
                             scanned: base,
@@ -1689,11 +1681,11 @@ export function AgencyMembersClient() {
                               cooldownDate,
                             })?.text ?? null,
                           });
-                          return (
+                          return ambient != null ? (
                             <div className="mt-3 space-y-2">
                               <PairAmbientText text={ambient.text} tone={ambient.tone} size="xs" />
                             </div>
-                          );
+                          ) : null;
                         })()}
                         <div className="mt-3 space-y-2">
                           <MembershipTimeline
@@ -2226,7 +2218,6 @@ export function AgencyMembersClient() {
                 ) : (
                   rejectedInvitationGroups.map((group) => {
                     const member = group.userId != null ? historyMemberById.get(group.userId) : undefined;
-                    const pairActive = isPairActive(member?.status);
                     // U-054: one card per invitee with a per-invitation
                     // section each; the count equals all rows. Sections
                     // render the rich tier: Rejected is message-bearing
@@ -2271,19 +2262,7 @@ export function AgencyMembersClient() {
                               seekerName,
                               standing,
                             }
-                          : pairActive
-                            ? {
-                                kind: "member-standing",
-                                viewerIsApplicant: false,
-                                seekerName,
-                                standing,
-                              }
-                            : {
-                                kind: "invitation-rejected",
-                              viewerIsApplicant: false,
-                              inviteeName: seekerName,
-                              standing,
-                            },
+                          : null,
                     );
                     const ambient = composeRecordAmbient({
                       scanned: resolved?.ambient ?? null,
@@ -2294,9 +2273,11 @@ export function AgencyMembersClient() {
                     return (
                       <div key={group.key} className="rounded-lg border border-border p-3 text-sm">
                         <TimelineHeader entity="person" name={member?.displayName ?? group.inviteeName} email={member?.email ?? group.inviteeEmail ?? undefined} avatarUrl={member?.avatarUrl} role={member?.role} status={member?.status} lastSeen={member?.lastSeen} qualifiers={resolveInviteeHeaderQualifiers(historyMemberById, group.userId)} eventCount={rowTotal} applicationStatus="rejected" href={resolvePersonProfileHref(member?.profileId)} />
+                        {ambient != null ? (
                         <div className="mt-3 space-y-2">
                           <PairAmbientText text={ambient.text} tone={ambient.tone} size="xs" />
                         </div>
+                        ) : null}
                         {invitationTimelines.map(({ invitation, history }) => (
                           <div key={invitation.invitation_id} className="mt-3 space-y-2">
                             <MembershipTimeline
@@ -2381,12 +2362,7 @@ export function AgencyMembersClient() {
                               standing,
                             }
                           : pairActive
-                            ? {
-                                kind: "member-standing",
-                                viewerIsApplicant: false,
-                                seekerName,
-                                standing,
-                              }
+                            ? null
                             : {
                                 kind: "invitation-expired",
                               viewerIsApplicant: false,
@@ -2409,9 +2385,11 @@ export function AgencyMembersClient() {
                     return (
                     <div key={group.key} className="rounded-lg border border-border p-3 text-sm">
                       <TimelineHeader entity="person" name={member?.displayName ?? group.inviteeName} email={member?.email ?? group.inviteeEmail ?? undefined} avatarUrl={member?.avatarUrl} role={member?.role} status={member?.status} lastSeen={member?.lastSeen} qualifiers={resolveInviteeHeaderQualifiers(historyMemberById, group.userId)} eventCount={rowTotal} applicationStatus="expired" href={resolvePersonProfileHref(member?.profileId)} />
+                      {ambient != null ? (
                       <div className="mt-3 space-y-2">
                         <PairAmbientText text={ambient.text} tone={ambient.tone} size="xs" />
                       </div>
+                      ) : null}
                       {invitationHistories.map(({ invitation, history }) => (
                         <div key={invitation.invitation_id} className="mt-3 space-y-2">
                           <MembershipTimeline tier="simple" history={history} showHeader={false} labelScope="invitation" />
@@ -2511,12 +2489,7 @@ export function AgencyMembersClient() {
                               standing,
                             }
                           : pairActive
-                            ? {
-                                kind: "member-standing",
-                                viewerIsApplicant: false,
-                                seekerName,
-                                standing,
-                              }
+                            ? null
                             : {
                                 kind: "invitation-withdrawn",
                               viewerIsApplicant: false,
@@ -2536,9 +2509,11 @@ export function AgencyMembersClient() {
                     return (
                     <div key={group.key} className="rounded-lg border border-border p-3 text-sm">
                       <TimelineHeader entity="person" name={member?.displayName ?? group.inviteeName} email={member?.email ?? group.inviteeEmail ?? undefined} avatarUrl={member?.avatarUrl} role={member?.role} status={member?.status} lastSeen={member?.lastSeen} qualifiers={resolveInviteeHeaderQualifiers(historyMemberById, group.userId)} eventCount={rowTotal} applicationStatus={group.invitations[0]?.status} href={resolvePersonProfileHref(member?.profileId)} />
+                      {ambient != null ? (
                       <div className="mt-3 space-y-2">
                         <PairAmbientText text={ambient.text} tone={ambient.tone} size="xs" />
                       </div>
+                      ) : null}
                       {invitationHistories.map(({ invitation, history }) => (
                         <div key={invitation.invitation_id} className="mt-3 space-y-2">
                           <MembershipTimeline tier="simple" history={history} showHeader={false} labelScope="invitation" />

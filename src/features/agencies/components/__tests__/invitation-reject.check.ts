@@ -1,13 +1,15 @@
 /**
- * Invitation-reject checks (Tier-1 invitations crossover): the seeker
- * rejected-card sentence resolves through the central pair-ambient
- * dispatcher (kind invitation-rejected), never from inline card copy.
+ * Invitation-reject checks (Tier-1 invitations crossover, §7): Rejected
+ * cards carry no stale prose — the ambient is the combiner output
+ * (live standing plus the standing-gated suggestion), the scan
+ * builder returns null for non-win rows, and the branch routes
+ * through composeRecordAmbient, never inline card copy.
  *
  * Run: pnpm exec tsx src/features/agencies/components/__tests__/invitation-reject.check.ts
  */
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { resolveInvitationRejectedSeekerText } from "@/lib/membership-lifecycle-messages";
+import { composeRecordAmbient } from "@/lib/membership-lifecycle-messages";
 
 let failures = 0;
 function assert(condition: boolean, message: string) {
@@ -19,27 +21,29 @@ function assert(condition: boolean, message: string) {
   }
 }
 
-// 1. Verbatim seeker record sentence: rejection ends the invitation
-//    (the suggestion now gates by standing at the dispatcher kind).
+// 1. Rejected ambient is standing plus suggestion (both viewers):
+// no lifecycle prose, only actions the server permits.
 assert(
-  resolveInvitationRejectedSeekerText({ agencyName: "Apine Real Estate" }) ===
-    "you have rejected membership invitation from Apine Real Estate.",
-  "rejected seeker text is verbatim with agency name",
+  composeRecordAmbient({
+    scanned: null,
+    standing: { kind: "none" },
+    viewerIsApplicant: true,
+    agencyName: "Apine Real Estate",
+  })?.text ===
+    "You have no membership with Apine Real Estate. You can apply to join them any time from Find an Agency.",
+  "rejected seeker ambient is standing plus suggestion",
+);
+assert(
+  composeRecordAmbient({
+    scanned: null,
+    standing: { kind: "known", standing: "revoked" },
+    viewerIsApplicant: false,
+    seekerName: "Zed",
+  })?.text === "Zed is currently revoked. They can request a review.",
+  "rejected agency ambient is standing plus suggestion",
 );
 
-// 2. Missing agency name falls back per module precedent ("this agency").
-assert(
-  resolveInvitationRejectedSeekerText({}) ===
-    "you have rejected membership invitation from this agency.",
-  "rejected seeker text falls back without a name",
-);
-assert(
-  resolveInvitationRejectedSeekerText({ agencyName: null }) ===
-    "you have rejected membership invitation from this agency.",
-  "rejected seeker text falls back on null",
-);
-
-// 3. Terminal card carries no action: the rejected-invitation branch
+// 2. Terminal card carries no action: the rejected-invitation branch
 //    renders no Apply Again link (U-041 addendum model — the route
 //    itself stays open via Find an Agency, not via the card).
 const clientSource = readFileSync(
@@ -58,11 +62,13 @@ assert(
   "rejected invitation card offers no Apply Again",
 );
 assert(
-  rejectedBranch.includes("resolvePairAmbient") && rejectedBranch.includes('kind: "invitation-rejected"'),
-  "rejected invitation card routes ambient through the central dispatcher",
+  rejectedBranch.includes("composeRecordAmbient") &&
+    !rejectedBranch.includes('kind: "invitation-rejected"') &&
+    !rejectedBranch.includes('kind: "member-standing"'),
+  "rejected invitation card routes ambient through the combiner with no stale kinds",
 );
 
-// 4. Tier 2b shape (lead R1): invitation Rejected sections render the
+// 3. Tier 2b shape (lead R1): invitation Rejected sections render the
 //    rich tier on both sides — rows carry their reasons/messages, the
 //    join Rejected shape — never the plain-text simple tier.
 assert(
@@ -83,6 +89,12 @@ const agencyRejectedBranch = agencySource.slice(agencyRejectedStart, agencyExpir
 assert(
   agencyRejectedBranch.includes('tier="rich"') && !agencyRejectedBranch.includes('tier="simple"'),
   "agency rejected sections render the rich tier only",
+);
+assert(
+  agencyRejectedBranch.includes("composeRecordAmbient") &&
+    !agencyRejectedBranch.includes('kind: "invitation-rejected"') &&
+    !agencyRejectedBranch.includes('kind: "member-standing"'),
+  "agency rejected card routes ambient through the combiner with no stale kinds",
 );
 
 if (failures > 0) {

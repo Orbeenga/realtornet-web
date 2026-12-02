@@ -1,10 +1,12 @@
 /**
- * Standing matrix enforcement (two-channel ambients): kind × standing ×
- * viewer. Every record ambient names its path (fixed fact, optional)
- * plus the live standing sentence, and suggests only actions the
- * server permits for the standing. Table-driven like the tab-scope
- * registry: unknown renders unavailable (never silent, never none),
- * and both funnels are total (the all-quiet reversal).
+ * Standing matrix enforcement (path first, standing second): kind ×
+ * standing × viewer. Every record ambient names its path (fixed
+ * fact, optional) plus the live standing sentence, and suggests
+ * only actions the server permits for the standing. Table-driven
+ * like the tab-scope registry: unknown stays quiet (null — never a
+ * guess, never none), and the combiner assembles the four slots in
+ * fixed order. All-quiet resolves null; the paragraph does not
+ * render.
  *
  * Run: pnpm exec tsx src/features/agencies/components/__tests__/standing-matrix.check.ts
  */
@@ -56,8 +58,9 @@ assert(
   "standing resolves known/none/unknown without ever guessing",
 );
 
-// 2. Standing sentences, all eight standings verbatim, both viewers.
-const SENTENCES: Array<[LiveStanding, string, string]> = [
+// 2. Standing sentences, all eight standings verbatim, both viewers;
+//    unknown stays quiet (null).
+const SENTENCES: Array<[LiveStanding, string | null, string | null]> = [
   [ACTIVE, "You are now a member of Beta.", "Zed is now a member."],
   [SUSPENDED, "Your membership with Beta is currently suspended.", "Zed is currently suspended."],
   [REVOKED, "Your membership with Beta is currently revoked.", "Zed is currently revoked."],
@@ -65,7 +68,7 @@ const SENTENCES: Array<[LiveStanding, string, string]> = [
   [BLOCKED, "Your membership with Beta is currently blocked.", "Zed is currently blocked."],
   [INACTIVE, "Your membership with Beta is currently inactive.", "Zed is currently inactive."],
   [NONE, "You have no membership with Beta.", "Zed has no membership with Beta."],
-  [UNKNOWN_STANDING, "Membership standing is unavailable.", "Membership standing is unavailable."],
+  [UNKNOWN_STANDING, null, null],
 ];
 for (const [standing, seeker, agency] of SENTENCES) {
   assert(
@@ -95,62 +98,62 @@ for (const [standing, seeker, agency] of SUGGESTIONS) {
   );
 }
 
-// 4. Dispatcher kinds compose path plus live standing; absent standing
-// renders unavailable inside the same shape.
+// 4. Dispatcher kinds resolve the path alone; the combiner owns
+// standing and suggestion. Standing passed to a win kind is
+// ignored (the row-gated kinds, cancelled/cooldown, still read it).
 assert(
   resolvePairAmbient({ kind: "resolved", viewerIsApplicant: true, rowKind: "application", resolution: "approved", agencyName: "Beta", standing: REVOKED })?.text ===
-    "This application was resolved in Approved. Your membership with Beta is currently revoked." &&
+    "This application was resolved in Approved." &&
     resolvePairAmbient({ kind: "resolved", viewerIsApplicant: false, rowKind: "invitation", resolution: "accepted", seekerName: "Zed", standing: ACTIVE })?.text ===
-      "This invitation was resolved in Accepted. Zed is now a member." &&
+      "This invitation was resolved in Accepted." &&
     resolvePairAmbient({ kind: "resolved", viewerIsApplicant: true, rowKind: "application", resolution: "approved", agencyName: "Beta" })?.text ===
-      "This application was resolved in Approved. Membership standing is unavailable.",
-  "resolved kind pairs the fixed path with live standing",
-);
-assert(
-  resolvePairAmbient({ kind: "member-standing", viewerIsApplicant: true, agencyName: "Beta", standing: LEFT })?.text ===
-    "You have left Beta.",
-  "member-standing kind renders any standing, not just active",
+      "This application was resolved in Approved.",
+  "resolved kind resolves the fixed path with no state claim",
 );
 assert(
   resolvePairAmbient({ kind: "membership-resolved", viewerIsApplicant: false, resolution: "reinstated", seekerName: "Zed", standing: ACTIVE })?.text ===
-    "Membership reinstated and active. Zed is now a member.",
-  "membership-resolved kind pairs the reason with live standing",
-);
-assert(
-  resolvePairAmbient({ kind: "invitation-rejected", viewerIsApplicant: true, agencyName: "Beta", standing: NONE })?.text ===
-    "you have rejected membership invitation from Beta. You have no membership with Beta. You can apply to join them any time from Find an Agency." &&
-    resolvePairAmbient({ kind: "invitation-rejected", viewerIsApplicant: true, agencyName: "Beta", standing: BLOCKED })?.text ===
-      "you have rejected membership invitation from Beta. Your membership with Beta is currently blocked." &&
-    resolvePairAmbient({ kind: "invitation-rejected", viewerIsApplicant: false, inviteeName: "Zed", standing: REVOKED })?.text ===
-      "Zed rejected membership invitation. Zed is currently revoked. They can request a review.",
-  "invitation-rejected gates its suggestion by standing",
+    "Membership reinstated and active.",
+  "membership-resolved kind resolves the reason with no state claim",
 );
 
-// 5. Record composer: quiet scans fall back to standing alone, tab
-// content appends last, tones pass through.
+// 5. Record combiner: four slots in fixed order (scan, standing,
+// suggestion, tab content); every slot optional; all-quiet is
+// null; tones ride the scan.
 assert(
   composeRecordAmbient({ scanned: null, standing: REVOKED, ...SEEKER })?.text ===
-    "Your membership with Beta is currently revoked." &&
+    "Your membership with Beta is currently revoked. You can request a review from the Revoked tab." &&
     composeRecordAmbient({
       scanned: { text: "This application was resolved in Approved.", tone: "neutral" },
       standing: ACTIVE,
       ...SEEKER,
       tabContent: "Your reapplication cooldown resets 12 Dec.",
-    }).text ===
-      "This application was resolved in Approved. Your reapplication cooldown resets 12 Dec.",
-  "composer falls back to standing and appends tab content last",
+    })?.text ===
+      "This application was resolved in Approved. You are now a member of Beta. Your reapplication cooldown resets 12 Dec.",
+  "combiner assembles scan, standing, suggestion, tab content in order",
+);
+assert(
+  composeRecordAmbient({ scanned: null, standing: UNKNOWN_STANDING, ...SEEKER }) === null &&
+    composeRecordAmbient({ scanned: null, standing: NONE, ...SEEKER })?.text ===
+      "You have no membership with Beta. You can apply to join them any time from Find an Agency." &&
+    composeRecordAmbient({
+      scanned: { text: "Request is pending.", tone: "caution" },
+      standing: UNKNOWN_STANDING,
+      ...SEEKER,
+    })?.tone === "caution",
+  "all-quiet is null; tone rides the scan",
 );
 
-// 6. Funnel totality: the all-quiet reversal — a standing sentence
-// renders for every standing including unknown.
+// 6. Funnel nullability: funnels resolve null only when every slot
+// is quiet (unknown standing, no win); otherwise standing plus
+// suggestion at minimum.
 assert(
-  resolveActivePairAmbient({ standing: REVOKED, downstream: [], viewerIsApplicant: true, agencyName: "Beta" }).text ===
-    "Your membership with Beta is currently revoked." &&
-    resolveActivePairAmbient({ standing: UNKNOWN_STANDING, downstream: [], viewerIsApplicant: true, agencyName: "Beta" }).text ===
-      "Membership standing is unavailable." &&
-    resolveMembershipStandingAmbient({ standing: LEFT, viewerIsApplicant: false, seekerName: "Zed", agencyName: "Beta" }).text ===
-      "Zed has left Beta.",
-  "funnels never return null (all-quiet reversed)",
+  resolveActivePairAmbient({ standing: REVOKED, downstream: [], viewerIsApplicant: true, agencyName: "Beta" })?.text ===
+    "Your membership with Beta is currently revoked. You can request a review from the Revoked tab." &&
+    resolveActivePairAmbient({ standing: UNKNOWN_STANDING, downstream: [], viewerIsApplicant: true, agencyName: "Beta" }) ===
+      null &&
+    resolveMembershipStandingAmbient({ standing: LEFT, viewerIsApplicant: false, seekerName: "Zed", agencyName: "Beta" })?.text ===
+      "Zed has left Beta. They can rejoin.",
+  "funnels resolve null only when all-quiet",
 );
 
 if (failures > 0) {

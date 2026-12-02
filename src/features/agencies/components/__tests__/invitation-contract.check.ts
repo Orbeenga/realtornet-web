@@ -17,9 +17,8 @@ import {
   resolveInvitationExpiredSeekerText,
   resolveInvitationPendingAgencyText,
   resolveInvitationPendingSeekerText,
-  resolveInvitationRejectedAgencyText,
   resolveMultipathResolvedPath,
-  resolveInvitationRejectedSeekerText,
+  resolveCancelledApplicationAmbient,
   resolveInvitationWithdrawnAgencyText,
   resolveInvitationWithdrawnInterestAgencyText,
   resolveInvitationWithdrawnInterestSeekerText,
@@ -318,12 +317,11 @@ assert(
   "withdrawn interest seeker ambient is verbatim",
 );
 
-// 10. Rejected agency sentence, verbatim.
-assert(
-  resolveInvitationRejectedAgencyText({ name: "Invitee" }) ===
-    "Invitee rejected membership invitation.",
-  "rejected agency sentence is verbatim (suggestion gated by standing at the kind)",
-);
+// 10. Rejected cards carry no stale prose: the invitation-rejected
+//     kind is gone (§7) — Rejected ambients resolve standing plus
+//     the standing-gated suggestion at the combiner. (Pin lives in
+//     standing-matrix §5; the branch-structure pin lives in
+//     invitation-reject.)
 
 // 11. Agency-requested expired rows (seeker Pending merge): expired with a
 //     live request from someone other than the invitee, viewer is invitee.
@@ -725,7 +723,7 @@ assert(
     viewerIsApplicant: true,
     stage: "initial",
     agencyName: "Beta",
-  })?.text === "This application has expired. You can request reactivation, or wait for Beta to reach out. Membership standing is unavailable.",
+  })?.text === "This application has expired. You can request reactivation, or wait for Beta to reach out.",
   "seeker initial reactivation copy is verbatim",
 );
 assert(
@@ -734,7 +732,7 @@ assert(
     viewerIsApplicant: true,
     stage: "agency_requested",
     agencyName: "Beta",
-  })?.text === "Beta has requested to reactivate your expired application. Membership standing is unavailable.",
+  })?.text === "Beta has requested to reactivate your expired application.",
   "seeker offered reactivation copy is verbatim",
 );
 assert(
@@ -752,7 +750,7 @@ assert(
     viewerIsApplicant: false,
     stage: "seeker_requested",
     seekerName: "Zed",
-  })?.text === "Application reactivation request from Zed is pending in review requests for a decision. Membership standing is unavailable.",
+  })?.text === "Application reactivation request from Zed is pending in review requests for a decision.",
   "agency requested reactivation copy is verbatim",
 );
 assert(
@@ -775,19 +773,11 @@ assert(
 );
 assert(
   resolvePairAmbient({
-    kind: "invitation-rejected",
-    viewerIsApplicant: true,
-    agencyName: "Beta",
-  })?.text === `${resolveInvitationRejectedSeekerText({ agencyName: "Beta" })} Membership standing is unavailable.`,
-  "invitation-rejected delegates to its source copy",
-);
-assert(
-  resolvePairAmbient({
     kind: "invitation-expired",
     viewerIsApplicant: false,
     inviteeName: "Zed",
     invitationStatus: "expired",
-  })?.text === `${resolveInvitationExpiredAgencyText({ name: "Zed" })} Membership standing is unavailable.`,
+  })?.text === `${resolveInvitationExpiredAgencyText({ name: "Zed" })}`,
   "invitation-expired initial delegates to its source copy",
 );
 assert(
@@ -817,16 +807,24 @@ assert(
     resolution: "accepted",
     agencyName: "Beta",
   })?.text ===
-    `${resolveMultipathResolvedPath({ kind: "invitation", resolution: "accepted" })} Membership standing is unavailable.`,
-  "resolved delegates to the multipath path plus standing",
+    `${resolveMultipathResolvedPath({ kind: "invitation", resolution: "accepted" })}`,
+  "resolved delegates to the multipath path alone",
 );
 assert(
   resolvePairAmbient({
     kind: "cancelled",
     viewerIsApplicant: true,
     agencyName: "Beta",
-  })?.text === "Beta can see your cancelled applications.",
-  "cancelled plain ambient is verbatim",
+  }) === null &&
+    resolvePairAmbient({
+      kind: "cancelled",
+      viewerIsApplicant: true,
+      agencyName: "Beta",
+      applyAgainDate: "2026-12-12T00:00:00Z",
+      standing: { kind: "none" },
+    })?.text ===
+      resolveCancelledApplicationAmbient({ agencyName: "Beta", applyAgainDate: "2026-12-12T00:00:00Z" }).text,
+  "cancelled resolves only the cooler gate, delegated verbatim",
 );
 
 // Fallback: a quiet latest falls back to the newest actionable row —
@@ -839,7 +837,7 @@ const fallbackRows: PairAmbientInput[] = [
 const fallbackResolved = resolvePairAmbientForRecords(fallbackRows, (input) => input);
 assert(
   fallbackResolved?.ambient.text ===
-    "Application from Zed has expired. Request them to reactivate the application. Zed is now a member." &&
+    "Application from Zed has expired. Request them to reactivate the application." &&
     fallbackResolved?.row.stage === "initial",
   "fallback resolves the newest actionable row with its ambient",
 );
@@ -992,7 +990,7 @@ const shortCircuit = resolvePairAmbientForRecords(
       : { kind: "invitation-expired", viewerIsApplicant: true, agencyName: "Beta", requestedAt: "2026-11-01T10:00:00Z", requestedBy: 7, inviteeId: 7 },
 );
 assert(
-  shortCircuit?.ambient.text === "This invitation was resolved in Accepted. You are now a member of Beta.",
+  shortCircuit?.ambient.text === "This invitation was resolved in Accepted.",
   "resolved newest row short-circuits older pending rows",
 );
 
@@ -1002,13 +1000,13 @@ assert(
 //     ambient (finding 4).
 const rejectedShortCircuit = resolvePairAmbientForRecords(
   [{ resolved: true as const }, { resolved: false as const }],
-  (row): PairAmbientInput =>
+  (row): PairAmbientInput | null =>
     row.resolved
       ? { kind: "resolved", viewerIsApplicant: true, rowKind: "invitation", resolution: "accepted", agencyName: "Beta", standing: { kind: "known", standing: "active" } }
-      : { kind: "invitation-rejected", viewerIsApplicant: true, agencyName: "Beta" },
+      : null,
 );
 assert(
-  rejectedShortCircuit?.ambient.text === "This invitation was resolved in Accepted. You are now a member of Beta.",
+  rejectedShortCircuit?.ambient.text === "This invitation was resolved in Accepted.",
   "resolved row short-circuits the rejected ambient (finding 4)",
 );
 

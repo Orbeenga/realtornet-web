@@ -120,17 +120,17 @@ export function resolveLiveStanding(input: {
   return { kind: "known", standing: input.row.status };
 }
 
-/** Standing sentence per standing per viewer (second ambient
-    sentence, always rendered). Active keeps the existing member
-    sentence verbatim; every other standing names itself; unknown
-    says unavailable instead of guessing. */
+/** Standing sentence per standing per viewer (second ambient line).
+    Active keeps the existing member sentence verbatim; every other
+    known standing names itself; unknown returns null (quiet while
+    unloaded — never a guess, never none). */
 export function standingSentenceFor(
   standing: LiveStanding,
   viewer: { viewerIsApplicant: boolean; agencyName?: string | null; seekerName?: string | null },
-): string {
+): string | null {
   const agency = viewer.agencyName ?? "the agency";
   const seeker = viewer.seekerName ?? "This seeker";
-  if (standing.kind === "unknown") return "Membership standing is unavailable.";
+  if (standing.kind === "unknown") return null;
   if (standing.kind === "none") {
     return viewer.viewerIsApplicant
       ? `You have no membership with ${agency}.`

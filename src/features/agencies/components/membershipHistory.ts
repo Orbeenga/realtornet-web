@@ -1,10 +1,12 @@
 import {
+  composeRecordAmbient,
   hasExpiredHistory,
   hasWithdrawnHistory,
   isAgencyRequestedExpiredInvitation,
   resolveInviteeName,
   resolvePairAmbient,
   type AmbientTextTone,
+  type MultipathResolvedKind,
 } from "@/lib/membership-lifecycle-messages";
 import {
   membershipCloseWording,
@@ -84,12 +86,40 @@ export function getPairStandingDownstreamEvents(
   );
 }
 
+/* Pair win-scan lives HERE ONLY (one derivation). The win path
+   for a card: tab feed first, pair verdict fallback, null when
+   neither names a win. Path only — callers compose it with live
+   standing via composeRecordAmbient (path first, standing second).
+   Win paths are viewer-independent by construction, so the viewer
+   flag is fixed; the frame picks the membership or pair wording. */
+export function resolvePairWinScan(input: {
+  downstream?: MembershipTimelineEntry[];
+  pairResolution?: MultipathResolution | null;
+  membershipFramed?: boolean;
+  rowKind?: MultipathResolvedKind;
+}): { text: string; tone: AmbientTextTone } | null {
+  const winResolution =
+    resolveDownstreamResolution(input.downstream ?? []) ?? input.pairResolution ?? null;
+  if (winResolution == null) return null;
+  return resolvePairAmbient(
+    input.membershipFramed === true
+      ? { kind: "membership-resolved", viewerIsApplicant: true, resolution: winResolution }
+      : {
+          kind: "resolved",
+          viewerIsApplicant: true,
+          rowKind: input.rowKind ?? "application",
+          resolution: winResolution,
+        },
+  );
+}
+
 /* Membership-standing ambient lives HERE ONLY (one funnel — the
    join/invitation standing flip, extended to membership cards on
-   both sides). Total: a downstream win reads the membership-resolved
-   copy (path plus live standing), anything else reads the standing
-   sentence — the all-quiet reversal means silence is never an
-   output. Standing is required (Rule 14: callers derive it from the
+   both sides). A downstream win reads the membership-resolved path,
+   anything else reads nothing scanned; the combiner appends live
+   standing plus the standing-gated suggestion. All-quiet (unknown
+   standing, no win) resolves null and the paragraph does not
+   render. Standing is required (Rule 14: callers derive it from the
    loaded row). Suspended/Revoked/Left call this; Blocked (terminal
    notice), Active (redundant), and History (mixed) stay out. */
 export function resolveMembershipStandingAmbient(input: {
@@ -98,35 +128,24 @@ export function resolveMembershipStandingAmbient(input: {
   agencyName?: string | null;
   seekerName?: string | null;
   downstream?: MembershipTimelineEntry[];
-}): { text: string; tone: AmbientTextTone } {
-  const winResolution = resolveDownstreamResolution(input.downstream ?? []);
-  if (winResolution != null) {
-    return resolvePairAmbient({
-      kind: "membership-resolved",
-      viewerIsApplicant: input.viewerIsApplicant,
-      resolution: winResolution,
-      agencyName: input.agencyName,
-      seekerName: input.seekerName,
-      standing: input.standing,
-    })!;
-  }
-  return resolvePairAmbient({
-    kind: "member-standing",
+}): { text: string; tone: AmbientTextTone } | null {
+  return composeRecordAmbient({
+    scanned: resolvePairWinScan({ downstream: input.downstream, membershipFramed: true }),
+    standing: input.standing,
     viewerIsApplicant: input.viewerIsApplicant,
     agencyName: input.agencyName,
     seekerName: input.seekerName,
-    standing: input.standing,
-  })!;
+  });
 }
 
-/* Active-pair ambient lives HERE ONLY (one funnel — two-channel
-   rule). Total: a win (tab feed, else the pair verdict over sibling
-   records) reads the resolved path plus the live standing sentence;
-   anything else reads the standing sentence alone — silence is never
-   an output (all-quiet reversal). Standing is required (Rule 14:
-   callers derive it from the loaded row); the old pairActive flag is
-   gone, subsumed by standing. Callers append triggered tab content
-   via composeRecordAmbient. */
+/* Active-pair ambient lives HERE ONLY (one funnel — path first,
+   standing second). A win (tab feed, else the pair verdict over
+   sibling records) reads the resolved path; anything else reads
+   nothing scanned; the combiner appends live standing plus the
+   standing-gated suggestion. All-quiet resolves null. Standing is
+   required (Rule 14: callers derive it from the loaded row); the
+   old pairActive flag is gone, subsumed by standing. Callers with
+   triggered tab content compose the win scan themselves. */
 export function resolveActivePairAmbient(input: {
   standing: LiveStanding;
   downstream: MembershipTimelineEntry[];
@@ -134,28 +153,14 @@ export function resolveActivePairAmbient(input: {
   agencyName?: string | null;
   seekerName?: string | null;
   pairResolution?: MultipathResolution | null;
-}): { text: string; tone: AmbientTextTone } {
-  const winResolution =
-    resolveDownstreamResolution(input.downstream) ?? input.pairResolution ?? null;
-  return resolvePairAmbient(
-    winResolution != null
-      ? {
-          kind: "resolved",
-          viewerIsApplicant: input.viewerIsApplicant,
-          rowKind: "application",
-          resolution: winResolution,
-          agencyName: input.agencyName,
-          seekerName: input.seekerName,
-          standing: input.standing,
-        }
-      : {
-          kind: "member-standing",
-          viewerIsApplicant: input.viewerIsApplicant,
-          agencyName: input.agencyName,
-          seekerName: input.seekerName,
-          standing: input.standing,
-        },
-  )!;
+}): { text: string; tone: AmbientTextTone } | null {
+  return composeRecordAmbient({
+    scanned: resolvePairWinScan({ downstream: input.downstream, pairResolution: input.pairResolution }),
+    standing: input.standing,
+    viewerIsApplicant: input.viewerIsApplicant,
+    agencyName: input.agencyName,
+    seekerName: input.seekerName,
+  });
 }
 
 export interface RequestLifecycleMatch {

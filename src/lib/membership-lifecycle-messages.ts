@@ -2,7 +2,6 @@ import {
   qualifierFor,
   standingSentenceFor,
   standingSuggestionFor,
-  UNKNOWN_STANDING,
   type LiveStanding,
 } from "./request-qualifier-vocabulary";
 
@@ -163,17 +162,6 @@ export function resolveStatusBadge(status: string | null | undefined): StatusBad
   }
 }
 
-/* Rejected-invitation card sentence (canonical text family). Rendered by
-   the seeker Rejected invitation card only — the terminal U-041 model:
-   rejection ends the invitation, and the normal Find-an-Agency route stays
-   open. Text derives here only. */
-export function resolveInvitationRejectedSeekerText(params: {
-  agencyName?: string | null;
-}): string {
-  const agency = params.agencyName ?? "this agency";
-  return `you have rejected membership invitation from ${agency}.`;
-}
-
 /* Invitee display name (invitation contract): the served display name
    wins; registered accounts without one render as Invitee and
    unregistered ones as their email. Every agency-side {name} /
@@ -185,13 +173,6 @@ export function resolveInviteeName(params: {
 }): string {
   if (params.invitee_display_name) return params.invitee_display_name;
   return params.invited_user_id != null ? "Invitee" : params.email;
-}
-
-export function resolveInvitationRejectedAgencyText(params: {
-  name?: string | null;
-}): string {
-  const name = params.name ?? "the invitee";
-  return `${name} rejected membership invitation.`;
 }
 
 /* Invitation per-tab contract ambients (Tier-1 invitations crossover).
@@ -436,27 +417,28 @@ export const ambientTextToneClass: Record<AmbientTextTone, string> = {
   success: "text-xs text-green-700 dark:text-green-300",
 };
 
+/* Cooler standing gate lives HERE ONLY (one predicate). Cooldown
+   text renders only for none/inactive standings with a live date —
+   members never see it, unknown fails closed. */
+function isCoolerStanding(standing: LiveStanding | undefined): boolean {
+  if (standing == null) return false;
+  if (standing.kind === "none") return true;
+  return standing.kind === "known" && standing.standing === "inactive";
+}
+
 export function resolveCancelledApplicationAmbient(params: {
   agencyName?: string | null;
-  applyAgainDate?: Date | string | null;
+  applyAgainDate: Date | string;
 }): { text: string; tone: AmbientTextTone } {
-  if (params.applyAgainDate) {
-    const date =
-      typeof params.applyAgainDate === "string"
-        ? params.applyAgainDate
-        : params.applyAgainDate.toISOString();
-    return {
-      text: `You have reached the reapplication limit for ${
-        params.agencyName ?? "this agency"
-      }. You can apply again on ${fmtAmbientDate(date)}.`,
-      tone: "caution",
-    };
-  }
+  const date =
+    typeof params.applyAgainDate === "string"
+      ? params.applyAgainDate
+      : params.applyAgainDate.toISOString();
   return {
-    text: params.agencyName
-      ? `${params.agencyName} can see your cancelled applications.`
-      : "The agency can see your cancelled applications.",
-    tone: "neutral",
+    text: `You have reached the reapplication limit for ${
+      params.agencyName ?? "this agency"
+    }. You can apply again on ${fmtAmbientDate(date)}.`,
+    tone: "caution",
   };
 }
 
@@ -602,9 +584,9 @@ const MULTIPATH_RESOLUTION_TAB: Record<
 
 /* Resolved-path sentence lives HERE ONLY (one composer). The fixed
    fact — where the pair resolved — with NO current-state claim
-   (viewer-independent by construction). The dispatcher appends the
-   live standing sentence; row-level resolved notices render the path
-   alone (the card above carries standing). */
+   (viewer-independent by construction). The card combiner appends
+   the live standing sentence; row-level resolved notices render the
+   path alone (the card above carries standing). */
 export function resolveMultipathResolvedPath(params: {
   kind: MultipathResolvedKind;
   resolution: MultipathCopyResolution;
@@ -659,11 +641,9 @@ export type PairAmbientKind =
   | "terminal"
   | "pending-awaiting"
   | "reactivation"
-  | "invitation-rejected"
   | "invitation-expired"
   | "invitation-withdrawn"
   | "resolved"
-  | "member-standing"
   | "membership-resolved";
 
 export interface PairAmbientInput {
@@ -684,25 +664,32 @@ export interface PairAmbientInput {
   decided?: boolean;
   rowKind?: MultipathResolvedKind;
   resolution?: MultipathCopyResolution | null;
-  /** Live standing for the path/standing split (Rule 14: row-derived
-      via resolveLiveStanding). Absent renders the unavailable
-      sentence — never silent, never defaulted to none. */
+  /** Live standing for cooler gating (Rule 14: row-derived via
+      resolveLiveStanding). Absent fails closed (no cooler text). */
   standing?: LiveStanding;
+  /** Whether the card's CTA renders (lifecycle kinds only). Tab prose
+      renders only when actionable; absent defaults true for legacy
+      direct callers — production builders always pass it explicitly. */
+  actionable?: boolean;
 }
 
 /* Latest-actionable fallback lives HERE ONLY (one scan). Callers pass
-   their rows newest-first with a per-row input builder; the first row
-   that resolves an ambient wins, and its row comes back with it so the
+   their rows newest-first with a per-row input builder; the builder
+   returns null for rows with nothing scannable (active-no-win rows:
+   standing rides the combiner, never the scan), and the first row
+   that resolves an ambient wins, its row coming back with it so the
    action slot derives from the same record. A quiet latest therefore
    falls back to older actionable rows instead of silencing the pair —
    while a pair with nothing to say still resolves null (one ambient
    per pair holds: exactly one value comes back). */
 export function resolvePairAmbientForRecords<T>(
   rows: T[],
-  buildInput: (row: T) => PairAmbientInput,
+  buildInput: (row: T) => PairAmbientInput | null,
 ): { ambient: { text: string; tone: AmbientTextTone }; row: T } | null {
   for (const row of rows) {
-    const ambient = resolvePairAmbient(buildInput(row));
+    const built = buildInput(row);
+    if (built == null) continue;
+    const ambient = resolvePairAmbient(built);
     if (ambient != null) return { ambient, row };
   }
   return null;
@@ -712,17 +699,23 @@ export function resolvePairAmbient(input: PairAmbientInput): { text: string; ton
   const agency = input.agencyName ?? "The agency";
   const seeker = input.seekerName ?? "Seeker";
   switch (input.kind) {
-    case "cancelled":
+    case "cancelled": {
+      // Gate line: cooldown text only while a limit date runs AND
+      // standing is none/inactive (a member never sees cooldown).
+      // The old event-state filler is gone (non-actionable prose).
+      if (input.applyAgainDate == null || !isCoolerStanding(input.standing)) return null;
       return resolveCancelledApplicationAmbient({
         agencyName: input.agencyName,
         applyAgainDate: input.applyAgainDate,
       });
-    case "cooldown":
-      if (input.cooldownDate == null) return null;
+    }
+    case "cooldown": {
+      if (input.cooldownDate == null || !isCoolerStanding(input.standing)) return null;
       return resolveCooldownAmbient({
         applicantName: input.seekerName ?? input.agencyName,
         cooldownDate: input.cooldownDate,
       });
+    }
     case "terminal":
       return { text: resolveTerminalReactivationRejectionMessage(), tone: "neutral" };
     case "pending-awaiting":
@@ -733,6 +726,7 @@ export function resolvePairAmbient(input: PairAmbientInput): { text: string; ton
       };
     case "reactivation": {
       if (input.stage == null || input.stage === "terminal") return null;
+      if (input.actionable === false) return null;
       let base: { text: string; tone: AmbientTextTone } | null = null;
       if (input.viewerIsApplicant) {
         switch (input.stage) {
@@ -772,32 +766,11 @@ export function resolvePairAmbient(input: PairAmbientInput): { text: string; ton
         }
       }
       if (base == null) return null;
-      return {
-        text: `${base.text} ${standingSentenceFor(input.standing ?? UNKNOWN_STANDING, input)}`,
-        tone: base.tone,
-      };
-    }
-    case "invitation-rejected": {
-      // Record + standing + standing-gated suggestion: the apply line
-      // renders only where the server permits applying. Agency voice
-      // names the invitee (inviteeName feeds the seeker slot).
-      const standing = input.standing ?? UNKNOWN_STANDING;
-      const viewer = {
-        viewerIsApplicant: input.viewerIsApplicant,
-        agencyName: input.agencyName,
-        seekerName: input.seekerName ?? input.inviteeName,
-      };
-      const base = input.viewerIsApplicant
-        ? resolveInvitationRejectedSeekerText({ agencyName: input.agencyName })
-        : resolveInvitationRejectedAgencyText({ name: input.inviteeName });
-      const suggestion = standingSuggestionFor(standing, input.viewerIsApplicant);
-      const text =
-        `${base} ${standingSentenceFor(standing, viewer)}` +
-        (suggestion == null ? "" : ` ${suggestion}`);
-      return { text, tone: "neutral" };
+      return base;
     }
     case "invitation-expired": {
       if (input.decided || input.reactivatedAt) return null;
+      if (input.actionable === false) return null;
       const name = input.inviteeName ?? "the invitee";
       let base: string | null = null;
       if (input.viewerIsApplicant) {
@@ -822,17 +795,11 @@ export function resolvePairAmbient(input: PairAmbientInput): { text: string; ton
         }
       }
       if (base == null) return null;
-      return {
-        text: `${base} ${standingSentenceFor(input.standing ?? UNKNOWN_STANDING, {
-          viewerIsApplicant: input.viewerIsApplicant,
-          agencyName: input.agencyName,
-          seekerName: input.seekerName ?? input.inviteeName,
-        })}`,
-        tone: "neutral",
-      };
+      return { text: base, tone: "neutral" };
     }
     case "invitation-withdrawn": {
       if (input.decided || input.reactivatedAt) return null;
+      if (input.actionable === false) return null;
       let base: { text: string; tone: AmbientTextTone } | null = null;
       if (input.viewerIsApplicant) {
         base = input.interestAt
@@ -844,56 +811,39 @@ export function resolvePairAmbient(input: PairAmbientInput): { text: string; ton
           ? { text: resolveInvitationWithdrawnInterestAgencyText({ name }), tone: "neutral" }
           : { text: resolveInvitationWithdrawnAgencyText({ name }), tone: "neutral" };
       }
-      return {
-        text: `${base.text} ${standingSentenceFor(input.standing ?? UNKNOWN_STANDING, {
-          viewerIsApplicant: input.viewerIsApplicant,
-          agencyName: input.agencyName,
-          seekerName: input.seekerName ?? input.inviteeName,
-        })}`,
-        tone: base.tone,
-      };
+      return base;
     }
     case "resolved": {
       if (input.resolution == null) return null;
-      const path = resolveMultipathResolvedPath({
-        kind: input.rowKind ?? "application",
-        resolution: input.resolution,
-      });
       return {
-        text: `${path} ${standingSentenceFor(input.standing ?? UNKNOWN_STANDING, input)}`,
+        text: resolveMultipathResolvedPath({
+          kind: input.rowKind ?? "application",
+          resolution: input.resolution,
+        }),
         tone: "neutral",
       };
     }
-    case "member-standing":
-      // The standing sentence slot (all-quiet reversal): every record
-      // card renders its live standing here — active pairs read the
-      // member sentence, every other standing names itself, unknown
-      // says unavailable. Viewer-relative like every ambient.
-      return {
-        text: standingSentenceFor(input.standing ?? UNKNOWN_STANDING, input),
-        tone: "neutral",
-      };
     case "membership-resolved": {
-      // Membership-framed win (Suspended/Revoked/Left cards): the
-      // locked machine-close reason names the resolving path, then
-      // the live standing sentence lands it. No reactivation flavor:
-      // card-level wins never carry close context.
+      // Membership-framed win path: the locked machine-close reason,
+      // no state claim (the combiner appends live standing).
+      // No reactivation flavor: card-level wins never carry close
+      // context. Blocked reasons already end stopped.
       if (input.resolution == null) return null;
       const path = resolveMachineCloseReasonText(input.resolution);
       if (path == null) return null;
-      return {
-        text: `${path}. ${standingSentenceFor(input.standing ?? UNKNOWN_STANDING, input)}`,
-        tone: "neutral",
-      };
+      return { text: path.endsWith(".") ? path : `${path}.`, tone: "neutral" };
     }
   }
 }
 
-/* Record-ambient composer lives HERE ONLY (one composer — the
-   all-quiet reversal). Every record card renders at least its
-   standing sentence: a scanned ambient keeps its text, a quiet scan
-   falls back to standing alone, and triggered tab content appends
-   last (path, standing, tab-content — never silently forgotten). */
+/* Record-ambient combiner lives HERE ONLY (one composer — path
+   first, standing second). The card paragraph assembles four slots
+   in fixed order: the scanned path (win or actionable lifecycle
+   prose, or nothing), the live standing sentence (quiet while
+   unknown — never a guess, never none), the standing-gated
+   suggestion (only actions the server permits), and triggered tab
+   content last. Every slot is optional; all-quiet resolves null and
+   the paragraph does not render. Tone rides the scan. */
 export function composeRecordAmbient(input: {
   scanned: { text: string; tone: AmbientTextTone } | null;
   standing: LiveStanding;
@@ -901,15 +851,15 @@ export function composeRecordAmbient(input: {
   agencyName?: string | null;
   seekerName?: string | null;
   tabContent?: string | null;
-}): { text: string; tone: AmbientTextTone } {
-  const base =
-    input.scanned ??
-    ({
-      text: standingSentenceFor(input.standing, input),
-      tone: "neutral",
-    } as const);
-  const text = input.tabContent ? `${base.text} ${input.tabContent}` : base.text;
-  return { text, tone: base.tone };
+}): { text: string; tone: AmbientTextTone } | null {
+  const parts = [
+    input.scanned?.text ?? null,
+    standingSentenceFor(input.standing, input),
+    standingSuggestionFor(input.standing, input.viewerIsApplicant),
+    input.tabContent ?? null,
+  ].filter((part): part is string => part != null);
+  if (parts.length === 0) return null;
+  return { text: parts.join(" "), tone: input.scanned?.tone ?? "neutral" };
 }
 
 // Check 3 (Cancelled reapply only): UI-008 requires the known unblock date
