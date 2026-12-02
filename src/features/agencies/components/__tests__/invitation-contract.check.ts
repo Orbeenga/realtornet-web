@@ -18,6 +18,7 @@ import {
   resolveInvitationPendingAgencyText,
   resolveInvitationPendingSeekerText,
   resolveInvitationRejectedAgencyText,
+  resolveMultipathResolvedPath,
   resolveInvitationRejectedSeekerText,
   resolveInvitationWithdrawnAgencyText,
   resolveInvitationWithdrawnInterestAgencyText,
@@ -25,7 +26,6 @@ import {
   resolveInvitationWithdrawnSeekerText,
   resolveInviteeName,
   resolveMachineCloseReasonText,
-  resolveMultipathResolvedCopy,
   resolvePairAmbient,
   resolvePairAmbientForRecords,
   resolvePriorInvitationContextLine,
@@ -321,8 +321,8 @@ assert(
 // 10. Rejected agency sentence, verbatim.
 assert(
   resolveInvitationRejectedAgencyText({ name: "Invitee" }) ===
-    "Invitee rejected membership invitation. They can still apply to join any time.",
-  "rejected agency sentence is verbatim",
+    "Invitee rejected membership invitation.",
+  "rejected agency sentence is verbatim (suggestion gated by standing at the kind)",
 );
 
 // 11. Agency-requested expired rows (seeker Pending merge): expired with a
@@ -544,6 +544,27 @@ assert(
     .join(",") === "sent,joined,revoked",
   "accepted composes column plus decision plus downstream, ascending",
 );
+const reactivatedAccept = invitation({
+  invitation_id: 71,
+  status: "accepted",
+  invited_user_id: 7,
+  created_at: "2026-11-01T10:00:00Z",
+  accepted_at: "2026-11-20T10:00:00Z",
+  reactivation_requested_at: "2026-11-18T10:00:00Z",
+});
+assert(
+  resolveAcceptedInvitationTimeline(
+    reactivatedAccept,
+    [
+      feedEntry({ id: 72, action: "revoked", timestamp: "2026-11-22T10:00:00Z", agency_id: 42, user_id: 7 }),
+      feedEntry({ id: 73, action: "revoked", timestamp: "2026-11-25T10:00:00Z", agency_id: 42, user_id: 7 }),
+    ],
+    AGENCY_VIEWER,
+  )
+    .map((e) => e.action)
+    .join(",") === "joined,revoked",
+  "reactivated accept starts at the accept with first downstream only (entry rule)",
+);
 const legacyRows = resolveAcceptedInvitationTimeline(
   acceptedFull,
   acceptedFullFeed.filter((e) => e.action !== "joined"),
@@ -704,7 +725,7 @@ assert(
     viewerIsApplicant: true,
     stage: "initial",
     agencyName: "Beta",
-  })?.text === "This application has expired. You can request reactivation, or wait for Beta to reach out.",
+  })?.text === "This application has expired. You can request reactivation, or wait for Beta to reach out. Membership standing is unavailable.",
   "seeker initial reactivation copy is verbatim",
 );
 assert(
@@ -713,7 +734,7 @@ assert(
     viewerIsApplicant: true,
     stage: "agency_requested",
     agencyName: "Beta",
-  })?.text === "Beta has requested to reactivate your expired application.",
+  })?.text === "Beta has requested to reactivate your expired application. Membership standing is unavailable.",
   "seeker offered reactivation copy is verbatim",
 );
 assert(
@@ -731,7 +752,7 @@ assert(
     viewerIsApplicant: false,
     stage: "seeker_requested",
     seekerName: "Zed",
-  })?.text === "Application reactivation request from Zed is pending in review requests for a decision.",
+  })?.text === "Application reactivation request from Zed is pending in review requests for a decision. Membership standing is unavailable.",
   "agency requested reactivation copy is verbatim",
 );
 assert(
@@ -757,7 +778,7 @@ assert(
     kind: "invitation-rejected",
     viewerIsApplicant: true,
     agencyName: "Beta",
-  })?.text === resolveInvitationRejectedSeekerText({ agencyName: "Beta" }),
+  })?.text === `${resolveInvitationRejectedSeekerText({ agencyName: "Beta" })} Membership standing is unavailable.`,
   "invitation-rejected delegates to its source copy",
 );
 assert(
@@ -766,7 +787,7 @@ assert(
     viewerIsApplicant: false,
     inviteeName: "Zed",
     invitationStatus: "expired",
-  })?.text === resolveInvitationExpiredAgencyText({ name: "Zed" }),
+  })?.text === `${resolveInvitationExpiredAgencyText({ name: "Zed" })} Membership standing is unavailable.`,
   "invitation-expired initial delegates to its source copy",
 );
 assert(
@@ -796,13 +817,8 @@ assert(
     resolution: "accepted",
     agencyName: "Beta",
   })?.text ===
-    resolveMultipathResolvedCopy({
-      viewerIsApplicant: true,
-      kind: "invitation",
-      resolution: "accepted",
-      agencyName: "Beta",
-    }),
-  "resolved delegates to the multipath copy",
+    `${resolveMultipathResolvedPath({ kind: "invitation", resolution: "accepted" })} Membership standing is unavailable.`,
+  "resolved delegates to the multipath path plus standing",
 );
 assert(
   resolvePairAmbient({
@@ -818,12 +834,12 @@ assert(
 // back with its row).
 const fallbackRows: PairAmbientInput[] = [
   { kind: "reactivation", viewerIsApplicant: false, stage: "terminal", seekerName: "Zed" },
-  { kind: "reactivation", viewerIsApplicant: false, stage: "initial", seekerName: "Zed" },
+  { kind: "reactivation", viewerIsApplicant: false, stage: "initial", seekerName: "Zed", standing: { kind: "known", standing: "active" } },
 ];
 const fallbackResolved = resolvePairAmbientForRecords(fallbackRows, (input) => input);
 assert(
   fallbackResolved?.ambient.text ===
-    "Application from Zed has expired. Request them to reactivate the application." &&
+    "Application from Zed has expired. Request them to reactivate the application. Zed is now a member." &&
     fallbackResolved?.row.stage === "initial",
   "fallback resolves the newest actionable row with its ambient",
 );
@@ -874,81 +890,15 @@ assert(
   "invitation scan reads the marker off the withdrawn audit row only",
 );
 assert(
-  resolveMultipathResolvedCopy({
-    viewerIsApplicant: true,
-    kind: "invitation",
-    resolution: "accepted",
-    agencyName: "Beta",
-  }) === "This invitation was resolved in Accepted. Membership created with Beta.",
-  "resolved copy is verbatim for seeker accept",
-);
-assert(
-  resolveMultipathResolvedCopy({
-    viewerIsApplicant: true,
-    kind: "application",
-    resolution: "approved",
-    agencyName: "Beta",
-  }) === "This application was resolved in Approved. Membership created with Beta.",
-  "resolved copy is verbatim for seeker approve",
-);
-assert(
-  resolveMultipathResolvedCopy({ viewerIsApplicant: true, kind: "invitation", resolution: "accepted" }) ===
-    "This invitation was resolved in Accepted. Membership created with the agency.",
-  "resolved copy falls back to the agency mid-sentence",
-);
-assert(
-  resolveMultipathResolvedCopy({
-    viewerIsApplicant: false,
-    kind: "invitation",
-    resolution: "accepted",
-    seekerName: "Zed",
-  }) === "This invitation was resolved in Accepted. Zed is now a member.",
-  "resolved copy is verbatim for agency accept",
-);
-assert(
-  resolveMultipathResolvedCopy({
-    viewerIsApplicant: false,
-    kind: "application",
-    resolution: "approved",
-    seekerName: "Zed",
-  }) === "This application was resolved in Approved. Zed is now a member.",
-  "resolved copy is verbatim for agency approve",
-);
-assert(
-  resolveMultipathResolvedCopy({
-    viewerIsApplicant: true,
-    kind: "application",
-    resolution: "reinstated",
-    agencyName: "Beta",
-  }) === "This application was reinstated. Membership is active again.",
-  "resolved copy is verbatim for seeker reinstatement",
-);
-assert(
-  resolveMultipathResolvedCopy({
-    viewerIsApplicant: false,
-    kind: "application",
-    resolution: "reinstated",
-    seekerName: "Zed",
-  }) === "This application was reinstated. Zed is a member again.",
-  "resolved copy is verbatim for agency reinstatement",
-);
-assert(
-  resolveMultipathResolvedCopy({
-    viewerIsApplicant: true,
-    kind: "invitation",
-    resolution: "blocked",
-    agencyName: "Beta",
-  }) === "This invitation was blocked. No further action is available.",
-  "resolved copy is verbatim for seeker block",
-);
-assert(
-  resolveMultipathResolvedCopy({
-    viewerIsApplicant: false,
-    kind: "invitation",
-    resolution: "blocked",
-    seekerName: "Zed",
-  }) === "This invitation was blocked. Zed is blocked.",
-  "resolved copy is verbatim for agency block",
+  resolveMultipathResolvedPath({ kind: "invitation", resolution: "accepted" }) ===
+    "This invitation was resolved in Accepted." &&
+    resolveMultipathResolvedPath({ kind: "application", resolution: "approved" }) ===
+      "This application was resolved in Approved." &&
+    resolveMultipathResolvedPath({ kind: "application", resolution: "reinstated" }) ===
+      "This application was reinstated." &&
+    resolveMultipathResolvedPath({ kind: "invitation", resolution: "blocked" }) ===
+      "This invitation was blocked.",
+  "resolved path names the fixed fact with no state claim (viewer-independent)",
 );
 assert(
   pendingDuplicateNounForKind("join_request") === "application" &&
@@ -1038,11 +988,11 @@ const shortCircuit = resolvePairAmbientForRecords(
   [{ resolved: true as const }, { resolved: false as const }],
   (row): PairAmbientInput =>
     row.resolved
-      ? { kind: "resolved", viewerIsApplicant: true, rowKind: "invitation", resolution: "accepted", agencyName: "Beta" }
+      ? { kind: "resolved", viewerIsApplicant: true, rowKind: "invitation", resolution: "accepted", agencyName: "Beta", standing: { kind: "known", standing: "active" } }
       : { kind: "invitation-expired", viewerIsApplicant: true, agencyName: "Beta", requestedAt: "2026-11-01T10:00:00Z", requestedBy: 7, inviteeId: 7 },
 );
 assert(
-  shortCircuit?.ambient.text === "This invitation was resolved in Accepted. Membership created with Beta.",
+  shortCircuit?.ambient.text === "This invitation was resolved in Accepted. You are now a member of Beta.",
   "resolved newest row short-circuits older pending rows",
 );
 
@@ -1054,11 +1004,11 @@ const rejectedShortCircuit = resolvePairAmbientForRecords(
   [{ resolved: true as const }, { resolved: false as const }],
   (row): PairAmbientInput =>
     row.resolved
-      ? { kind: "resolved", viewerIsApplicant: true, rowKind: "invitation", resolution: "accepted", agencyName: "Beta" }
+      ? { kind: "resolved", viewerIsApplicant: true, rowKind: "invitation", resolution: "accepted", agencyName: "Beta", standing: { kind: "known", standing: "active" } }
       : { kind: "invitation-rejected", viewerIsApplicant: true, agencyName: "Beta" },
 );
 assert(
-  rejectedShortCircuit?.ambient.text === "This invitation was resolved in Accepted. Membership created with Beta.",
+  rejectedShortCircuit?.ambient.text === "This invitation was resolved in Accepted. You are now a member of Beta.",
   "resolved row short-circuits the rejected ambient (finding 4)",
 );
 

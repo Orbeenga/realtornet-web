@@ -8,15 +8,18 @@
  * Run: pnpm exec tsx src/features/agencies/components/__tests__/pair-standing.check.ts
  */
 import {
+  firstDownstreamEvent,
   getApprovedDownstreamEvents,
   getApprovedRequestCycleHistory,
   getPairStandingDownstreamEvents,
   isPairActive,
+  isPreCycleRow,
   resolveActivePairAmbient,
   resolveCycleWindowEnd,
   resolveMembershipDecisionToast,
   resolveMembershipStandingAmbient,
 } from "../membershipHistory";
+import type { LiveStanding } from "@/lib/request-qualifier-vocabulary";
 import { resolvePairAmbient } from "@/lib/membership-lifecycle-messages";
 import type { MembershipTimelineEntry } from "@/types";
 
@@ -45,21 +48,25 @@ assert(
   "only the active standing flips record tabs",
 );
 
-// 2. Member-standing copy, verbatim per viewer (Ruling B sentence).
+const ACTIVE: LiveStanding = { kind: "known", standing: "active" };
+const REVOKED: LiveStanding = { kind: "known", standing: "revoked" };
+
+// 2. Member-standing copy, verbatim per viewer (Ruling B sentence,
+//    now standing-driven: active pairs keep it exactly).
 assert(
-  resolvePairAmbient({ kind: "member-standing", viewerIsApplicant: true, agencyName: "Beta" })?.text ===
+  resolvePairAmbient({ kind: "member-standing", viewerIsApplicant: true, agencyName: "Beta", standing: ACTIVE })?.text ===
     "You are now a member of Beta.",
   "member-standing copy is verbatim for the seeker",
 );
 assert(
-  resolvePairAmbient({ kind: "member-standing", viewerIsApplicant: false, seekerName: "Zed" })?.text ===
+  resolvePairAmbient({ kind: "member-standing", viewerIsApplicant: false, seekerName: "Zed", standing: ACTIVE })?.text ===
     "Zed is now a member.",
   "member-standing copy is verbatim for the agency",
 );
 assert(
-  resolvePairAmbient({ kind: "member-standing", viewerIsApplicant: true })?.text ===
+  resolvePairAmbient({ kind: "member-standing", viewerIsApplicant: true, standing: ACTIVE })?.text ===
     "You are now a member of the agency." &&
-    resolvePairAmbient({ kind: "member-standing", viewerIsApplicant: false })?.text ===
+    resolvePairAmbient({ kind: "member-standing", viewerIsApplicant: false, standing: ACTIVE })?.text ===
       "This seeker is now a member.",
   "member-standing copy falls back without names",
 );
@@ -148,29 +155,30 @@ assert(
   "reinstatement rides the Approved card like revocation",
 );
 
-// 4. Active-pair ambient: downstream wins name the resolution (the
-//    Expired yardstick); active pairs without evidence read the member
-//    sentence; inactive pairs fall through to lifecycle ambients.
+// 4. Active-pair ambient (two-channel rule): a win reads path plus
+//    live standing; anything else reads the standing sentence. Total:
+//    silence is never an output.
 const winFeed = [
   auditEntry({ id: 101, action: "revoked", timestamp: "2026-09-06T10:00:00Z" }),
   auditEntry({ id: 102, action: "joined", invitation_id: 9, timestamp: "2026-09-07T10:00:00Z" }),
 ];
 assert(
-  resolveActivePairAmbient({ pairActive: true, downstream: winFeed, viewerIsApplicant: true, agencyName: "Beta" })?.text ===
-    "This application was resolved in Accepted. Membership created with Beta.",
-  "active pair with a win names the resolution",
+  resolveActivePairAmbient({ standing: ACTIVE, downstream: winFeed, viewerIsApplicant: true, agencyName: "Beta" }).text ===
+    "This application was resolved in Accepted. You are now a member of Beta.",
+  "win with live standing names path plus standing",
 );
 assert(
-  resolveActivePairAmbient({ pairActive: true, downstream: [], viewerIsApplicant: true, agencyName: "Beta" })?.text ===
+  resolveActivePairAmbient({ standing: ACTIVE, downstream: [], viewerIsApplicant: true, agencyName: "Beta" }).text ===
     "You are now a member of Beta.",
   "active pair without evidence reads the member sentence",
 );
 assert(
-  resolveActivePairAmbient({ pairActive: false, downstream: winFeed, viewerIsApplicant: true, agencyName: "Beta" }) === null,
-  "inactive pairs fall through to lifecycle ambients",
+  resolveActivePairAmbient({ standing: REVOKED, downstream: winFeed, viewerIsApplicant: true, agencyName: "Beta" }).text ===
+    "This application was resolved in Accepted. Your membership with Beta is currently revoked.",
+  "stale wins never claim current state (standing comes from the row)",
 );
 assert(
-  resolveActivePairAmbient({ pairActive: true, downstream: [auditEntry({ id: 103, action: "revoked", timestamp: "2026-09-06T10:00:00Z" })], viewerIsApplicant: false, seekerName: "Zed" })?.text ===
+  resolveActivePairAmbient({ standing: ACTIVE, downstream: [auditEntry({ id: 103, action: "revoked", timestamp: "2026-09-06T10:00:00Z" })], viewerIsApplicant: false, seekerName: "Zed" }).text ===
     "Zed is now a member.",
   "revoked-only downstream never claims a win",
 );
@@ -193,41 +201,45 @@ assert(
 // 6. Pair-verdict fallback: where the tab's own feed holds no win,
 //    the verdict (sibling records past the card anchor) names it —
 //    the Approved/Rejected/Cancelled yardstick fix. The tab feed
-//    still wins on conflict, and inactive pairs stay null.
+//    still wins on conflict; standing still comes from the row.
 assert(
-  resolveActivePairAmbient({ pairActive: true, downstream: [], pairResolution: "approved", viewerIsApplicant: false, seekerName: "Zed" })?.text ===
+  resolveActivePairAmbient({ standing: ACTIVE, downstream: [], pairResolution: "approved", viewerIsApplicant: false, seekerName: "Zed" }).text ===
     "This application was resolved in Approved. Zed is now a member." &&
-    resolveActivePairAmbient({ pairActive: true, downstream: [], pairResolution: "accepted", viewerIsApplicant: true, agencyName: "Beta" })?.text ===
-      "This application was resolved in Accepted. Membership created with Beta.",
+    resolveActivePairAmbient({ standing: ACTIVE, downstream: [], pairResolution: "accepted", viewerIsApplicant: true, agencyName: "Beta" }).text ===
+      "This application was resolved in Accepted. You are now a member of Beta.",
   "pair verdict names the win when the tab feed holds none",
 );
 assert(
-  resolveActivePairAmbient({ pairActive: true, downstream: winFeed, pairResolution: "approved", viewerIsApplicant: true, agencyName: "Beta" })?.text ===
-    "This application was resolved in Accepted. Membership created with Beta.",
+  resolveActivePairAmbient({ standing: ACTIVE, downstream: winFeed, pairResolution: "approved", viewerIsApplicant: true, agencyName: "Beta" }).text ===
+    "This application was resolved in Accepted. You are now a member of Beta.",
   "tab-feed win beats the pair verdict on conflict",
 );
 assert(
-  resolveActivePairAmbient({ pairActive: false, downstream: [], pairResolution: "approved", viewerIsApplicant: true, agencyName: "Beta" }) === null,
-  "inactive pairs ignore the verdict and fall through",
+  resolveActivePairAmbient({ standing: REVOKED, downstream: [], pairResolution: "approved", viewerIsApplicant: true, agencyName: "Beta" }).text ===
+    "This application was resolved in Approved. Your membership with Beta is currently revoked.",
+  "verdict path pairs with live standing on inactive rows",
 );
 
-// 7. Membership-standing funnel: active rows read the member sentence
-//    (both viewers); every other standing — and missing data —
-//    returns null so the tab's lifecycle content speaks.
+// 7. Membership-standing funnel: total — active rows read the member
+//    sentence (both viewers); every other standing names itself;
+//    unknown says unavailable.
 assert(
-  resolveMembershipStandingAmbient({ membershipStatus: "active", viewerIsApplicant: true, agencyName: "Beta" })?.text ===
+  resolveMembershipStandingAmbient({ standing: ACTIVE, viewerIsApplicant: true, agencyName: "Beta" }).text ===
     "You are now a member of Beta." &&
-    resolveMembershipStandingAmbient({ membershipStatus: "active", viewerIsApplicant: false, seekerName: "Zed" })?.text ===
+    resolveMembershipStandingAmbient({ standing: ACTIVE, viewerIsApplicant: false, seekerName: "Zed" }).text ===
       "Zed is now a member.",
   "active membership rows read the member sentence",
 );
 assert(
-  resolveMembershipStandingAmbient({ membershipStatus: "suspended", viewerIsApplicant: true, agencyName: "Beta" }) === null &&
-    resolveMembershipStandingAmbient({ membershipStatus: "revoked", viewerIsApplicant: true, agencyName: "Beta" }) === null &&
-    resolveMembershipStandingAmbient({ membershipStatus: "left", viewerIsApplicant: true, agencyName: "Beta" }) === null &&
-    resolveMembershipStandingAmbient({ membershipStatus: "blocked", viewerIsApplicant: true, agencyName: "Beta" }) === null &&
-    resolveMembershipStandingAmbient({ membershipStatus: null, viewerIsApplicant: true, agencyName: "Beta" }) === null,
-  "non-active and missing standings render no ambient",
+  resolveMembershipStandingAmbient({ standing: { kind: "known", standing: "suspended" }, viewerIsApplicant: true, agencyName: "Beta" }).text ===
+    "Your membership with Beta is currently suspended." &&
+    resolveMembershipStandingAmbient({ standing: REVOKED, viewerIsApplicant: true, agencyName: "Beta" }).text ===
+      "Your membership with Beta is currently revoked." &&
+    resolveMembershipStandingAmbient({ standing: { kind: "none" }, viewerIsApplicant: true, agencyName: "Beta" }).text ===
+      "You have no membership with Beta." &&
+    resolveMembershipStandingAmbient({ standing: { kind: "unknown" }, viewerIsApplicant: true, agencyName: "Beta" }).text ===
+      "Membership standing is unavailable.",
+  "every other standing names itself; unknown never guesses",
 );
 
 // 8. Membership-resolved copy: active pairs with a downstream win read
@@ -238,31 +250,31 @@ const standingWin = [
   auditEntry({ id: 122, action: "joined", invitation_id: 9, timestamp: "2026-09-07T10:00:00Z" }),
 ];
 assert(
-  resolveMembershipStandingAmbient({ membershipStatus: "active", viewerIsApplicant: true, agencyName: "Beta", downstream: standingWin })?.text ===
+  resolveMembershipStandingAmbient({ standing: ACTIVE, viewerIsApplicant: true, agencyName: "Beta", downstream: standingWin }).text ===
     "Membership resolved through accepted invitation. You are now a member of Beta." &&
-    resolveMembershipStandingAmbient({ membershipStatus: "active", viewerIsApplicant: false, seekerName: "Zed", downstream: standingWin })?.text ===
+    resolveMembershipStandingAmbient({ standing: ACTIVE, viewerIsApplicant: false, seekerName: "Zed", downstream: standingWin }).text ===
       "Membership resolved through accepted invitation. Zed is now a member.",
   "downstream win names path plus standing on both viewers",
 );
 assert(
   resolveMembershipStandingAmbient({
-    membershipStatus: "active",
+    standing: ACTIVE,
     viewerIsApplicant: true,
     agencyName: "Beta",
     downstream: [
       auditEntry({ id: 123, action: "revoked", timestamp: "2026-09-06T10:00:00Z" }),
       auditEntry({ id: 124, action: "reinstated", timestamp: "2026-09-07T10:00:00Z" }),
     ],
-  })?.text === "Membership reinstated and active. You are now a member of Beta.",
+  }).text === "Membership reinstated and active. You are now a member of Beta.",
   "reinstatement win reads restored and active",
 );
 assert(
   resolveMembershipStandingAmbient({
-    membershipStatus: "active",
+    standing: ACTIVE,
     viewerIsApplicant: true,
     agencyName: "Beta",
     downstream: [auditEntry({ id: 125, action: "revoked", timestamp: "2026-09-06T10:00:00Z" })],
-  })?.text === "You are now a member of Beta.",
+  }).text === "You are now a member of Beta.",
   "revoked-latest downstream falls back to the member sentence",
 );
 assert(
@@ -313,6 +325,47 @@ assert(
     "2026-09-10T10:00:00Z",
   ).map((e) => e.id).join(",") === "131",
   "bounded downstream drops rows at or past the window end",
+);
+
+// 11. Cycle entry + first downstream (U-043 narrowing): reactivated
+// cycles start at re-entry (pre-cycle rows drop); exactly one
+// downstream row rides per section.
+assert(
+  isPreCycleRow({ source_type: "join_request" }, true) === true &&
+    isPreCycleRow({ source_type: "audit_event", action: "expired" }, true) === true &&
+    isPreCycleRow({ source_type: "audit_event", action: "reactivation_requested" }, true) === true &&
+    isPreCycleRow({ source_type: "audit_event", action: "reactivated" }, true) === false &&
+    isPreCycleRow({ source_type: "audit_event", action: "joined" }, true) === false &&
+    isPreCycleRow({ source_type: "join_request" }, false) === false,
+  "pre-cycle predicate drops anchors and pre-entry lifecycle only when reactivated",
+);
+assert(
+  firstDownstreamEvent([
+    auditEntry({ id: 141, action: "revoked", timestamp: "2026-09-06T10:00:00Z" }),
+    auditEntry({ id: 142, action: "reinstated", timestamp: "2026-09-12T10:00:00Z" }),
+  ]).map((e) => e.id).join(",") === "141" && firstDownstreamEvent([]).length === 0,
+  "first downstream keeps the earliest row only",
+);
+assert(
+  getApprovedRequestCycleHistory(
+    [
+      auditEntry({ id: 143, action: "expired", timestamp: "2026-09-05T10:00:00Z" }),
+      auditEntry({ id: 144, action: "reactivation_requested", timestamp: "2026-09-06T10:00:00Z" }),
+      auditEntry({ id: 145, action: "reactivated", timestamp: "2026-09-07T10:00:00Z" }),
+      auditEntry({ id: 146, action: "joined", timestamp: "2026-09-08T10:00:00Z" }),
+      auditEntry({ id: 147, action: "revoked", timestamp: "2026-09-10T10:00:00Z" }),
+      auditEntry({ id: 148, action: "revoked", timestamp: "2026-09-20T10:00:00Z" }),
+    ],
+    approvedRequest({
+      submitted_at: "2026-09-01T10:00:00Z",
+      created_at: "2026-09-01T10:00:00Z",
+      decided_at: "2026-09-08T10:00:00Z",
+      originally_expired_at: "2026-09-05T10:00:00Z",
+      reactivation_requested_at: "2026-09-06T10:00:00Z",
+      reactivation_accepted_at: "2026-09-07T10:00:00Z",
+    }),
+  ).map((e) => e.action ?? e.source_type).join(",") === "reactivated,joined,revoked",
+  "reactivated sections read entry, approval, first downstream",
 );
 
 if (failures > 0) {

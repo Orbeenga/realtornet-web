@@ -16,6 +16,7 @@ import {
   getMembershipHistoryByAction,
   getRejectedAppealHistory,
   getRevokedMembershipHistory,
+  resolveAcceptedInvitationTimeline,
   resolveCumulativeRequestLifecycleTimeline,
   resolveExpiredNarrativeTimeline,
   resolveInvitationColumnTimeline,
@@ -252,6 +253,17 @@ assert(
       { viewerUserId: 7, viewerIsApplicant: true },
     ).find((row) => row.source_type === "join_request") ?? {})),
   "Expired anchors never carry reapplied lineage",
+);
+assert(
+  getApprovedRequestCycleHistory(ADVERSARIAL_FEED, joinRequest({ status: "approved" }) as never).filter(
+    (row) => row.action === "revoked" || row.action === "reinstated",
+  ).length <= 1 &&
+    resolveAcceptedInvitationTimeline(
+      invitation({ status: "accepted", accepted_at: "2026-10-05T10:00:00Z" }) as never,
+      ADVERSARIAL_FEED,
+      { viewerUserId: 2, viewerIsApplicant: false },
+    ).filter((row) => row.action === "revoked" || row.action === "reinstated").length <= 1,
+  "Approved/Accepted carry at most one downstream row per section",
 );
 
 if (failures > 0) {

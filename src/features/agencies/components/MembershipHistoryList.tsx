@@ -7,7 +7,7 @@ import {
   ambientTextToneClass,
   isLegacyMachineReason,
   resolveMachineCloseReasonText,
-  resolveMultipathResolvedCopy,
+  resolveMultipathResolvedPath,
   resolveReapplyPendingNotice,
   resolveReapplyPendingSeekerAmbient,
   resolveReconsiderationPendingNotice,
@@ -796,18 +796,16 @@ export function MembershipTimeline({
         // Multipath resolved-elsewhere notice (U-055): superseded decision
         // rows keep their row (audit trail) with the machine reason
         // suppressed; this sibling line names where the pair resolved.
-        // Permanent — no "New" marker (resolved, not pending).
+        // Path only — the card above carries live standing. Permanent —
+        // no "New" marker (resolved, not pending).
         const multipathResolution = (entry as CumulativeRequestLifecycleEntry).multipathResolution;
         const multipathNoticeBlock =
           multipathResolvedNotice != null && multipathResolution != null ? (
             <div className="mb-2 space-y-1">
               <PairAmbientText
-                text={resolveMultipathResolvedCopy({
-                  viewerIsApplicant: multipathResolvedNotice.viewerIsApplicant,
+                text={resolveMultipathResolvedPath({
                   kind: "application",
                   resolution: multipathResolution,
-                  agencyName: multipathResolvedNotice.agencyName,
-                  seekerName: multipathResolvedNotice.seekerName,
                 })}
                 tone="neutral"
                 size="sm"

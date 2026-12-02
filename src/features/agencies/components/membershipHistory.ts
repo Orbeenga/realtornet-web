@@ -8,6 +8,7 @@ import {
 } from "@/lib/membership-lifecycle-messages";
 import {
   membershipCloseWording,
+  type LiveStanding,
   type RequestCloseWording,
 } from "@/lib/request-qualifier-vocabulary";
 import type {
@@ -65,14 +66,6 @@ export function isPairActive(membershipStatus: string | null | undefined): boole
   return membershipStatus === "active";
 }
 
-/* Active-pair ambient lives HERE ONLY (one branch — Expired yardstick).
-   For active pairs with downstream evidence, the ambient names the win
-   (the same resolved copy Expired renders); where the tab's own feed
-   holds no win, the pair verdict (sibling records past the card
-   anchor) names it instead; active pairs with neither read the member
-   sentence; inactive pairs return null so lifecycle ambients render.
-   Every record-tab ambient with a standing flip funnels through this —
-   nothing branches win-vs-standing inline. */
 /* Pair standing-audit selector lives HERE ONLY (one filter —
    membership-card win derivation). The pair's joined/revoked/
    reinstated audits, pair-matched and null-tolerant; the win
@@ -93,20 +86,19 @@ export function getPairStandingDownstreamEvents(
 
 /* Membership-standing ambient lives HERE ONLY (one funnel — the
    join/invitation standing flip, extended to membership cards on
-   both sides). Active pairs with a downstream win read the
-   membership-resolved copy (path plus standing); active pairs
-   without one read the member sentence; every other standing
-   returns null so the tab's own lifecycle content speaks.
-   Suspended/Revoked/Left call this; Blocked (terminal notice),
-   Active (redundant), and History (mixed) stay out. */
+   both sides). Total: a downstream win reads the membership-resolved
+   copy (path plus live standing), anything else reads the standing
+   sentence — the all-quiet reversal means silence is never an
+   output. Standing is required (Rule 14: callers derive it from the
+   loaded row). Suspended/Revoked/Left call this; Blocked (terminal
+   notice), Active (redundant), and History (mixed) stay out. */
 export function resolveMembershipStandingAmbient(input: {
-  membershipStatus: string | null | undefined;
+  standing: LiveStanding;
   viewerIsApplicant: boolean;
   agencyName?: string | null;
   seekerName?: string | null;
   downstream?: MembershipTimelineEntry[];
-}): { text: string; tone: AmbientTextTone } | null {
-  if (!isPairActive(input.membershipStatus)) return null;
+}): { text: string; tone: AmbientTextTone } {
   const winResolution = resolveDownstreamResolution(input.downstream ?? []);
   if (winResolution != null) {
     return resolvePairAmbient({
@@ -115,25 +107,34 @@ export function resolveMembershipStandingAmbient(input: {
       resolution: winResolution,
       agencyName: input.agencyName,
       seekerName: input.seekerName,
-    });
+      standing: input.standing,
+    })!;
   }
   return resolvePairAmbient({
     kind: "member-standing",
     viewerIsApplicant: input.viewerIsApplicant,
     agencyName: input.agencyName,
     seekerName: input.seekerName,
-  });
+    standing: input.standing,
+  })!;
 }
 
+/* Active-pair ambient lives HERE ONLY (one funnel — two-channel
+   rule). Total: a win (tab feed, else the pair verdict over sibling
+   records) reads the resolved path plus the live standing sentence;
+   anything else reads the standing sentence alone — silence is never
+   an output (all-quiet reversal). Standing is required (Rule 14:
+   callers derive it from the loaded row); the old pairActive flag is
+   gone, subsumed by standing. Callers append triggered tab content
+   via composeRecordAmbient. */
 export function resolveActivePairAmbient(input: {
-  pairActive: boolean;
+  standing: LiveStanding;
   downstream: MembershipTimelineEntry[];
   viewerIsApplicant: boolean;
   agencyName?: string | null;
   seekerName?: string | null;
   pairResolution?: MultipathResolution | null;
-}): { text: string; tone: AmbientTextTone } | null {
-  if (!input.pairActive) return null;
+}): { text: string; tone: AmbientTextTone } {
   const winResolution =
     resolveDownstreamResolution(input.downstream) ?? input.pairResolution ?? null;
   return resolvePairAmbient(
@@ -145,14 +146,16 @@ export function resolveActivePairAmbient(input: {
           resolution: winResolution,
           agencyName: input.agencyName,
           seekerName: input.seekerName,
+          standing: input.standing,
         }
       : {
           kind: "member-standing",
           viewerIsApplicant: input.viewerIsApplicant,
           agencyName: input.agencyName,
           seekerName: input.seekerName,
+          standing: input.standing,
         },
-  );
+  )!;
 }
 
 export interface RequestLifecycleMatch {
@@ -184,6 +187,44 @@ export interface RequestLifecycleMatch {
    several records, so decided_at alone misses interleavings and
    undecided rows), pair-matched. Dedup against lifecycle rows stays in
    the composer, which owns both lists. */
+/* Cycle-entry rule lives HERE ONLY (one predicate — U-043 narrowing
+   for Approved/Accepted). A reactivated cycle starts at its
+   re-entry: pre-cycle rows (the old submitted anchor, sent, expired,
+   withdrawn, interest, reactivation-requested) drop so the section
+   reads entry → approval → first downstream. Fresh and reapplied
+   cycles keep their submitted anchor (a reapply IS its own
+   submission). Pass reactivated=false for non-Approved/Accepted
+   composers sharing these rows. */
+export function isPreCycleRow(
+  entry: { source_type?: string | null; action?: string | null },
+  reactivated: boolean,
+): boolean {
+  if (!reactivated) return false;
+  if (entry.source_type === "join_request") return true;
+  return (
+    entry.action === "sent" ||
+    entry.action === "expired" ||
+    entry.action === "withdrawn" ||
+    entry.action === "interest_expressed" ||
+    entry.action === "reactivation_requested"
+  );
+}
+
+/* First-downstream selector lives HERE ONLY (one bound — O-002
+   Approved/Accepted exception). The earliest downstream row only
+   (stable for ties); empty in, empty out. The ambient win derivation
+   keeps reading the full windowed set — latest resolution evidence,
+   not latest displayed row. */
+export function firstDownstreamEvent(
+  rows: MembershipTimelineEntry[],
+): MembershipTimelineEntry[] {
+  if (rows.length === 0) return [];
+  const sorted = [...rows].sort(
+    (a, b) => new Date(a.timestamp).getTime() - new Date(b.timestamp).getTime(),
+  );
+  return sorted[0] == null ? [] : [sorted[0]];
+}
+
 /* Cycle-window end lives HERE ONLY (one bound — O-002 Approved/
    Accepted exception). The next cycle's start moment strictly after
    the anchor (original string returned, never re-serialized); null
@@ -298,10 +339,11 @@ export function getApprovedRequestCycleHistory(
 
   const result = [...selected];
 
-  // U-026 (extended): downstream rows append via the shared selector —
-  // never renaming the terminal "Application approved" label (Rule 21
-  // append-only preserved); dedup below keeps twins out.
-  for (const entry of getApprovedDownstreamEvents(history, request, opts?.windowEnd)) {
+  // U-026 (extended, O-002 exception): the FIRST downstream row appends
+  // via the shared selector — never renaming the terminal "Application
+  // approved" label (Rule 21 append-only preserved); dedup below keeps
+  // twins out.
+  for (const entry of firstDownstreamEvent(getApprovedDownstreamEvents(history, request, opts?.windowEnd))) {
     const alreadyPresent = result.some(
       (existing) =>
         (existing.id !== undefined && existing.id === entry.id) ||
@@ -338,7 +380,14 @@ export function getApprovedRequestCycleHistory(
     });
   }
 
-  return annotateApprovalOrigins(result, [request], history);
+  // U-043 narrowing: a reactivated cycle starts at its re-entry —
+  // pre-cycle rows drop so the section reads entry → approval →
+  // first downstream.
+  const scoped = result.filter(
+    (entry) => !isPreCycleRow(entry, request.reactivation_accepted_at != null),
+  );
+
+  return annotateApprovalOrigins(scoped, [request], history);
 }
 
 /* Approval origin (U-053 verb rule). Derived per approved entry from its
@@ -887,16 +936,22 @@ export function resolveAcceptedInvitationTimeline(
   viewer: { viewerUserId: number | null; viewerIsApplicant: boolean },
   windowEnd?: string | null,
 ): MembershipTimelineEntry[] {
+  const requestedAt = invitation.reactivation_requested_at;
+  const reactivatedAccept =
+    requestedAt != null &&
+    invitation.accepted_at != null &&
+    new Date(invitation.accepted_at).getTime() > new Date(requestedAt).getTime();
   const rows = [
-    ...resolveInvitationColumnTimeline(invitation),
+    ...resolveInvitationColumnTimeline(invitation).filter(
+      (entry) => !isPreCycleRow(entry, reactivatedAccept),
+    ),
     ...getInvitationDecisionResults(
       history.filter((entry) => entry.invitation_id === invitation.invitation_id),
       invitation,
     ),
-    ...getAcceptedInvitationDownstreamEvents(history, invitation, viewer, windowEnd),
+    ...firstDownstreamEvent(getAcceptedInvitationDownstreamEvents(history, invitation, viewer, windowEnd)),
   ];
   if (invitation.accepted_at && !rows.some((entry) => entry.action === "joined")) {
-    const requestedAt = invitation.reactivation_requested_at;
     const synthesized: MembershipTimelineEntry & { reactivationAccepted?: boolean } = {
       source_type: "audit_event",
       action: "joined",

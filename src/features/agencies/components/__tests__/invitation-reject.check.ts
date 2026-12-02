@@ -19,23 +19,23 @@ function assert(condition: boolean, message: string) {
   }
 }
 
-// 1. Verbatim seeker sentence, per the ambient matrix: rejection ends
-//    the invitation, the normal route stays open (U-041 addendum model).
+// 1. Verbatim seeker record sentence: rejection ends the invitation
+//    (the suggestion now gates by standing at the dispatcher kind).
 assert(
   resolveInvitationRejectedSeekerText({ agencyName: "Apine Real Estate" }) ===
-    "you have rejected membership invitation from Apine Real Estate. You can apply to join them any time from Find an Agency.",
+    "you have rejected membership invitation from Apine Real Estate.",
   "rejected seeker text is verbatim with agency name",
 );
 
 // 2. Missing agency name falls back per module precedent ("this agency").
 assert(
   resolveInvitationRejectedSeekerText({}) ===
-    "you have rejected membership invitation from this agency. You can apply to join them any time from Find an Agency.",
+    "you have rejected membership invitation from this agency.",
   "rejected seeker text falls back without a name",
 );
 assert(
   resolveInvitationRejectedSeekerText({ agencyName: null }) ===
-    "you have rejected membership invitation from this agency. You can apply to join them any time from Find an Agency.",
+    "you have rejected membership invitation from this agency.",
   "rejected seeker text falls back on null",
 );
 

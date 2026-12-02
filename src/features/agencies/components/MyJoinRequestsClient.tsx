@@ -70,13 +70,14 @@ import {
   useRequestJoinRequestReactivationAsApplicant,
 } from "@/features/agencies/hooks";
 import {
+  composeRecordAmbient,
   resolveInvitationPendingSeekerText,
   resolveJoinRequestReactivationStage,
   resolveJoinRequestReactivationTrace,
   resolvePairAmbient,
   resolvePairAmbientForRecords,
 } from "@/lib/membership-lifecycle-messages";
-import { qualifierFor, requesterCtaFor } from "@/lib/request-qualifier-vocabulary";
+import { qualifierFor, requesterCtaFor, resolveLiveStanding } from "@/lib/request-qualifier-vocabulary";
 import { notify } from "@/lib/toast";
 import { ApiError } from "@/lib/api/client";
 
@@ -914,6 +915,10 @@ export function MyJoinRequestsClient() {
                     };
                   });
                   const rowTotal = invitationTimelines.reduce((n, t) => n + t.history.length, 0);
+                  const standing = resolveLiveStanding({
+                    row: memberships.find((m) => m.agency_id === group.agencyId) ?? null,
+                    loaded: membershipsQuery.isSuccess,
+                  });
                   const resolved = resolvePairAmbientForRecords(
                     invitationTimelines,
                     ({ ambientResolution }) =>
@@ -924,27 +929,33 @@ export function MyJoinRequestsClient() {
                             rowKind: "invitation",
                             resolution: ambientResolution,
                             agencyName: group.agencyName,
+                            standing,
                           }
                         : pairActive
                           ? {
                               kind: "member-standing",
                               viewerIsApplicant: true,
                               agencyName: group.agencyName,
+                              standing,
                             }
                           : {
                               kind: "invitation-rejected",
                             viewerIsApplicant: true,
                             agencyName: group.agencyName,
+                            standing,
                           },
                   );
-                  const ambient = resolved?.ambient ?? null;
+                  const ambient = composeRecordAmbient({
+                    scanned: resolved?.ambient ?? null,
+                    standing,
+                    viewerIsApplicant: true,
+                    agencyName: group.agencyName,
+                  });
                   return (
                     <Card key={group.agencyId}>
                       <CardBody className="space-y-4">
                         <TimelineHeader entity="agency" name={group.agencyName} verified={resolveAgencyIsVerified(memberships, group.agencyId)} eventCount={rowTotal} applicationStatus="rejected" href={resolveAgencyHref(group.agencyId)} />
-                        {ambient ? (
-                          <PairAmbientText text={ambient.text} tone={ambient.tone} size="sm" />
-                        ) : null}
+                        <PairAmbientText text={ambient.text} tone={ambient.tone} size="sm" />
                         {invitationTimelines.map(({ invitation, history }) => (
                           <div key={invitation.invitation_id} className="mt-3 space-y-2">
                             <MembershipTimeline
@@ -1010,6 +1021,10 @@ export function MyJoinRequestsClient() {
                     };
                   });
                   const rowTotal = invitationHistories.reduce((n, t) => n + t.history.length, 0);
+                  const standing = resolveLiveStanding({
+                    row: memberships.find((m) => m.agency_id === group.agencyId) ?? null,
+                    loaded: membershipsQuery.isSuccess,
+                  });
                   const resolved = resolvePairAmbientForRecords(
                     invitationHistories,
                     ({ invitation, ambientResolution, decided }) =>
@@ -1020,12 +1035,14 @@ export function MyJoinRequestsClient() {
                             rowKind: "invitation",
                             resolution: ambientResolution,
                             agencyName: group.agencyName,
+                            standing,
                           }
                         : pairActive
                           ? {
                               kind: "member-standing",
                               viewerIsApplicant: true,
                               agencyName: group.agencyName,
+                              standing,
                             }
                           : {
                               kind: "invitation-expired",
@@ -1038,14 +1055,17 @@ export function MyJoinRequestsClient() {
                             decided,
                           },
                   );
-                  const ambient = resolved?.ambient ?? null;
+                  const ambient = composeRecordAmbient({
+                    scanned: resolved?.ambient ?? null,
+                    standing,
+                    viewerIsApplicant: true,
+                    agencyName: group.agencyName,
+                  });
                   return (
                   <Card key={group.agencyId}>
                     <CardBody className="space-y-4">
                       <TimelineHeader entity="agency" name={group.agencyName} verified={resolveAgencyIsVerified(memberships, group.agencyId)} eventCount={rowTotal} applicationStatus="expired" href={resolveAgencyHref(group.agencyId)} />
-                      {ambient ? (
-                        <PairAmbientText text={ambient.text} tone={ambient.tone} size="sm" />
-                      ) : null}
+                      <PairAmbientText text={ambient.text} tone={ambient.tone} size="sm" />
                       {invitationHistories.map(({ invitation, history }) => (
                         <div key={invitation.invitation_id} className="mt-3 space-y-2">
                           <MembershipTimeline tier="simple" history={history} showHeader={false} labelScope="invitation" />
@@ -1130,6 +1150,10 @@ export function MyJoinRequestsClient() {
                     };
                   });
                   const rowTotal = invitationHistories.reduce((n, t) => n + t.history.length, 0);
+                  const standing = resolveLiveStanding({
+                    row: memberships.find((m) => m.agency_id === group.agencyId) ?? null,
+                    loaded: membershipsQuery.isSuccess,
+                  });
                   const resolved = resolvePairAmbientForRecords(
                     invitationHistories,
                     ({ invitation, ambientResolution, decided }) =>
@@ -1140,12 +1164,14 @@ export function MyJoinRequestsClient() {
                             rowKind: "invitation",
                             resolution: ambientResolution,
                             agencyName: group.agencyName,
+                            standing,
                           }
                         : pairActive
                           ? {
                               kind: "member-standing",
                               viewerIsApplicant: true,
                               agencyName: group.agencyName,
+                              standing,
                             }
                           : {
                               kind: "invitation-withdrawn",
@@ -1154,16 +1180,20 @@ export function MyJoinRequestsClient() {
                             interestAt: invitation.interest_expressed_at,
                             reactivatedAt: invitation.reactivated_at,
                             decided,
+                            standing,
                           },
                   );
-                  const ambient = resolved?.ambient ?? null;
+                  const ambient = composeRecordAmbient({
+                    scanned: resolved?.ambient ?? null,
+                    standing,
+                    viewerIsApplicant: true,
+                    agencyName: group.agencyName,
+                  });
                   return (
                   <Card key={group.agencyId}>
                     <CardBody className="space-y-4">
                       <TimelineHeader entity="agency" name={group.agencyName} verified={resolveAgencyIsVerified(memberships, group.agencyId)} eventCount={rowTotal} applicationStatus={group.invitations[0]?.status} href={resolveAgencyHref(group.agencyId)} />
-                      {ambient ? (
-                        <PairAmbientText text={ambient.text} tone={ambient.tone} size="sm" />
-                      ) : null}
+                      <PairAmbientText text={ambient.text} tone={ambient.tone} size="sm" />
                       {invitationHistories.map(({ invitation, history }) => (
                         <div key={invitation.invitation_id} className="mt-3 space-y-2">
                           <MembershipTimeline tier="simple" history={history} showHeader={false} labelScope="invitation" />
@@ -1289,7 +1319,10 @@ export function MyJoinRequestsClient() {
                             verified={membership.is_verified}
                             href={resolveAgencyHref(membership.agency_id)}
                             headerAmbient={resolveMembershipStandingAmbient({
-                              membershipStatus: membership.status,
+                              standing: resolveLiveStanding({
+                              row: membership,
+                              loaded: membershipsQuery.isSuccess,
+                            }),
                               viewerIsApplicant: true,
                               agencyName: membership.agency_name,
                               downstream: getPairStandingDownstreamEvents(historyQuery.data ?? [], {
@@ -1355,7 +1388,10 @@ export function MyJoinRequestsClient() {
                             verified={membership.is_verified}
                             href={resolveAgencyHref(membership.agency_id)}
                             headerAmbient={resolveMembershipStandingAmbient({
-                              membershipStatus: membership.status,
+                              standing: resolveLiveStanding({
+                              row: membership,
+                              loaded: membershipsQuery.isSuccess,
+                            }),
                               viewerIsApplicant: true,
                               agencyName: membership.agency_name,
                               downstream: getPairStandingDownstreamEvents(historyQuery.data ?? [], {
@@ -1429,7 +1465,10 @@ export function MyJoinRequestsClient() {
                             verified={membership.is_verified}
                             href={resolveAgencyHref(membership.agency_id)}
                             headerAmbient={resolveMembershipStandingAmbient({
-                              membershipStatus: membership.status,
+                              standing: resolveLiveStanding({
+                              row: membership,
+                              loaded: membershipsQuery.isSuccess,
+                            }),
                               viewerIsApplicant: true,
                               agencyName: membership.agency_name,
                               downstream: getPairStandingDownstreamEvents(historyQuery.data ?? [], {
@@ -1624,7 +1663,6 @@ export function MyJoinRequestsClient() {
               </div>
             ) : (
               approvedRequestGroups.map((group) => {
-                const pairActive = isPairActive(memberships.find((m) => m.agency_id === group.agencyId)?.status);
                 // U-054: one card per (user, agency) pair with a per-request
                 // section each; the count equals all rows.
                 const cycleMoments = group.requests.map((request) => request.submitted_at);
@@ -1649,7 +1687,10 @@ export function MyJoinRequestsClient() {
                         />
                         {(() => {
                           const ambient = resolveActivePairAmbient({
-                            pairActive,
+                            standing: resolveLiveStanding({
+                              row: memberships.find((m) => m.agency_id === group.agencyId) ?? null,
+                              loaded: membershipsQuery.isSuccess,
+                            }),
                             downstream: group.requests.flatMap((request) =>
                               getApprovedDownstreamEvents(
                                 historyQuery.data ?? [],
@@ -1669,9 +1710,9 @@ export function MyJoinRequestsClient() {
                             viewerIsApplicant: true,
                             agencyName: group.agencyName,
                           });
-                          return ambient ? (
+                          return (
                             <PairAmbientText text={ambient.text} tone={ambient.tone} size="sm" />
-                          ) : null;
+                          );
                         })()}
                         {requestTimelines.map(({ request, history, reactivationStage }) => (
                           <div key={request.join_request_id} className="mt-3 space-y-2">
@@ -1772,14 +1813,19 @@ export function MyJoinRequestsClient() {
                       href={resolveAgencyHref(group.agencyId)}
                     />
                     {(() => {
-                      // One ambient per pair from the latest record: terminal
-                      // pair-state first, else the latest live request's own
-                      // appeal (a group-wide check is provably identical here
-                      // — a live appeal beside a second real row is terminal,
-                      // which suppresses this branch — but latest-only is the
-                      // rule, so the rule is written plainly).
-                      const ambient = resolveActivePairAmbient({
-                        pairActive,
+                      // Path plus live standing, then triggered tab content:
+                      // terminal pair-state first, else the latest live
+                      // request's own appeal (a group-wide check is
+                      // provably identical here — a live appeal beside a
+                      // second real row is terminal, which suppresses this
+                      // branch — but latest-only is the rule, so the rule
+                      // is written plainly).
+                      const standing = resolveLiveStanding({
+                        row: memberships.find((m) => m.agency_id === group.agencyId) ?? null,
+                        loaded: membershipsQuery.isSuccess,
+                      });
+                      const base = resolveActivePairAmbient({
+                        standing,
                         downstream,
                         pairResolution: resolveJoinCardPairResolution({
                           userId: user?.user_id ?? null,
@@ -1792,18 +1838,26 @@ export function MyJoinRequestsClient() {
                         }),
                         viewerIsApplicant: true,
                         agencyName: group.agencyName,
-                      }) ?? (cumulative.hasReturningAppealRejection
-                        ? resolvePairAmbient({ kind: "terminal", viewerIsApplicant: true })
+                      });
+                      const tabContent = cumulative.hasReturningAppealRejection
+                        ? (resolvePairAmbient({ kind: "terminal", viewerIsApplicant: true })?.text ?? null)
                         : !cumulative.terminal && latestRequest?.pending_appeal
-                          ? resolvePairAmbient({
+                          ? (resolvePairAmbient({
                               kind: "pending-awaiting",
                               viewerIsApplicant: true,
                               agencyName: group.agencyName,
-                            })
-                          : null);
-                      return ambient ? (
+                            })?.text ?? null)
+                          : null;
+                      const ambient = composeRecordAmbient({
+                        scanned: base,
+                        standing,
+                        viewerIsApplicant: true,
+                        agencyName: group.agencyName,
+                        tabContent,
+                      });
+                      return (
                         <PairAmbientText text={ambient.text} tone={ambient.tone} size="sm" />
-                      ) : null;
+                      );
                     })()}
                     <MembershipTimeline
                       tier="rich"
@@ -1878,6 +1932,10 @@ export function MyJoinRequestsClient() {
                   }),
                 }));
                 const rowTotal = requestHistories.reduce((n, t) => n + t.history.length, 0);
+                const standing = resolveLiveStanding({
+                  row: memberships.find((m) => m.agency_id === group.agencyId) ?? null,
+                  loaded: membershipsQuery.isSuccess,
+                });
                 const resolved = resolvePairAmbientForRecords(requestHistories, ({ request, stage, ambientResolution }) => {
                   return ambientResolution
                     ? {
@@ -1886,21 +1944,29 @@ export function MyJoinRequestsClient() {
                         rowKind: "application",
                         resolution: ambientResolution,
                         agencyName: request.agency_name,
+                        standing,
                       }
                     : pairActive
                       ? {
                           kind: "member-standing",
                           viewerIsApplicant: true,
                           agencyName: request.agency_name,
+                          standing,
                         }
                       : {
                           kind: "reactivation",
                         viewerIsApplicant: true,
                         stage,
                         agencyName: request.agency_name,
+                        standing,
                       };
                 });
-                const ambient = resolved?.ambient ?? null;
+                const ambient = composeRecordAmbient({
+                  scanned: resolved?.ambient ?? null,
+                  standing,
+                  viewerIsApplicant: true,
+                  agencyName: group.agencyName,
+                });
                 return (
                   <Card key={group.agencyId}>
                     <CardBody className="space-y-4">
@@ -1915,9 +1981,7 @@ export function MyJoinRequestsClient() {
                         eventCount={rowTotal}
                         href={resolveAgencyHref(group.agencyId)}
                       />
-                      {ambient ? (
-                        <PairAmbientText text={ambient.text} tone={ambient.tone} size="sm" />
-                      ) : null}
+                      <PairAmbientText text={ambient.text} tone={ambient.tone} size="sm" />
                       {requestHistories.map(({ request, history }) => (
                         <div key={request.join_request_id} className="mt-3 space-y-2">
                           <MembershipTimeline tier="simple" history={history} showHeader={false} labelScope="application" />
@@ -1998,8 +2062,12 @@ export function MyJoinRequestsClient() {
                       href={resolveAgencyHref(group.agencyId)}
                     />
                     {(() => {
-                      const ambient = resolveActivePairAmbient({
-                        pairActive,
+                      const standing = resolveLiveStanding({
+                        row: memberships.find((m) => m.agency_id === group.agencyId) ?? null,
+                        loaded: membershipsQuery.isSuccess,
+                      });
+                      const base = resolveActivePairAmbient({
+                        standing,
                         downstream,
                         pairResolution: resolveJoinCardPairResolution({
                           userId: user?.user_id ?? null,
@@ -2012,15 +2080,22 @@ export function MyJoinRequestsClient() {
                         }),
                         viewerIsApplicant: true,
                         agencyName: group.agencyName,
-                      }) ?? resolvePairAmbient({
-                        kind: "cancelled",
+                      });
+                      const ambient = composeRecordAmbient({
+                        scanned: base,
+                        standing,
                         viewerIsApplicant: true,
                         agencyName: group.agencyName,
-                        applyAgainDate,
+                        tabContent: resolvePairAmbient({
+                          kind: "cancelled",
+                          viewerIsApplicant: true,
+                          agencyName: group.agencyName,
+                          applyAgainDate,
+                        })?.text ?? null,
                       });
-                      return ambient ? (
+                      return (
                         <PairAmbientText text={ambient.text} tone={ambient.tone} size="sm" />
-                      ) : null;
+                      );
                     })()}
                     <div className="space-y-2">
                       <MembershipTimeline

@@ -1,4 +1,10 @@
-import { qualifierFor } from "./request-qualifier-vocabulary";
+import {
+  qualifierFor,
+  standingSentenceFor,
+  standingSuggestionFor,
+  UNKNOWN_STANDING,
+  type LiveStanding,
+} from "./request-qualifier-vocabulary";
 
 function fmtAmbientDate(value: string) {
   return new Intl.DateTimeFormat("en", {
@@ -165,7 +171,7 @@ export function resolveInvitationRejectedSeekerText(params: {
   agencyName?: string | null;
 }): string {
   const agency = params.agencyName ?? "this agency";
-  return `you have rejected membership invitation from ${agency}. You can apply to join them any time from Find an Agency.`;
+  return `you have rejected membership invitation from ${agency}.`;
 }
 
 /* Invitee display name (invitation contract): the served display name
@@ -185,7 +191,7 @@ export function resolveInvitationRejectedAgencyText(params: {
   name?: string | null;
 }): string {
   const name = params.name ?? "the invitee";
-  return `${name} rejected membership invitation. They can still apply to join any time.`;
+  return `${name} rejected membership invitation.`;
 }
 
 /* Invitation per-tab contract ambients (Tier-1 invitations crossover).
@@ -594,27 +600,23 @@ const MULTIPATH_RESOLUTION_TAB: Record<
   approved: "Approved",
 };
 
-export function resolveMultipathResolvedCopy(params: {
-  viewerIsApplicant: boolean;
+/* Resolved-path sentence lives HERE ONLY (one composer). The fixed
+   fact — where the pair resolved — with NO current-state claim
+   (viewer-independent by construction). The dispatcher appends the
+   live standing sentence; row-level resolved notices render the path
+   alone (the card above carries standing). */
+export function resolveMultipathResolvedPath(params: {
   kind: MultipathResolvedKind;
   resolution: MultipathCopyResolution;
-  agencyName?: string | null;
-  seekerName?: string | null;
 }): string {
   if (params.resolution === "reinstated") {
-    return params.viewerIsApplicant
-      ? `This ${params.kind} was reinstated. Membership is active again.`
-      : `This ${params.kind} was reinstated. ${params.seekerName ?? "This seeker"} is a member again.`;
+    return `This ${params.kind} was reinstated.`;
   }
   if (params.resolution === "blocked") {
-    return params.viewerIsApplicant
-      ? `This ${params.kind} was blocked. No further action is available.`
-      : `This ${params.kind} was blocked. ${params.seekerName ?? "This seeker"} is blocked.`;
+    return `This ${params.kind} was blocked.`;
   }
   const tab = MULTIPATH_RESOLUTION_TAB[params.resolution];
-  return params.viewerIsApplicant
-    ? `This ${params.kind} was resolved in ${tab}. Membership created with ${params.agencyName ?? "the agency"}.`
-    : `This ${params.kind} was resolved in ${tab}. ${params.seekerName ?? "This seeker"} is now a member.`;
+  return `This ${params.kind} was resolved in ${tab}.`;
 }
 
 /* Machine-close reason text lives HERE ONLY (one mapping). History rows
@@ -682,6 +684,10 @@ export interface PairAmbientInput {
   decided?: boolean;
   rowKind?: MultipathResolvedKind;
   resolution?: MultipathCopyResolution | null;
+  /** Live standing for the path/standing split (Rule 14: row-derived
+      via resolveLiveStanding). Absent renders the unavailable
+      sentence — never silent, never defaulted to none. */
+  standing?: LiveStanding;
 }
 
 /* Latest-actionable fallback lives HERE ONLY (one scan). Callers pass
@@ -727,120 +733,183 @@ export function resolvePairAmbient(input: PairAmbientInput): { text: string; ton
       };
     case "reactivation": {
       if (input.stage == null || input.stage === "terminal") return null;
+      let base: { text: string; tone: AmbientTextTone } | null = null;
       if (input.viewerIsApplicant) {
         switch (input.stage) {
           case "agency_accepted":
-            return { text: "Request is pending. Find it in the Pending tab.", tone: "success" };
+            base = { text: "Request is pending. Find it in the Pending tab.", tone: "success" };
+            break;
           case "agency_requested":
-            return { text: `${agency} has requested to reactivate your expired application.`, tone: "caution" };
+            base = { text: `${agency} has requested to reactivate your expired application.`, tone: "caution" };
+            break;
           case "seeker_requested":
-            return { text: `Request is pending a response from ${input.agencyName ?? "the agency"}.`, tone: "neutral" };
+            base = { text: `Request is pending a response from ${input.agencyName ?? "the agency"}.`, tone: "neutral" };
+            break;
           default:
-            return {
+            base = {
               text: `This application has expired. You can request reactivation, or wait for ${agency} to reach out.`,
               tone: "neutral",
             };
+            break;
+        }
+      } else {
+        switch (input.stage) {
+          case "agency_accepted":
+            base = { text: "Request is pending. Approve in Review Requests.", tone: "success" };
+            break;
+          case "agency_requested":
+            base = { text: `Request is pending a response from ${input.seekerName ?? "the applicant"}.`, tone: "caution" };
+            break;
+          case "seeker_requested":
+            base = { text: `${qualifierFor("expired-application")} request from ${seeker} is pending in review requests for a decision.`, tone: "caution" };
+            break;
+          default:
+            base = {
+              text: `Application from ${input.seekerName ?? "the applicant"} has expired. Request them to reactivate the application.`,
+              tone: "neutral",
+            };
+            break;
         }
       }
-      switch (input.stage) {
-        case "agency_accepted":
-          return { text: "Request is pending. Approve in Review Requests.", tone: "success" };
-        case "agency_requested":
-          return { text: `Request is pending a response from ${input.seekerName ?? "the applicant"}.`, tone: "caution" };
-        case "seeker_requested":
-          return { text: `${qualifierFor("expired-application")} request from ${seeker} is pending in review requests for a decision.`, tone: "caution" };
-        default:
-          return {
-            text: `Application from ${input.seekerName ?? "the applicant"} has expired. Request them to reactivate the application.`,
-            tone: "neutral",
-          };
-      }
-    }
-    case "invitation-rejected":
+      if (base == null) return null;
       return {
-        text: input.viewerIsApplicant
-          ? resolveInvitationRejectedSeekerText({ agencyName: input.agencyName })
-          : resolveInvitationRejectedAgencyText({ name: input.inviteeName }),
-        tone: "neutral",
+        text: `${base.text} ${standingSentenceFor(input.standing ?? UNKNOWN_STANDING, input)}`,
+        tone: base.tone,
       };
+    }
+    case "invitation-rejected": {
+      // Record + standing + standing-gated suggestion: the apply line
+      // renders only where the server permits applying. Agency voice
+      // names the invitee (inviteeName feeds the seeker slot).
+      const standing = input.standing ?? UNKNOWN_STANDING;
+      const viewer = {
+        viewerIsApplicant: input.viewerIsApplicant,
+        agencyName: input.agencyName,
+        seekerName: input.seekerName ?? input.inviteeName,
+      };
+      const base = input.viewerIsApplicant
+        ? resolveInvitationRejectedSeekerText({ agencyName: input.agencyName })
+        : resolveInvitationRejectedAgencyText({ name: input.inviteeName });
+      const suggestion = standingSuggestionFor(standing, input.viewerIsApplicant);
+      const text =
+        `${base} ${standingSentenceFor(standing, viewer)}` +
+        (suggestion == null ? "" : ` ${suggestion}`);
+      return { text, tone: "neutral" };
+    }
     case "invitation-expired": {
       if (input.decided || input.reactivatedAt) return null;
       const name = input.inviteeName ?? "the invitee";
+      let base: string | null = null;
       if (input.viewerIsApplicant) {
         const agencyRequested =
           input.requestedAt != null && input.requestedBy != null && input.inviteeId != null && input.requestedBy !== input.inviteeId;
         if (agencyRequested) {
-          return { text: resolveInvitationExpiredOfferedSeekerText({ agencyName: input.agencyName }), tone: "neutral" };
+          base = resolveInvitationExpiredOfferedSeekerText({ agencyName: input.agencyName });
+        } else if (input.requestedAt != null) {
+          base = resolveInvitationExpiredRequestedSeekerText({ agencyName: input.agencyName });
+        } else {
+          base = resolveInvitationExpiredSeekerText({ agencyName: input.agencyName });
         }
-        if (input.requestedAt != null) {
-          return { text: resolveInvitationExpiredRequestedSeekerText({ agencyName: input.agencyName }), tone: "neutral" };
+      } else {
+        const seekerRequested =
+          input.requestedAt != null && input.requestedBy != null && input.inviteeId != null && input.requestedBy === input.inviteeId;
+        if (seekerRequested) {
+          base = resolveInvitationExpiredRequestedAgencyText({ name });
+        } else if (input.requestedAt != null) {
+          base = resolveInvitationExpiredOfferedAgencyText({ name });
+        } else if (input.invitationStatus === "expired") {
+          base = resolveInvitationExpiredAgencyText({ name });
         }
-        return { text: resolveInvitationExpiredSeekerText({ agencyName: input.agencyName }), tone: "neutral" };
       }
-      const seekerRequested =
-        input.requestedAt != null && input.requestedBy != null && input.inviteeId != null && input.requestedBy === input.inviteeId;
-      if (seekerRequested) {
-        return { text: resolveInvitationExpiredRequestedAgencyText({ name }), tone: "neutral" };
-      }
-      if (input.requestedAt != null) {
-        return { text: resolveInvitationExpiredOfferedAgencyText({ name }), tone: "neutral" };
-      }
-      if (input.invitationStatus === "expired") {
-        return { text: resolveInvitationExpiredAgencyText({ name }), tone: "neutral" };
-      }
-      return null;
+      if (base == null) return null;
+      return {
+        text: `${base} ${standingSentenceFor(input.standing ?? UNKNOWN_STANDING, {
+          viewerIsApplicant: input.viewerIsApplicant,
+          agencyName: input.agencyName,
+          seekerName: input.seekerName ?? input.inviteeName,
+        })}`,
+        tone: "neutral",
+      };
     }
     case "invitation-withdrawn": {
       if (input.decided || input.reactivatedAt) return null;
+      let base: { text: string; tone: AmbientTextTone } | null = null;
       if (input.viewerIsApplicant) {
-        return input.interestAt
+        base = input.interestAt
           ? { text: resolveInvitationWithdrawnInterestSeekerText({ agencyName: input.agencyName }), tone: "caution" }
           : { text: resolveInvitationWithdrawnSeekerText({ agencyName: input.agencyName }), tone: "neutral" };
+      } else {
+        const name = input.inviteeName ?? "the invitee";
+        base = input.interestAt
+          ? { text: resolveInvitationWithdrawnInterestAgencyText({ name }), tone: "neutral" }
+          : { text: resolveInvitationWithdrawnAgencyText({ name }), tone: "neutral" };
       }
-      const name = input.inviteeName ?? "the invitee";
-      return input.interestAt
-        ? { text: resolveInvitationWithdrawnInterestAgencyText({ name }), tone: "neutral" }
-        : { text: resolveInvitationWithdrawnAgencyText({ name }), tone: "neutral" };
+      return {
+        text: `${base.text} ${standingSentenceFor(input.standing ?? UNKNOWN_STANDING, {
+          viewerIsApplicant: input.viewerIsApplicant,
+          agencyName: input.agencyName,
+          seekerName: input.seekerName ?? input.inviteeName,
+        })}`,
+        tone: base.tone,
+      };
     }
     case "resolved": {
       if (input.resolution == null) return null;
+      const path = resolveMultipathResolvedPath({
+        kind: input.rowKind ?? "application",
+        resolution: input.resolution,
+      });
       return {
-        text: resolveMultipathResolvedCopy({
-          viewerIsApplicant: input.viewerIsApplicant,
-          kind: input.rowKind ?? "application",
-          resolution: input.resolution,
-          agencyName: input.agencyName,
-          seekerName: input.seekerName,
-        }),
+        text: `${path} ${standingSentenceFor(input.standing ?? UNKNOWN_STANDING, input)}`,
         tone: "neutral",
       };
     }
     case "member-standing":
-      // Ruling B: an active pair's record tabs all read the member
-      // sentence instead of their lifecycle ambient. Viewer-relative
-      // like every ambient: the seeker is told about their own
-      // membership, the agency side is told about the member.
+      // The standing sentence slot (all-quiet reversal): every record
+      // card renders its live standing here — active pairs read the
+      // member sentence, every other standing names itself, unknown
+      // says unavailable. Viewer-relative like every ambient.
       return {
-        text: input.viewerIsApplicant
-          ? `You are now a member of ${input.agencyName ?? "the agency"}.`
-          : `${input.seekerName ?? "This seeker"} is now a member.`,
+        text: standingSentenceFor(input.standing ?? UNKNOWN_STANDING, input),
         tone: "neutral",
       };
     case "membership-resolved": {
       // Membership-framed win (Suspended/Revoked/Left cards): the
       // locked machine-close reason names the resolving path, then
-      // the standing sentence lands it — the same two halves as the
-      // join-tab resolved copy, in membership words. No reactivation
-      // flavor: card-level wins never carry close context.
+      // the live standing sentence lands it. No reactivation flavor:
+      // card-level wins never carry close context.
       if (input.resolution == null) return null;
       const path = resolveMachineCloseReasonText(input.resolution);
       if (path == null) return null;
-      const standing = input.viewerIsApplicant
-        ? `You are now a member of ${input.agencyName ?? "the agency"}.`
-        : `${input.seekerName ?? "This seeker"} is now a member.`;
-      return { text: `${path}. ${standing}`, tone: "neutral" };
+      return {
+        text: `${path}. ${standingSentenceFor(input.standing ?? UNKNOWN_STANDING, input)}`,
+        tone: "neutral",
+      };
     }
   }
+}
+
+/* Record-ambient composer lives HERE ONLY (one composer — the
+   all-quiet reversal). Every record card renders at least its
+   standing sentence: a scanned ambient keeps its text, a quiet scan
+   falls back to standing alone, and triggered tab content appends
+   last (path, standing, tab-content — never silently forgotten). */
+export function composeRecordAmbient(input: {
+  scanned: { text: string; tone: AmbientTextTone } | null;
+  standing: LiveStanding;
+  viewerIsApplicant: boolean;
+  agencyName?: string | null;
+  seekerName?: string | null;
+  tabContent?: string | null;
+}): { text: string; tone: AmbientTextTone } {
+  const base =
+    input.scanned ??
+    ({
+      text: standingSentenceFor(input.standing, input),
+      tone: "neutral",
+    } as const);
+  const text = input.tabContent ? `${base.text} ${input.tabContent}` : base.text;
+  return { text, tone: base.tone };
 }
 
 // Check 3 (Cancelled reapply only): UI-008 requires the known unblock date
