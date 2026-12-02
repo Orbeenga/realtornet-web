@@ -1771,7 +1771,11 @@ export function timelineEntryKey(entry: {
    keep all rows (the cumulative emitter filters each group's rows to its
    own lineage downstream); every other anchor keeps anchor rows only
    (Expired narrative blocks and Approved per-request sections are
-   per-row self-contained).
+   per-row self-contained). Order is newest-first throughout (U-054 card
+   rules, mirroring the invitation groupers): groups by latest held
+   request desc with the pair key (user_id) tiebreak, requests newest
+   first with the row-id tiebreak — sections read newest cycle first,
+   matching the rows inside them.
    Consumers: Cancelled + Rejected + Expired + Approved sub-tabs. */
 export interface AgencyRequestCycleGroup {
   userId: number;
@@ -1812,21 +1816,39 @@ export function groupAgencyRequestCycles(
     });
   }
 
+  const byRequestCreatedAtDesc = (
+    first: AgencyJoinRequestResponse,
+    second: AgencyJoinRequestResponse,
+  ) =>
+    new Date(second.created_at).getTime() - new Date(first.created_at).getTime() ||
+    second.join_request_id - first.join_request_id;
+  const latestRequestCreatedAt = (group: AgencyRequestCycleGroup): number =>
+    group.requests.reduce(
+      (max, request) => Math.max(max, new Date(request.created_at).getTime()),
+      0,
+    );
+
   return [...groups.values()]
     .map((group) => ({
       ...group,
-      requests: [...group.requests].sort(
-        (first, second) => new Date(first.created_at).getTime() - new Date(second.created_at).getTime(),
-      ),
+      requests: [...group.requests].sort(byRequestCreatedAtDesc),
     }))
-    .sort((first, second) => first.seekerName.localeCompare(second.seekerName));
+    .sort(
+      (first, second) =>
+        latestRequestCreatedAt(second) - latestRequestCreatedAt(first) ||
+        first.userId - second.userId,
+    );
 }
 
 /* Shared seeker request-cycle grouping lives HERE ONLY (canonical
    membershipHistory module). One group per agency; cancelledRequests,
    expiredRequests, rejectedRequests and approvedRequests subsets ride
-   along; the anchor selects which subset admits the group. Consumers:
-   Cancelled + Expired + Rejected + Approved sub-tabs. */
+   along; the anchor selects which subset admits the group. Order is
+   newest-first throughout (U-054 card rules, mirroring the invitation
+   groupers): groups by latest held request desc with the pair key
+   (agency_id) tiebreak, every list newest first with the row-id
+   tiebreak. Consumers: Cancelled + Expired + Rejected + Approved
+   sub-tabs. */
 export interface MyJoinRequestCycleGroup {
   agencyId: number;
   agencyName: string;
@@ -1885,22 +1907,33 @@ export function groupMyJoinRequestCycles(
         : anchor === "approved"
           ? "approvedRequests"
           : "cancelledRequests";
-  const bySubmittedAt = (
+  const bySubmittedAtDesc = (
     first: MyAgencyJoinRequestResponse,
     second: MyAgencyJoinRequestResponse,
   ) =>
-    new Date(first.submitted_at).getTime() - new Date(second.submitted_at).getTime();
+    new Date(second.submitted_at).getTime() - new Date(first.submitted_at).getTime() ||
+    second.join_request_id - first.join_request_id;
+  const latestRequestSubmittedAt = (group: MyJoinRequestCycleGroup): number =>
+    group.requests.reduce(
+      (max, request) => Math.max(max, new Date(request.submitted_at).getTime()),
+      0,
+    );
 
   return [...groups.values()]
     .filter((group) => group[subsetKey].length > 0)
     .map((group) => ({
       ...group,
-      requests: [...group.requests].sort(bySubmittedAt),
-      cancelledRequests: [...group.cancelledRequests].sort(bySubmittedAt),
-      expiredRequests: [...group.expiredRequests].sort(bySubmittedAt),
-      rejectedRequests: [...group.rejectedRequests].sort(bySubmittedAt),
+      requests: [...group.requests].sort(bySubmittedAtDesc),
+      cancelledRequests: [...group.cancelledRequests].sort(bySubmittedAtDesc),
+      expiredRequests: [...group.expiredRequests].sort(bySubmittedAtDesc),
+      rejectedRequests: [...group.rejectedRequests].sort(bySubmittedAtDesc),
+      approvedRequests: [...group.approvedRequests].sort(bySubmittedAtDesc),
     }))
-    .sort((first, second) => first.agencyName.localeCompare(second.agencyName));
+    .sort(
+      (first, second) =>
+        latestRequestSubmittedAt(second) - latestRequestSubmittedAt(first) ||
+        first.agencyId - second.agencyId,
+    );
 }
 
 /* Invitee email normalization lives HERE ONLY (Rule 20 SSOT — one

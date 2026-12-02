@@ -1495,7 +1495,7 @@ export function AgencyMembersClient() {
                       // pair's loaded records, including extension
                       // terminations. It rides the row so the ambient scan
                       // and the action slot read the same verdict.
-                      const requestHistories = [...group.requests].reverse().map((request) => ({
+                      const requestHistories = group.requests.map((request) => ({
                         request,
                         stage: resolveJoinRequestReactivationStage(request, user?.user_id ?? null, false),
                         history: resolveExpiredNarrativeTimeline(
