@@ -1118,11 +1118,13 @@ export function AgencyMembersClient() {
     reviewRequests: reviewRequestGroups.length,
     agents: agentsQuery.isSuccess ? agents.filter(a => a.membership_status === "active").length : undefined,
     inactive: agentsQuery.isSuccess ? agents.filter(isAgentInactive).length : undefined,
-    invitations: countDistinctEntities(
-      [pendingInvitationGroups, acceptedInvitationGroups, rejectedInvitationGroups, expiredInvitationGroups, withdrawnInvitationGroups].flatMap((groups) =>
-        groups.map((group) => group.key),
-      ),
-    ),
+    invitations: withdrawnFeedsReady
+      ? countDistinctEntities(
+          [pendingInvitationGroups, acceptedInvitationGroups, rejectedInvitationGroups, expiredInvitationGroups, visibleWithdrawnInvitationGroups].flatMap((groups) =>
+            groups.map((group) => group.key),
+          ),
+        )
+      : undefined,
     suspended: suspendedAgents.length,
     leftCancelled: leftAgents.length,
     revoked: revokedRenderedAgents.length,
@@ -2122,7 +2124,7 @@ export function AgencyMembersClient() {
                 { value: "accepted" as const, label: `Accepted (${acceptedInvitationGroups.length})` },
                 { value: "rejected" as const, label: `Rejected (${rejectedInvitationGroups.length})` },
                 { value: "expired" as const, label: `Expired (${expiredInvitationGroups.length})` },
-                { value: "withdrawn" as const, label: `Withdrawn (${visibleWithdrawnInvitationGroups.length})` },
+                { value: "withdrawn" as const, label: withdrawnFeedsReady ? `Withdrawn (${visibleWithdrawnInvitationGroups.length})` : "Withdrawn" },
               ].map(({ value, label }) => (
                 <Button key={value} type="button" variant={invitationSubTab === value ? "primary" : "ghost"} size="sm" onClick={() => setInvitationSubTab(value)}>
                   {label}

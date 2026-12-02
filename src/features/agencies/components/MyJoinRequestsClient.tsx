@@ -660,11 +660,13 @@ export function MyJoinRequestsClient() {
       ? [{
         value: "invitations" as const,
         label: "Invitations",
-        count: countDistinctEntities(
-          [pendingInvitationGroups, acceptedInvitationGroups, rejectedInvitationGroups, expiredInvitationGroups, withdrawnInvitationGroups].flatMap((groups) =>
-            groups.map((group) => group.agencyId),
-          ),
-        ),
+        count: withdrawnFeedsReady
+          ? countDistinctEntities(
+              [pendingInvitationGroups, acceptedInvitationGroups, rejectedInvitationGroups, expiredInvitationGroups, visibleWithdrawnInvitationGroups].flatMap((groups) =>
+                groups.map((group) => group.agencyId),
+              ),
+            )
+          : undefined,
       }]
       : []),
     ...(canViewAgencyMemberships
@@ -730,7 +732,7 @@ export function MyJoinRequestsClient() {
               { value: "accepted" as const, label: `Accepted (${acceptedInvitationGroups.length})` },
               { value: "rejected" as const, label: `Rejected (${rejectedInvitationGroups.length})` },
               { value: "expired" as const, label: `Expired (${expiredInvitationGroups.length})` },
-              { value: "withdrawn" as const, label: `Withdrawn (${visibleWithdrawnInvitationGroups.length})` },
+              { value: "withdrawn" as const, label: withdrawnFeedsReady ? `Withdrawn (${visibleWithdrawnInvitationGroups.length})` : "Withdrawn" },
             ].map(({ value, label }) => (
               <Button key={value} type="button" variant={invitationSubTab === value ? "primary" : "ghost"} size="sm" onClick={() => setInvitationSubTab(value)}>
                 {label}
