@@ -334,13 +334,13 @@ assert(
 // cycles start at re-entry (pre-cycle rows drop); exactly one
 // downstream row rides per section.
 assert(
-  isPreCycleRow({ source_type: "join_request" }, true) === true &&
+  isPreCycleRow({ source_type: "join_request" }, true) === false &&
     isPreCycleRow({ source_type: "audit_event", action: "expired" }, true) === true &&
     isPreCycleRow({ source_type: "audit_event", action: "reactivation_requested" }, true) === true &&
     isPreCycleRow({ source_type: "audit_event", action: "reactivated" }, true) === false &&
     isPreCycleRow({ source_type: "audit_event", action: "joined" }, true) === false &&
     isPreCycleRow({ source_type: "join_request" }, false) === false,
-  "pre-cycle predicate drops anchors and pre-entry lifecycle only when reactivated",
+  "pre-cycle predicate drops pre-entry lifecycle only when reactivated, never the submitted anchor",
 );
 assert(
   firstDownstreamEvent([
@@ -367,8 +367,8 @@ assert(
       reactivation_requested_at: "2026-09-06T10:00:00Z",
       reactivation_accepted_at: "2026-09-07T10:00:00Z",
     }),
-  ).map((e) => e.action ?? e.source_type).join(",") === "reactivated,joined,revoked",
-  "reactivated sections read entry, approval, first downstream",
+  ).map((e) => e.action ?? e.source_type).join(",") === "reactivated,joined,revoked,join_request",
+  "reactivated sections read origin, entry, approval, first downstream",
 );
 
 // 12. Approval-anchor synthesis (Accepted joined-parity): a bare

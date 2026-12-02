@@ -199,18 +199,18 @@ export interface RequestLifecycleMatch {
    downstream slot never takes a join). */
 /* Cycle-entry rule lives HERE ONLY (one predicate — U-043 narrowing
    for Approved/Accepted). A reactivated cycle starts at its
-   re-entry: pre-cycle rows (the old submitted anchor, sent, expired,
-   withdrawn, interest, reactivation-requested) drop so the section
-   reads entry → approval → first downstream. Fresh and reapplied
-   cycles keep their submitted anchor (a reapply IS its own
-   submission). Pass reactivated=false for non-Approved/Accepted
-   composers sharing these rows. */
+   re-entry: pre-entry rows (sent, expired, withdrawn, interest,
+   reactivation-requested) drop so the section reads origin →
+   entry → approval → first downstream. The submitted anchor is
+   NEVER pre-cycle: U-043's origin-rendering principle requires the
+   request's origin on every request-lifecycle section ("where did
+   this come from"), reactivated or not. Pass reactivated=false for
+   non-Approved/Accepted composers sharing these rows. */
 export function isPreCycleRow(
   entry: { source_type?: string | null; action?: string | null },
   reactivated: boolean,
 ): boolean {
   if (!reactivated) return false;
-  if (entry.source_type === "join_request") return true;
   return (
     entry.action === "sent" ||
     entry.action === "expired" ||
@@ -418,8 +418,8 @@ export function getApprovedRequestCycleHistory(
   }
 
   // U-043 narrowing: a reactivated cycle starts at its re-entry —
-  // pre-cycle rows drop so the section reads entry → approval →
-  // first downstream.
+  // pre-entry rows drop so the section reads origin → entry →
+  // approval → first downstream (the submitted anchor always stays).
   const scoped = result.filter(
     (entry) => !isPreCycleRow(entry, request.reactivation_accepted_at != null),
   );
