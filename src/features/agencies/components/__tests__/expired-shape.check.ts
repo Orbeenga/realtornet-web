@@ -110,6 +110,16 @@ for (const { name, marker } of sectionMarkers) {
   );
 }
 
+// 5. Task D (U-012 once-only): the consent CTA renders only for
+//    agency-initiated rows whose cycle was never consumed —
+//    second-expiry rows (accepted_at set) stay terminal with no Accept.
+const seekerJoinBranch = branches.find((b) => b.name === "seeker join")?.text ?? "";
+assert(
+  seekerJoinBranch.includes('resolved.row.stage === "agency_requested"') &&
+    seekerJoinBranch.includes("resolved.row.request.reactivation_accepted_at == null"),
+  "seeker consent CTA gates on agency-initiated plus accepted_at null",
+);
+
 if (failures > 0) {
   console.error(`\n${failures} assertion(s) failed`);
   process.exit(1);

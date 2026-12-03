@@ -1991,7 +1991,7 @@ export function MyJoinRequestsClient() {
                           <MembershipTimeline tier="simple" history={history} showHeader={false} labelScope="application" />
                         </div>
                       ))}
-                      {resolved != null && !pairActive && resolved.row.ambientResolution == null && resolved.row.stage === "agency_requested" ? (
+                      {resolved != null && !pairActive && resolved.row.ambientResolution == null && resolved.row.stage === "agency_requested" && resolved.row.request.reactivation_accepted_at == null ? (
                         <div className="flex flex-wrap items-center gap-2">
                           <Button
                             type="button" size="sm"
