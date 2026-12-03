@@ -119,6 +119,22 @@ export function hasWithdrawnHistory(
  * than the invitee; invitee defaults to the viewer (legacy NULL rows are
  * list-attested). No viewer, no merge.
  */
+/* Expired-reactivation new-cycle rule (U-001, lead ruling): "reactivated,
+   then expired again" is a NEW cycle, not a blocked one. The stale
+   reactivated_at marker blocks another request only when it postdates
+   (or matches) the row's current expiry; a marker older than expires_at
+   belongs to a consumed cycle from the retired August flow (no live path
+   writes it). Absent expiry fails closed — legacy rows keep the bound.
+   Expired-invitation cards read this, never the raw marker. */
+export function isReactivationMarkerBlocking(
+  reactivatedAt: string | null | undefined,
+  expiresAt: string | null | undefined,
+): boolean {
+  if (reactivatedAt == null) return false;
+  if (expiresAt == null) return true;
+  return new Date(reactivatedAt).getTime() >= new Date(expiresAt).getTime();
+}
+
 export function isAgencyRequestedExpiredInvitation(
   invitation: {
     status?: string | null;
@@ -607,6 +623,7 @@ export interface PairAmbientInput {
   requestedBy?: number | null;
   inviteeId?: number | null;
   reactivatedAt?: string | null;
+  expiresAt?: string | null;
   interestAt?: string | null;
   decided?: boolean;
   rowKind?: MultipathResolvedKind;
@@ -722,7 +739,7 @@ export function resolvePairAmbient(input: PairAmbientInput): { text: string; ton
       return base;
     }
     case "invitation-expired": {
-      if (input.decided || input.reactivatedAt) return null;
+      if (input.decided || isReactivationMarkerBlocking(input.reactivatedAt, input.expiresAt)) return null;
       // Actionable gates the initial arm only (no outstanding
       // request): pending arms describe state and render regardless.
       if (input.actionable === false && input.requestedAt == null) return null;

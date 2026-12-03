@@ -72,6 +72,7 @@ import {
 } from "@/features/agencies/hooks";
 import {
   composeRecordAmbient,
+  isReactivationMarkerBlocking,
   resolveInvitationPendingSeekerText,
   resolveJoinRequestReactivationStage,
   resolvePairAmbient,
@@ -1067,11 +1068,13 @@ export function MyJoinRequestsClient() {
                             requestedBy: invitation.reactivation_requested_by,
                             inviteeId: invitation.invited_user_id,
                             reactivatedAt: invitation.reactivated_at,
+                            expiresAt: invitation.expires_at,
                             decided,
                             actionable:
                               !decided &&
-                              !invitation.reactivated_at &&
-                              invitation.reactivation_requested_at == null,
+                              !isReactivationMarkerBlocking(invitation.reactivated_at, invitation.expires_at) &&
+                              invitation.reactivation_requested_at == null &&
+                              invitation.status === "expired",
                           },
                   );
                   const ambient = composeRecordAmbient({
@@ -1095,8 +1098,9 @@ export function MyJoinRequestsClient() {
                       {resolved != null && !pairActive &&
                       resolved.row.ambientResolution == null &&
                       !resolved.row.decided &&
-                      !resolved.row.invitation.reactivated_at &&
-                      resolved.row.invitation.reactivation_requested_at == null ? (
+                      !isReactivationMarkerBlocking(resolved.row.invitation.reactivated_at, resolved.row.invitation.expires_at) &&
+                      resolved.row.invitation.reactivation_requested_at == null &&
+                      resolved.row.invitation.status === "expired" ? (
                         <Button
                           type="button"
                           size="sm"
@@ -1131,9 +1135,10 @@ export function MyJoinRequestsClient() {
                 visibleWithdrawnInvitationGroups.map((group) => {
                   const pairActive = isPairActive(memberships.find((m) => m.agency_id === group.agencyId)?.status);
                   // U-054: one card per agency with a per-invitation
-                  // section each; the count equals all rows. Sections run
-                  // newest-first, so the badge reads the first row's live
-                  // status (history rows may outlive their tab status).
+                  // section each; the count equals all rows. The badge is
+                  // the literal tab label (Withdrawn) — live state such as
+                  // a later expiry renders in the column-timeline rows and
+                  // the ambient, never the badge (U-031 tab identity).
                   const invitationHistories = group.invitations.map((invitation) => {
                     const feed = withdrawnInvitationEventsById.get(invitation.invitation_id) ?? [];
                     const decision = getInvitationDecisionResults(feed, invitation);
@@ -1212,7 +1217,7 @@ export function MyJoinRequestsClient() {
                   return (
                   <Card key={group.agencyId}>
                     <CardBody className="space-y-4">
-                      <TimelineHeader entity="agency" name={group.agencyName} verified={resolveAgencyIsVerified(memberships, group.agencyId)} eventCount={rowTotal} applicationStatus={group.invitations[0]?.status} href={resolveAgencyHref(group.agencyId)} />
+                      <TimelineHeader entity="agency" name={group.agencyName} verified={resolveAgencyIsVerified(memberships, group.agencyId)} eventCount={rowTotal} applicationStatus="withdrawn" href={resolveAgencyHref(group.agencyId)} />
                       {ambient != null ? (
                       <PairAmbientText text={ambient.text} tone={ambient.tone} size="sm" />
                       ) : null}

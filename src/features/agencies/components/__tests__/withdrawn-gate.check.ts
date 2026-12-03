@@ -91,6 +91,23 @@ assert(
   "seeker broad invitations badge waits for feed-ready",
 );
 
+// 4. Task C (U-031 tab identity): the Withdrawn badge is the literal tab
+//    label on both sides — never the first row's live status (a later
+//    expiry renders in the column-timeline rows, not the badge).
+assert(
+  agencySource.slice(agencyStart, agencyEnd).includes('applicationStatus="withdrawn"'),
+  "agency withdrawn badge is the literal tab label",
+);
+assert(
+  seekerSource.slice(seekerStart, seekerEnd).includes('applicationStatus="withdrawn"'),
+  "seeker withdrawn badge is the literal tab label",
+);
+assert(
+  !agencySource.slice(agencyStart, agencyEnd).includes("applicationStatus={group.invitations[0]?.status}") &&
+    !seekerSource.slice(seekerStart, seekerEnd).includes("applicationStatus={group.invitations[0]?.status}"),
+  "no withdrawn badge reads the live row status",
+);
+
 if (failures > 0) {
   console.error(`\n${failures} assertion(s) failed`);
   process.exit(1);

@@ -6,8 +6,11 @@
  *
  * Run: pnpm exec tsx src/features/agencies/components/__tests__/invitation-contract.check.ts
  */
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import {
   isAgencyRequestedExpiredInvitation,
+  isReactivationMarkerBlocking,
   pendingDuplicateNounForKind,
   resolveInvitationExpiredAgencyText,
   resolveInvitationExpiredOfferedAgencyText,
@@ -1484,6 +1487,74 @@ const freshVerdict = resolveInviteTargetVerdict({
 assert(
   freshVerdict.proceed === true && freshVerdict.refreshed === false,
   "unknown email proceeds fresh",
+);
+// Task B (new-cycle reactivation, U-001): "reactivated, then expired
+// again" is a new cycle — the stale marker blocks only when it postdates
+// (or matches) the current expiry. Absent expiry fails closed.
+assert(
+  isReactivationMarkerBlocking(null, "2026-11-30T10:00:00Z") === false &&
+    isReactivationMarkerBlocking(undefined, undefined) === false,
+  "absent marker never blocks",
+);
+assert(
+  isReactivationMarkerBlocking("2026-08-10T10:00:00Z", "2026-11-30T10:00:00Z") === false,
+  "marker older than the current expiry is a consumed cycle (new cycle allowed)",
+);
+assert(
+  isReactivationMarkerBlocking("2026-11-30T10:00:00Z", "2026-11-30T10:00:00Z") === true &&
+    isReactivationMarkerBlocking("2026-12-01T10:00:00Z", "2026-11-30T10:00:00Z") === true,
+  "marker matching or postdating the expiry still blocks (single-shot bound kept)",
+);
+assert(
+  isReactivationMarkerBlocking("2026-08-10T10:00:00Z", null) === true &&
+    isReactivationMarkerBlocking("2026-08-10T10:00:00Z", undefined) === true,
+  "marker with absent expiry fails closed",
+);
+assert(
+  resolvePairAmbient({
+    kind: "invitation-expired",
+    viewerIsApplicant: true,
+    agencyName: "Beta",
+    reactivatedAt: "2026-08-10T10:00:00Z",
+    expiresAt: "2026-11-30T10:00:00Z",
+  })?.text === resolveInvitationExpiredSeekerText({ agencyName: "Beta" }),
+  "new-cycle expired row renders the initial request ambient",
+);
+assert(
+  resolvePairAmbient({
+    kind: "invitation-expired",
+    viewerIsApplicant: true,
+    agencyName: "Beta",
+    reactivatedAt: "2026-11-30T10:00:00Z",
+    expiresAt: "2026-11-30T10:00:00Z",
+  }) === null,
+  "same-cycle reactivated row resolves no ambient",
+);
+// Structural: both Expired sides gate through the shared predicate
+// (actionable + CTA = 2 calls each), and the dispatcher consumes it.
+const contractAgencySource = readFileSync(
+  join(process.cwd(), "src", "features", "agencies", "components", "AgencyMembersClient.tsx"),
+  "utf8",
+);
+const contractSeekerSource = readFileSync(
+  join(process.cwd(), "src", "features", "agencies", "components", "MyJoinRequestsClient.tsx"),
+  "utf8",
+);
+const contractLibSource = readFileSync(
+  join(process.cwd(), "src", "lib", "membership-lifecycle-messages.ts"),
+  "utf8",
+);
+assert(
+  contractAgencySource.split("isReactivationMarkerBlocking(").length - 1 === 2,
+  "agency Expired gates call the shared marker predicate twice (actionable + CTA)",
+);
+assert(
+  contractSeekerSource.split("isReactivationMarkerBlocking(").length - 1 === 2,
+  "seeker Expired gates call the shared marker predicate twice (actionable + CTA)",
+);
+assert(
+  contractLibSource.includes("isReactivationMarkerBlocking(input.reactivatedAt, input.expiresAt)"),
+  "invitation-expired dispatcher consumes the shared marker predicate",
 );
 if (failures > 0) {
   console.error(`\n${failures} assertion(s) failed`);

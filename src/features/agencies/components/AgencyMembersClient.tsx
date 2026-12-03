@@ -55,6 +55,7 @@ import { useGatedAction } from "@/hooks/useGatedAction";
 import { declineRequestKind, emptyGate1Context } from "@/lib/gate-registry";
 import {
   hasExpiredHistory,
+  isReactivationMarkerBlocking,
   resolveInvitationPendingAgencyText,
   resolveInviteeName,
   resolveJoinRequestReactivationStage,
@@ -2395,11 +2396,12 @@ export function AgencyMembersClient() {
                               requestedBy: invitation.reactivation_requested_by,
                               inviteeId: invitation.invited_user_id,
                               reactivatedAt: invitation.reactivated_at,
+                              expiresAt: invitation.expires_at,
                               decided,
                               standing,
                               actionable:
                                 !decided &&
-                                !invitation.reactivated_at &&
+                                !isReactivationMarkerBlocking(invitation.reactivated_at, invitation.expires_at) &&
                                 invitation.reactivation_requested_at == null &&
                                 invitation.status === "expired",
                             },
@@ -2426,7 +2428,7 @@ export function AgencyMembersClient() {
                       {resolved != null && !pairActive &&
                       resolved.row.ambientResolution == null &&
                       !resolved.row.decided &&
-                      !resolved.row.invitation.reactivated_at &&
+                      !isReactivationMarkerBlocking(resolved.row.invitation.reactivated_at, resolved.row.invitation.expires_at) &&
                       resolved.row.invitation.reactivation_requested_at == null &&
                       resolved.row.invitation.status === "expired" ? (
                         <div className="mt-3 space-y-2">
@@ -2459,9 +2461,10 @@ export function AgencyMembersClient() {
                     const member = group.userId != null ? historyMemberById.get(group.userId) : undefined;
                     const pairActive = isPairActive(member?.status);
                     // U-054: one card per invitee with a per-invitation
-                    // section each; the count equals all rows. Sections run
-                    // newest-first, so the badge reads the first row's live
-                    // status (history rows may outlive their tab status).
+                    // section each; the count equals all rows. The badge is
+                    // the literal tab label (Withdrawn) — live state such as
+                    // a later expiry renders in the column-timeline rows and
+                    // the ambient, never the badge (U-031 tab identity).
                     const invitationHistories = group.invitations.map((invitation) => {
                       const feed = withdrawnInvitationEventsById.get(invitation.invitation_id) ?? [];
                       const decision = getInvitationDecisionResults(feed, invitation);
@@ -2536,7 +2539,7 @@ export function AgencyMembersClient() {
                     });
                     return (
                     <div key={group.key} className="rounded-lg border border-border p-3 text-sm">
-                      <TimelineHeader entity="person" name={member?.displayName ?? group.inviteeName} email={member?.email ?? group.inviteeEmail ?? undefined} avatarUrl={member?.avatarUrl} role={member?.role} status={member?.status} lastSeen={member?.lastSeen} qualifiers={resolveInviteeHeaderQualifiers(historyMemberById, group.userId)} eventCount={rowTotal} applicationStatus={group.invitations[0]?.status} href={resolvePersonProfileHref(member?.profileId)} />
+                      <TimelineHeader entity="person" name={member?.displayName ?? group.inviteeName} email={member?.email ?? group.inviteeEmail ?? undefined} avatarUrl={member?.avatarUrl} role={member?.role} status={member?.status} lastSeen={member?.lastSeen} qualifiers={resolveInviteeHeaderQualifiers(historyMemberById, group.userId)} eventCount={rowTotal} applicationStatus="withdrawn" href={resolvePersonProfileHref(member?.profileId)} />
                       {ambient != null ? (
                       <div className="mt-3 space-y-2">
                         <PairAmbientText text={ambient.text} tone={ambient.tone} size="xs" />
