@@ -50,6 +50,11 @@ export function AgencyJoinRequestForm({ agencyId }: AgencyJoinRequestFormProps) 
   const [reviewMessage, setReviewMessage] = useState("");
   const [reviewRequestSubmitted, setReviewRequestSubmitted] = useState(false);
   const [pendingSubmission, setPendingSubmission] = useState<JoinRequestFormValues | null>(null);
+  // Gated ONLY by the mutation resolving (submitJoinRequest): RHF's
+  // isSubmitSuccessful flips on validation pass, which fires when the
+  // confirm dialog OPENS — rendering success then unmounts the dialog
+  // with the form and the request never fires. Never gate on it here.
+  const [submitSucceeded, setSubmitSucceeded] = useState(false);
   const role = normalizeAppRole(getStoredJwtRole() ?? user?.user_role);
   const agencyQuery = useAgencyProfile(agencyId);
   const requestsQuery = useMyAgencyJoinRequests(
@@ -64,7 +69,7 @@ export function AgencyJoinRequestForm({ agencyId }: AgencyJoinRequestFormProps) 
     reset,
     setError,
     control,
-    formState: { errors, isSubmitSuccessful },
+    formState: { errors },
   } = useForm<JoinRequestFormValues>({
     resolver: zodResolver(joinRequestSchema),
     defaultValues: {
@@ -111,6 +116,7 @@ export function AgencyJoinRequestForm({ agencyId }: AgencyJoinRequestFormProps) 
       });
       notify.success("Join request submitted");
       setPendingSubmission(null);
+      setSubmitSucceeded(true);
     } catch (error) {
       const message =
         error instanceof ApiError && typeof error.detail === "string"
@@ -336,7 +342,7 @@ export function AgencyJoinRequestForm({ agencyId }: AgencyJoinRequestFormProps) 
     );
   }
 
-  if (isSubmitSuccessful) {
+  if (submitSucceeded) {
     return (
       <Card>
         <CardBody className="space-y-5 p-8">
