@@ -90,6 +90,7 @@ import {
   isPairActive,
   resolveAcceptedInvitationTimeline,
   resolveActivePairAmbient,
+  resolveAgencyStandingRow,
   resolveCardTerminalAnchor,
   resolveCumulativeRequestLifecycleTimeline,
   resolveCycleWindowEnd,
@@ -1311,7 +1312,7 @@ export function AgencyMembersClient() {
                         {(() => {
                           const ambient = resolveActivePairAmbient({
                             standing: resolveLiveStanding({
-                              row: member === undefined ? null : { status: member.status },
+                              row: resolveAgencyStandingRow(agents, group.userId),
                               loaded: agentsQuery.isSuccess,
                             }),
                             downstream: group.requests.flatMap((request) =>
@@ -1416,7 +1417,7 @@ export function AgencyMembersClient() {
                         />
                         {(() => {
                           const standing = resolveLiveStanding({
-                            row: member === undefined ? null : { status: member.status },
+                            row: resolveAgencyStandingRow(agents, group.userId),
                             loaded: agentsQuery.isSuccess,
                           });
                           const base = resolvePairWinScan({
@@ -1516,7 +1517,7 @@ export function AgencyMembersClient() {
                       }));
                       const rowTotal = requestHistories.reduce((n, t) => n + t.history.length, 0);
                       const standing = resolveLiveStanding({
-                        row: member === undefined ? null : { status: member.status },
+                        row: resolveAgencyStandingRow(agents, group.userId),
                         loaded: agentsQuery.isSuccess,
                       });
                       const resolved = resolvePairAmbientForRecords(requestHistories, ({ request, stage, ambientResolution }) =>
@@ -1646,7 +1647,7 @@ export function AgencyMembersClient() {
                         />
                         {(() => {
                           const standing = resolveLiveStanding({
-                            row: member === undefined ? null : { status: member.status },
+                            row: resolveAgencyStandingRow(agents, group.userId),
                             loaded: agentsQuery.isSuccess,
                           });
                           const base = resolvePairWinScan({
@@ -2203,7 +2204,7 @@ export function AgencyMembersClient() {
                       ),
                     );
                     const standing = resolveLiveStanding({
-                      row: member === undefined ? null : { status: member.status },
+                      row: resolveAgencyStandingRow(agents, group.userId),
                       loaded: agentsQuery.isSuccess,
                     });
                     const ambient = composeRecordAmbient({
@@ -2270,7 +2271,7 @@ export function AgencyMembersClient() {
                     });
                     const rowTotal = invitationTimelines.reduce((n, t) => n + t.history.length, 0);
                     const standing = resolveLiveStanding({
-                      row: member === undefined ? null : { status: member.status },
+                      row: resolveAgencyStandingRow(agents, group.userId),
                       loaded: agentsQuery.isSuccess,
                     });
                     const seekerName = member?.displayName ?? group.inviteeName;
@@ -2366,7 +2367,7 @@ export function AgencyMembersClient() {
                     });
                     const rowTotal = invitationHistories.reduce((n, t) => n + t.history.length, 0);
                     const standing = resolveLiveStanding({
-                      row: member === undefined ? null : { status: member.status },
+                      row: resolveAgencyStandingRow(agents, group.userId),
                       loaded: agentsQuery.isSuccess,
                     });
                     const seekerName = member?.displayName ?? group.inviteeName;
@@ -2503,7 +2504,7 @@ export function AgencyMembersClient() {
                     });
                     const rowTotal = invitationHistories.reduce((n, t) => n + t.history.length, 0);
                     const standing = resolveLiveStanding({
-                      row: member === undefined ? null : { status: member.status },
+                      row: resolveAgencyStandingRow(agents, group.userId),
                       loaded: agentsQuery.isSuccess,
                     });
                     const seekerName = member?.displayName ?? group.inviteeName;

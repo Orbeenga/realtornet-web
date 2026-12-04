@@ -813,6 +813,25 @@ export function resolveInviteeHeaderQualifiers(
   return memberById.get(invitedUserId)?.qualifiers;
 }
 
+/* Agency pair-standing row lives HERE ONLY (Rule 20 SSOT — one
+   resolver). The roster is the standing authority (Rule 14): a user
+   absent from the loaded full-roster lookup holds no membership, so
+   the row is null (resolveLiveStanding reads none) — never an
+   undefined-status object (which mis-resolved loaded-none pairs as
+   unknown and silenced their standing sentence, suggestion, and the
+   cooler line; the applicant-only header records carry no status, so
+   reading standing through the header map was the flaw). Callers pass
+   agentsQuery.isSuccess as loaded: unloaded stays unknown (no signal).
+   Every agency-side resolveLiveStanding call reads through here. */
+export function resolveAgencyStandingRow(
+  agents: ReadonlyArray<{ user_id?: number | null; membership_status?: string | null }>,
+  userId?: number | null,
+): { status?: string | null } | null {
+  if (userId == null) return null;
+  const found = agents.find((a) => a.user_id === userId);
+  return found ? { status: found.membership_status ?? null } : null;
+}
+
 /* Agency verification lookup lives HERE ONLY (Rule 20 SSOT — one
    resolver). Given a membership list, return the agency's verified flag
    for agency-entity header display, else undefined (TimelineHeader then

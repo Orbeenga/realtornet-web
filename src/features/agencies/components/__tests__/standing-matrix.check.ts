@@ -21,8 +21,11 @@ import {
   UNKNOWN_STANDING,
   type LiveStanding,
 } from "@/lib/request-qualifier-vocabulary";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import {
   resolveActivePairAmbient,
+  resolveAgencyStandingRow,
   resolveMembershipStandingAmbient,
 } from "../membershipHistory";
 
@@ -154,6 +157,35 @@ assert(
     resolveMembershipStandingAmbient({ standing: LEFT, viewerIsApplicant: false, seekerName: "Zed", agencyName: "Beta" })?.text ===
       "Zed has left Beta. They can rejoin.",
   "funnels resolve null only when all-quiet",
+);
+
+// 7. Agency pair-standing row (cooler-date fix): the roster is the
+// authority — absent from a loaded roster reads none (never unknown),
+// so applicant-only pairs keep their sentence, suggestion, and cooler
+// line. Unloaded callers still pass loaded:false (unknown, no signal).
+const ROSTER = [
+  { user_id: 7, membership_status: "revoked" },
+  { user_id: 9, membership_status: null },
+];
+assert(
+  resolveLiveStanding({ row: resolveAgencyStandingRow(ROSTER, 7), loaded: true }).kind === "known" &&
+    resolveLiveStanding({ row: resolveAgencyStandingRow(ROSTER, 11), loaded: true }).kind === "none" &&
+    resolveLiveStanding({ row: resolveAgencyStandingRow(ROSTER, null), loaded: true }).kind === "none" &&
+    resolveLiveStanding({ row: resolveAgencyStandingRow(ROSTER, 9), loaded: true }).kind === "unknown" &&
+    resolveLiveStanding({ row: resolveAgencyStandingRow(ROSTER, 11), loaded: false }).kind === "unknown",
+  "agency roster hit/miss/null-user/null-status/unloaded resolve known/none/none/unknown/unknown",
+);
+const agencySource = readFileSync(
+  join(process.cwd(), "src", "features", "agencies", "components", "AgencyMembersClient.tsx"),
+  "utf8",
+);
+assert(
+  !agencySource.includes("member === undefined ? null : { status: member.status }"),
+  "no agency standing input reads the header map's optional status",
+);
+assert(
+  agencySource.split("resolveAgencyStandingRow(agents, group.userId)").length - 1 === 8,
+  "all eight agency standing inputs resolve through the roster row",
 );
 
 if (failures > 0) {
