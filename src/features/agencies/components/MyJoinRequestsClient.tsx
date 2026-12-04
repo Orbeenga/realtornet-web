@@ -5,7 +5,7 @@ import { useState } from "react";
 import { Badge, Button, Card, CardBody, EmptyState, ErrorState, LoadingState } from "@/components";
 import { normalizeAppRole } from "@/features/auth/navigation";
 import { useGatedAction } from "@/hooks/useGatedAction";
-import { emptyGate1Context, type GateFieldValues } from "@/lib/gate-registry";
+import { emptyGate1Context, pendingExistsMessage, type GateFieldValues } from "@/lib/gate-registry";
 import { useAuth } from "@/features/auth/AuthContext";
 import { AgencyDirectoryClient } from "@/features/agencies/components/AgencyDirectoryClient";
 import { MembershipTimeline, PairAmbientText, resolveAgencyHref, TimelineHeader } from "@/features/agencies/components/MembershipHistoryList";
@@ -72,6 +72,7 @@ import {
 } from "@/features/agencies/hooks";
 import {
   composeRecordAmbient,
+  isReactivationMarkerBlocking,
   resolveInvitationPendingSeekerText,
   resolveJoinRequestReactivationStage,
   resolvePairAmbient,
@@ -290,7 +291,18 @@ export function MyJoinRequestsClient() {
   // Registry Profile A with optional note (U-053): confirm + note on one
   // dialog, no gate. Blank note sends no body (backend backward compat).
   const inviteAcceptGate = useGatedAction<number>("invitation_accept", {
-    buildContext: () => emptyGate1Context(user?.user_id ?? null, true),
+    buildContext: (invitationId) => {
+      const target = invitations.find((i) => i.invitation_id === invitationId);
+      const agencyId = target?.agency_id;
+      return {
+        ...emptyGate1Context(user?.user_id ?? null, true),
+        membershipStatus:
+          agencyId == null
+            ? null
+            : (memberships.find((m) => m.agency_id === agencyId)?.status ?? null),
+        counterpartyName: target?.agency_name ?? "the agency",
+      };
+    },
     invoke: (invitationId, values) => {
       const note = values.note.trim();
       return acceptInvitation.mutateAsync(
@@ -322,7 +334,18 @@ export function MyJoinRequestsClient() {
   // agency-requested expired reactivation (seeker Pending merge). Single
   // act to membership; blank note sends no body (backend backward compat).
   const acceptInvitationReactivationGate = useGatedAction<number>("invitation_reactivation_accept", {
-    buildContext: () => emptyGate1Context(user?.user_id ?? null, true),
+    buildContext: (invitationId) => {
+      const target = invitations.find((i) => i.invitation_id === invitationId);
+      const agencyId = target?.agency_id;
+      return {
+        ...emptyGate1Context(user?.user_id ?? null, true),
+        membershipStatus:
+          agencyId == null
+            ? null
+            : (memberships.find((m) => m.agency_id === agencyId)?.status ?? null),
+        counterpartyName: target?.agency_name ?? "the agency",
+      };
+    },
     invoke: (invitationId, values) => {
       const note = values.note.trim();
       return acceptInvitationReactivation.mutateAsync(
@@ -477,18 +500,12 @@ export function MyJoinRequestsClient() {
       membershipId: seed.membershipId,
       reason: values.message,
     });
-  const mapMembershipReviewError = (error: unknown): string | null => {
-    const detail = error instanceof ApiError ? error.detail : null;
-    const text = typeof detail === "string" ? detail.toLowerCase() : "";
-    if (
-      error instanceof ApiError &&
-      (error.status === 409 || error.status === 400) &&
-      (text.includes("pending") || text.includes("already"))
-    ) {
-      return "Review request already submitted - waiting for agency response.";
-    }
-    return null;
-  };
+  // Structured-envelope passthrough (the 409/400 substring sniff is dead —
+  // the endpoint emits pending_exists with destination-naming messages).
+  // Reads the envelope, never string-matches; the kind noun would misname
+  // these emits, so no stale-view noun mapping either.
+  const mapMembershipReviewError = (error: unknown): string | null =>
+    pendingExistsMessage(error);
   const membershipReviewGate = useGatedAction<MembershipReviewSeed>("membership_review_request", {
     buildContext: buildMembershipReviewContext,
     invoke: invokeMembershipReviewRequest,
@@ -1067,11 +1084,13 @@ export function MyJoinRequestsClient() {
                             requestedBy: invitation.reactivation_requested_by,
                             inviteeId: invitation.invited_user_id,
                             reactivatedAt: invitation.reactivated_at,
+                            expiresAt: invitation.expires_at,
                             decided,
                             actionable:
                               !decided &&
-                              !invitation.reactivated_at &&
-                              invitation.reactivation_requested_at == null,
+                              !isReactivationMarkerBlocking(invitation.reactivated_at, invitation.expires_at) &&
+                              invitation.reactivation_requested_at == null &&
+                              invitation.status === "expired",
                           },
                   );
                   const ambient = composeRecordAmbient({
@@ -1095,8 +1114,9 @@ export function MyJoinRequestsClient() {
                       {resolved != null && !pairActive &&
                       resolved.row.ambientResolution == null &&
                       !resolved.row.decided &&
-                      !resolved.row.invitation.reactivated_at &&
-                      resolved.row.invitation.reactivation_requested_at == null ? (
+                      !isReactivationMarkerBlocking(resolved.row.invitation.reactivated_at, resolved.row.invitation.expires_at) &&
+                      resolved.row.invitation.reactivation_requested_at == null &&
+                      resolved.row.invitation.status === "expired" ? (
                         <Button
                           type="button"
                           size="sm"
@@ -1131,9 +1151,10 @@ export function MyJoinRequestsClient() {
                 visibleWithdrawnInvitationGroups.map((group) => {
                   const pairActive = isPairActive(memberships.find((m) => m.agency_id === group.agencyId)?.status);
                   // U-054: one card per agency with a per-invitation
-                  // section each; the count equals all rows. Sections run
-                  // newest-first, so the badge reads the first row's live
-                  // status (history rows may outlive their tab status).
+                  // section each; the count equals all rows. The badge is
+                  // the literal tab label (Withdrawn) — live state such as
+                  // a later expiry renders in the column-timeline rows and
+                  // the ambient, never the badge (U-031 tab identity).
                   const invitationHistories = group.invitations.map((invitation) => {
                     const feed = withdrawnInvitationEventsById.get(invitation.invitation_id) ?? [];
                     const decision = getInvitationDecisionResults(feed, invitation);
@@ -1212,7 +1233,7 @@ export function MyJoinRequestsClient() {
                   return (
                   <Card key={group.agencyId}>
                     <CardBody className="space-y-4">
-                      <TimelineHeader entity="agency" name={group.agencyName} verified={resolveAgencyIsVerified(memberships, group.agencyId)} eventCount={rowTotal} applicationStatus={group.invitations[0]?.status} href={resolveAgencyHref(group.agencyId)} />
+                      <TimelineHeader entity="agency" name={group.agencyName} verified={resolveAgencyIsVerified(memberships, group.agencyId)} eventCount={rowTotal} applicationStatus="withdrawn" href={resolveAgencyHref(group.agencyId)} />
                       {ambient != null ? (
                       <PairAmbientText text={ambient.text} tone={ambient.tone} size="sm" />
                       ) : null}
@@ -1986,7 +2007,7 @@ export function MyJoinRequestsClient() {
                           <MembershipTimeline tier="simple" history={history} showHeader={false} labelScope="application" />
                         </div>
                       ))}
-                      {resolved != null && !pairActive && resolved.row.ambientResolution == null && resolved.row.stage === "agency_requested" ? (
+                      {resolved != null && !pairActive && resolved.row.ambientResolution == null && resolved.row.stage === "agency_requested" && resolved.row.request.reactivation_accepted_at == null ? (
                         <div className="flex flex-wrap items-center gap-2">
                           <Button
                             type="button" size="sm"

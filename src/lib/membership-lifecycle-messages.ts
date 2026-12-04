@@ -119,6 +119,22 @@ export function hasWithdrawnHistory(
  * than the invitee; invitee defaults to the viewer (legacy NULL rows are
  * list-attested). No viewer, no merge.
  */
+/* Expired-reactivation new-cycle rule (U-001, lead ruling): "reactivated,
+   then expired again" is a NEW cycle, not a blocked one. The stale
+   reactivated_at marker blocks another request only when it postdates
+   (or matches) the row's current expiry; a marker older than expires_at
+   belongs to a consumed cycle from the retired August flow (no live path
+   writes it). Absent expiry fails closed — legacy rows keep the bound.
+   Expired-invitation cards read this, never the raw marker. */
+export function isReactivationMarkerBlocking(
+  reactivatedAt: string | null | undefined,
+  expiresAt: string | null | undefined,
+): boolean {
+  if (reactivatedAt == null) return false;
+  if (expiresAt == null) return true;
+  return new Date(reactivatedAt).getTime() >= new Date(expiresAt).getTime();
+}
+
 export function isAgencyRequestedExpiredInvitation(
   invitation: {
     status?: string | null;
@@ -284,60 +300,6 @@ export function resolvePriorInvitationContextLine(params: {
   return `Previously invited ${sent}, declined ${fmtAmbientDate(params.rejected_at)}`;
 }
 
-export function resolveJoinRequestAmbientMessage(
-  request: JoinRequestIdentity,
-  viewerUserId: number | null,
-): string | null {
-  if (request.reactivation_accepted_at) {
-    return `Reactivation accepted — request is pending again — ${fmtAmbientDate(request.reactivation_accepted_at)}`;
-  }
-  if (!request.reactivation_requested_at) return null;
-  if (request.reactivation_requested_by === viewerUserId) {
-    return `Reactivation requested — awaiting applicant acceptance — ${fmtAmbientDate(request.reactivation_requested_at)}`;
-  }
-  return `${request.seeker_name ?? "Applicant"} requested reactivation — ${fmtAmbientDate(request.reactivation_requested_at)}`;
-}
-
-export function joinRequestHasPendingAction(
-  request: JoinRequestIdentity,
-  viewerUserId: number | null,
-): boolean {
-  if (request.reactivation_accepted_at) return false;
-  return Boolean(
-    request.reactivation_requested_at && request.reactivation_requested_by !== viewerUserId,
-  );
-}
-
-export function resolveTerminalApprovalEvent(
-  request: JoinRequestIdentity & { decided_at?: string | null; reactivation_accepted_at?: string | null },
-  viewerUserId: number | null,
-  viewerIsApplicant: boolean,
-): { text: string; at: string | null } | null {
-  if (request.status !== "approved" && request.status !== "reactivated") return null;
-
-  const timestamp = request.decided_at ?? request.reactivation_accepted_at ?? null;
-  if (!timestamp) return null;
-
-  const applicantId = viewerIsApplicant ? viewerUserId : (request.user_id ?? null);
-  const seekerInitiated =
-    request.reactivation_requested_by != null &&
-    applicantId != null &&
-    request.reactivation_requested_by === applicantId;
-
-  // Terminal-outcome label fix (item b, 2026-08-26): this event IS the
-  // resolution of the cycle, so it always states the actual outcome:
-  // "Approved". Who requested the reactivation is historical context and is
-  // already carried by the timeline's reactivation rows — never let the
-  // initiator direction relabel a terminal approval as "Reactivated".
-  const text = !viewerIsApplicant && !seekerInitiated
-    ? "Approved"
-    : request.agency_name
-      ? `${request.agency_name} approved reactivated application`
-      : "Agency approved reactivated application";
-
-  return { text, at: timestamp };
-}
-
 /**
  * Terminal-state message for rejected reactivation attempts. A rejected
  * reactivation is a terminal outcome (U-010, U-013) — the row ends in `rejected`
@@ -474,9 +436,8 @@ export type NudgeActionNoun = "reapplication" | "reactivation" | "reconsideratio
 
 /* Pending-duplicate nouns live HERE ONLY (one table). Backend
    pending_exists kinds map straight to nouns — never re-derived from
-   frontend state (no second classifier). The invitation arm has no
-   producer yet (the invite endpoint emits no pending_exists); it exists
-   so the lead's noun list is complete when one lands. */
+   frontend state (no second classifier). The invitation arm's producer
+   is the invite endpoint (standing refuses + withdrawn guard). */
 export type PendingDuplicateNoun = "application" | "reactivation request" | "reconsideration" | "invitation";
 
 export function pendingDuplicateNounForKind(kind: string): PendingDuplicateNoun | null {
@@ -607,6 +568,7 @@ export interface PairAmbientInput {
   requestedBy?: number | null;
   inviteeId?: number | null;
   reactivatedAt?: string | null;
+  expiresAt?: string | null;
   interestAt?: string | null;
   decided?: boolean;
   rowKind?: MultipathResolvedKind;
@@ -722,7 +684,7 @@ export function resolvePairAmbient(input: PairAmbientInput): { text: string; ton
       return base;
     }
     case "invitation-expired": {
-      if (input.decided || input.reactivatedAt) return null;
+      if (input.decided || isReactivationMarkerBlocking(input.reactivatedAt, input.expiresAt)) return null;
       // Actionable gates the initial arm only (no outstanding
       // request): pending arms describe state and render regardless.
       if (input.actionable === false && input.requestedAt == null) return null;

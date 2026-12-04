@@ -22,7 +22,14 @@ import {
   useCreateAgencyJoinRequest,
   useMembershipHistory,
   useMyAgencyJoinRequests,
+  useMyAgencyMemberships,
 } from "@/features/agencies/hooks";
+import {
+  extractPendingExists,
+  resolveActionSpec,
+  resolveStaleViewToast,
+  runGate1Checks,
+} from "@/lib/gate-registry";
 import { ApiError } from "@/lib/api/client";
 import { getStoredJwtRole } from "@/lib/jwt";
 import { notify } from "@/lib/toast";
@@ -50,12 +57,18 @@ export function AgencyJoinRequestForm({ agencyId }: AgencyJoinRequestFormProps) 
   const [reviewMessage, setReviewMessage] = useState("");
   const [reviewRequestSubmitted, setReviewRequestSubmitted] = useState(false);
   const [pendingSubmission, setPendingSubmission] = useState<JoinRequestFormValues | null>(null);
+  // Gated ONLY by the mutation resolving (submitJoinRequest): RHF's
+  // isSubmitSuccessful flips on validation pass, which fires when the
+  // confirm dialog OPENS — rendering success then unmounts the dialog
+  // with the form and the request never fires. Never gate on it here.
+  const [submitSucceeded, setSubmitSucceeded] = useState(false);
   const role = normalizeAppRole(getStoredJwtRole() ?? user?.user_role);
   const agencyQuery = useAgencyProfile(agencyId);
   const requestsQuery = useMyAgencyJoinRequests(
     Boolean(user) && (role === "seeker" || role === "agent"),
   );
   const historyQuery = useMembershipHistory(Boolean(user));
+  const membershipsQuery = useMyAgencyMemberships(Boolean(user));
   const createJoinRequest = useCreateAgencyJoinRequest(agencyId);
   const createReviewRequest = useCreateAgencyReviewRequest();
   const {
@@ -64,7 +77,7 @@ export function AgencyJoinRequestForm({ agencyId }: AgencyJoinRequestFormProps) 
     reset,
     setError,
     control,
-    formState: { errors, isSubmitSuccessful },
+    formState: { errors },
   } = useForm<JoinRequestFormValues>({
     resolver: zodResolver(joinRequestSchema),
     defaultValues: {
@@ -111,7 +124,23 @@ export function AgencyJoinRequestForm({ agencyId }: AgencyJoinRequestFormProps) 
       });
       notify.success("Join request submitted");
       setPendingSubmission(null);
+      setSubmitSucceeded(true);
     } catch (error) {
+      // Stale-view race (created elsewhere after load): the structured
+      // signal maps to the action's Gate-1 toast, like every gated
+      // create — never the generic failure line.
+      const signal = extractPendingExists(error);
+      if (signal) {
+        notify.error(
+          resolveStaleViewToast(
+            resolveActionSpec("apply"),
+            signal.kind,
+            agencyQuery.data?.name ?? "the agency",
+            true,
+          ) ?? "Could not submit your join request. Please try again.",
+        );
+        return;
+      }
       const message =
         error instanceof ApiError && typeof error.detail === "string"
           ? error.detail
@@ -124,6 +153,25 @@ export function AgencyJoinRequestForm({ agencyId }: AgencyJoinRequestFormProps) 
   };
 
   const onSubmit = (values: JoinRequestFormValues) => {
+    // Registry Gate-1 (apply): an existing membership row refuses
+    // pre-dialog with standing guidance (dialog never opens); unknown
+    // standing passes and the server decides.
+    const membershipStatus =
+      (membershipsQuery.data ?? []).find((m) => String(m.agency_id) === agencyId)?.status ?? null;
+    const block = runGate1Checks(resolveActionSpec("apply"), {
+      joinRequests: [],
+      invitations: [],
+      reviewRequests: [],
+      viewerUserId: user?.user_id ?? null,
+      viewerIsApplicant: true,
+      counterpartyName: agencyQuery.data?.name ?? "the agency",
+      includeCooldownCheck: false,
+      membershipStatus,
+    });
+    if (block !== null) {
+      notify.error(block);
+      return;
+    }
     setPendingSubmission(values);
   };
 
@@ -158,7 +206,8 @@ export function AgencyJoinRequestForm({ agencyId }: AgencyJoinRequestFormProps) 
     loading ||
     agencyQuery.isLoading ||
     requestsQuery.isLoading ||
-    historyQuery.isLoading
+    historyQuery.isLoading ||
+    membershipsQuery.isLoading
   ) {
     return <LoadingState />;
   }
@@ -336,7 +385,7 @@ export function AgencyJoinRequestForm({ agencyId }: AgencyJoinRequestFormProps) 
     );
   }
 
-  if (isSubmitSuccessful) {
+  if (submitSucceeded) {
     return (
       <Card>
         <CardBody className="space-y-5 p-8">

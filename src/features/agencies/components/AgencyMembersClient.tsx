@@ -52,9 +52,10 @@ import {
 } from "@/features/agencies/hooks";
 import { ConfirmDestructiveDialog } from "@/components/ui/ConfirmDestructiveDialog";
 import { useGatedAction } from "@/hooks/useGatedAction";
-import { declineRequestKind, emptyGate1Context } from "@/lib/gate-registry";
+import { declineRequestKind, emptyGate1Context, pendingExistsMessage } from "@/lib/gate-registry";
 import {
   hasExpiredHistory,
+  isReactivationMarkerBlocking,
   resolveInvitationPendingAgencyText,
   resolveInviteeName,
   resolveJoinRequestReactivationStage,
@@ -89,6 +90,7 @@ import {
   isPairActive,
   resolveAcceptedInvitationTimeline,
   resolveActivePairAmbient,
+  resolveAgencyStandingRow,
   resolveCardTerminalAnchor,
   resolveCumulativeRequestLifecycleTimeline,
   resolveCycleWindowEnd,
@@ -131,11 +133,6 @@ const inviteSchema = z.object({
 type InviteFormValues = z.infer<typeof inviteSchema>;
 type AgencyOwnerTab = "joinRequests" | "reviewRequests" | "agents" | "inactive" | "invitations" | "suspended" | "leftCancelled" | "revoked" | "blocked" | "history";
 type MembershipDecisionAction = "suspend" | "revoke" | "block" | "unblock";
-type PendingMembershipDecision = {
-  action: MembershipDecisionAction;
-  membershipId: number;
-  agentName: string;
-};
 
 /* Registry seed for review-queue decisions. sourceType is non-nullable here:
    the U-033 contract guard in attemptReviewDecision rejects missing
@@ -145,6 +142,7 @@ type ReviewDecisionSeed = {
   sourceType: string;
   requesterName: string;
   kind: string;
+  userId: number;
 };
 
 /* Registry seed for roster lifecycle decisions. agentName feeds dialog copy
@@ -209,16 +207,6 @@ function isAgentInactive(agent: AgencyAgentRosterMember): boolean {
   const ninetyDaysAgo = Date.now() - 90 * 86_400_000;
   if (agent.last_login) return new Date(agent.last_login).getTime() < ninetyDaysAgo;
   return new Date(agent.created_at).getTime() < ninetyDaysAgo;
-}
-
-function getRequiredDecisionReasonMessage(action: MembershipDecisionAction) {
-  const actionLabels = {
-    suspend: "suspending",
-    revoke: "revoking",
-    block: "blocking",
-    unblock: "unblocking",
-  } as const;
-  return `Enter a reason before ${actionLabels[action]} this agent.`;
 }
 
 function getMembershipDecisionLabel(action: MembershipDecisionAction) {
@@ -488,13 +476,10 @@ function AgencyMemberHistoryGroup({
 export function AgencyMembersClient() {
   const gate = useAgentRoleGate();
   const { user } = useAuth();
-  const [membershipReasons, setMembershipReasons] = useState<Record<number, string>>({});
   const [activeTab, setActiveTab] = useState<AgencyOwnerTab>("joinRequests");
   const [invitationSubTab, setInvitationSubTab] = useState<"pending" | "accepted" | "rejected" | "expired" | "withdrawn">("pending");
   const [requestSubTab, setRequestSubTab] = useState<"pending" | "approved" | "rejected" | "cancelled" | "expired">("pending");
   const [expandedApplicationUserId, setExpandedApplicationUserId] = useState<number | null>(null);
-  const [pendingMembershipDecision, setPendingMembershipDecision] =
-    useState<PendingMembershipDecision | null>(null);
   const [inviteDialogOpen, setInviteDialogOpen] = useState(false);
   const {
     register,
@@ -782,7 +767,16 @@ export function AgencyMembersClient() {
   // fields; backend accepts null). Decline keeps required reason with
   // inline Gate-2.
   const acceptReviewGate = useGatedAction<ReviewDecisionSeed>("accept_review", {
-    buildContext: () => emptyGate1Context(user?.user_id ?? null),
+    buildContext: (seed) => ({
+      ...emptyGate1Context(user?.user_id ?? null),
+      // Membership-review rows ARE the return path — standing never
+      // refuses them; join/invitation rows resolve against the roster.
+      membershipStatus:
+        seed.sourceType === "membership_review_request"
+          ? null
+          : (agents.find((a) => a.user_id === seed.userId)?.membership_status ?? null),
+      counterpartyName: seed.requesterName,
+    }),
     invoke: (seed, values) =>
       acceptReview.mutateAsync({
         requestId: seed.requestId,
@@ -818,6 +812,7 @@ export function AgencyMembersClient() {
       join_request_id?: number | null;
       reapplied_from_request_id?: number | null;
       reactivation_requested_by?: number | null;
+      user_id: number;
     },
     requesterName: string,
   ) => {
@@ -830,6 +825,7 @@ export function AgencyMembersClient() {
       sourceType: request.source_type,
       requesterName,
       kind: declineRequestKind(request),
+      userId: request.user_id,
     };
     if (action === "accept") acceptReviewGate.attempt(seed);
     else declineReviewGate.attempt(seed);
@@ -839,7 +835,17 @@ export function AgencyMembersClient() {
   // confirm dialog (ruling 3: accepts confirm); reject replaces its inline
   // reason input with the shared reason dialog.
   const approveGate = useGatedAction<number>("approve_join", {
-    buildContext: () => emptyGate1Context(user?.user_id ?? null),
+    buildContext: (requestId) => {
+      const request = joinRequests.find((r) => r.join_request_id === requestId);
+      return {
+        ...emptyGate1Context(user?.user_id ?? null),
+        membershipStatus:
+          request == null
+            ? null
+            : (agents.find((a) => a.user_id === request.user_id)?.membership_status ?? null),
+        counterpartyName: request?.seeker_name ?? "the applicant",
+      };
+    },
     invoke: (requestId) => approveJoinRequest.mutateAsync(requestId),
     title: "Approve join request",
     successToast: "Join request approved. The applicant can see the decision in My Agencies.",
@@ -882,6 +888,14 @@ export function AgencyMembersClient() {
     successToast: (seed) => resolveMembershipDecisionToast("block", seed.agentName),
     errorFallback: "Could not update agent membership.",
   });
+  const unblockGate = useGatedAction<MembershipDecisionSeed>("unblock_membership", {
+    buildContext: () => emptyGate1Context(user?.user_id ?? null),
+    invoke: (seed, values) =>
+      unblockMembership.mutateAsync({ membershipId: seed.membershipId, payload: { reason: values.reason } }),
+    title: getMembershipDecisionLabel("unblock"),
+    successToast: (seed) => resolveMembershipDecisionToast("unblock", seed.agentName),
+    errorFallback: "Could not update agent membership.",
+  });
 
 
 
@@ -913,39 +927,16 @@ export function AgencyMembersClient() {
       setInviteDialogOpen(false);
     } catch (error) {
       const message =
-        error instanceof ApiError && typeof error.detail === "string"
+        pendingExistsMessage(error) ??
+        (error instanceof ApiError && typeof error.detail === "string"
           ? error.detail
-          : "Could not create invite. Please try again.";
+          : "Could not create invite. Please try again.");
       setError("root", { type: "server", message });
     }
   };
 
-  // Suspend/revoke/block run through suspendGate/revokeGate/blockGate
-  // (registry step 3) — no bespoke handler. Unblock keeps its handler
-  // below (queued as Profile B); restore deleted per U.9.3.
-
-  const handleUnblockMembership = async (membershipId: number, agentName: string) => {
-    const reason = membershipReasons[membershipId]?.trim();
-    if (!reason) {
-      notify.error(getRequiredDecisionReasonMessage("unblock"));
-      return;
-    }
-    try {
-      await unblockMembership.mutateAsync({ membershipId, payload: { reason } });
-      notify.success(resolveMembershipDecisionToast("unblock", agentName));
-      setMembershipReasons((current) => {
-        const next = { ...current };
-        delete next[membershipId];
-        return next;
-      });
-    } catch (error) {
-      const message =
-        error instanceof ApiError && typeof error.detail === "string"
-          ? error.detail
-          : "Could not unblock agent.";
-      notify.error(message);
-    }
-  };
+  // Roster lifecycle decisions run through gates (U-052 step 3 + unblock
+  // migration) — no bespoke handler. Restore deleted per U.9.3.
 
   const handleReactivateInvitation = async (invitationId: number) => {
     try {
@@ -982,17 +973,6 @@ export function AgencyMembersClient() {
     successToast: "Reactivation requested — applicant will be notified.",
     errorFallback: "Could not request reactivation.",
   });
-
-  /* Bespoke dialog now serves unblock only (queued as Profile B);
-     suspend/revoke/block run through gates. Restore deleted per U.9.3 —
-     reinstatement flows through Review Requests only. */
-  const handleConfirmMembershipDecision = async () => {
-    if (!pendingMembershipDecision) return;
-    if (pendingMembershipDecision.action === "unblock") {
-      await handleUnblockMembership(pendingMembershipDecision.membershipId, pendingMembershipDecision.agentName);
-    }
-    setPendingMembershipDecision(null);
-  };
 
   // Review decisions run through acceptReviewGate/declineReviewGate
   // (registry step 2) — no bespoke handler.
@@ -1133,13 +1113,6 @@ export function AgencyMembersClient() {
        (same derived set the tab renders). Not a hardcoded value. */
     history: historyMembers.length,
   };
-  const pendingDecisionReason = pendingMembershipDecision
-    ? membershipReasons[pendingMembershipDecision.membershipId]?.trim()
-    : "";
-  const isPendingDecisionSubmitting = pendingMembershipDecision
-    ? pendingMembershipDecision.action === "unblock" && unblockMembership.isPending
-    : false;
-
   return (
     <div className="space-y-6">
       <div>
@@ -1310,7 +1283,7 @@ export function AgencyMembersClient() {
                         {(() => {
                           const ambient = resolveActivePairAmbient({
                             standing: resolveLiveStanding({
-                              row: member === undefined ? null : { status: member.status },
+                              row: resolveAgencyStandingRow(agents, group.userId),
                               loaded: agentsQuery.isSuccess,
                             }),
                             downstream: group.requests.flatMap((request) =>
@@ -1415,7 +1388,7 @@ export function AgencyMembersClient() {
                         />
                         {(() => {
                           const standing = resolveLiveStanding({
-                            row: member === undefined ? null : { status: member.status },
+                            row: resolveAgencyStandingRow(agents, group.userId),
                             loaded: agentsQuery.isSuccess,
                           });
                           const base = resolvePairWinScan({
@@ -1515,7 +1488,7 @@ export function AgencyMembersClient() {
                       }));
                       const rowTotal = requestHistories.reduce((n, t) => n + t.history.length, 0);
                       const standing = resolveLiveStanding({
-                        row: member === undefined ? null : { status: member.status },
+                        row: resolveAgencyStandingRow(agents, group.userId),
                         loaded: agentsQuery.isSuccess,
                       });
                       const resolved = resolvePairAmbientForRecords(requestHistories, ({ request, stage, ambientResolution }) =>
@@ -1645,7 +1618,7 @@ export function AgencyMembersClient() {
                         />
                         {(() => {
                           const standing = resolveLiveStanding({
-                            row: member === undefined ? null : { status: member.status },
+                            row: resolveAgencyStandingRow(agents, group.userId),
                             loaded: agentsQuery.isSuccess,
                           });
                           const base = resolvePairWinScan({
@@ -2202,7 +2175,7 @@ export function AgencyMembersClient() {
                       ),
                     );
                     const standing = resolveLiveStanding({
-                      row: member === undefined ? null : { status: member.status },
+                      row: resolveAgencyStandingRow(agents, group.userId),
                       loaded: agentsQuery.isSuccess,
                     });
                     const ambient = composeRecordAmbient({
@@ -2269,7 +2242,7 @@ export function AgencyMembersClient() {
                     });
                     const rowTotal = invitationTimelines.reduce((n, t) => n + t.history.length, 0);
                     const standing = resolveLiveStanding({
-                      row: member === undefined ? null : { status: member.status },
+                      row: resolveAgencyStandingRow(agents, group.userId),
                       loaded: agentsQuery.isSuccess,
                     });
                     const seekerName = member?.displayName ?? group.inviteeName;
@@ -2365,7 +2338,7 @@ export function AgencyMembersClient() {
                     });
                     const rowTotal = invitationHistories.reduce((n, t) => n + t.history.length, 0);
                     const standing = resolveLiveStanding({
-                      row: member === undefined ? null : { status: member.status },
+                      row: resolveAgencyStandingRow(agents, group.userId),
                       loaded: agentsQuery.isSuccess,
                     });
                     const seekerName = member?.displayName ?? group.inviteeName;
@@ -2395,11 +2368,12 @@ export function AgencyMembersClient() {
                               requestedBy: invitation.reactivation_requested_by,
                               inviteeId: invitation.invited_user_id,
                               reactivatedAt: invitation.reactivated_at,
+                              expiresAt: invitation.expires_at,
                               decided,
                               standing,
                               actionable:
                                 !decided &&
-                                !invitation.reactivated_at &&
+                                !isReactivationMarkerBlocking(invitation.reactivated_at, invitation.expires_at) &&
                                 invitation.reactivation_requested_at == null &&
                                 invitation.status === "expired",
                             },
@@ -2426,7 +2400,7 @@ export function AgencyMembersClient() {
                       {resolved != null && !pairActive &&
                       resolved.row.ambientResolution == null &&
                       !resolved.row.decided &&
-                      !resolved.row.invitation.reactivated_at &&
+                      !isReactivationMarkerBlocking(resolved.row.invitation.reactivated_at, resolved.row.invitation.expires_at) &&
                       resolved.row.invitation.reactivation_requested_at == null &&
                       resolved.row.invitation.status === "expired" ? (
                         <div className="mt-3 space-y-2">
@@ -2459,9 +2433,10 @@ export function AgencyMembersClient() {
                     const member = group.userId != null ? historyMemberById.get(group.userId) : undefined;
                     const pairActive = isPairActive(member?.status);
                     // U-054: one card per invitee with a per-invitation
-                    // section each; the count equals all rows. Sections run
-                    // newest-first, so the badge reads the first row's live
-                    // status (history rows may outlive their tab status).
+                    // section each; the count equals all rows. The badge is
+                    // the literal tab label (Withdrawn) — live state such as
+                    // a later expiry renders in the column-timeline rows and
+                    // the ambient, never the badge (U-031 tab identity).
                     const invitationHistories = group.invitations.map((invitation) => {
                       const feed = withdrawnInvitationEventsById.get(invitation.invitation_id) ?? [];
                       const decision = getInvitationDecisionResults(feed, invitation);
@@ -2500,7 +2475,7 @@ export function AgencyMembersClient() {
                     });
                     const rowTotal = invitationHistories.reduce((n, t) => n + t.history.length, 0);
                     const standing = resolveLiveStanding({
-                      row: member === undefined ? null : { status: member.status },
+                      row: resolveAgencyStandingRow(agents, group.userId),
                       loaded: agentsQuery.isSuccess,
                     });
                     const seekerName = member?.displayName ?? group.inviteeName;
@@ -2536,7 +2511,7 @@ export function AgencyMembersClient() {
                     });
                     return (
                     <div key={group.key} className="rounded-lg border border-border p-3 text-sm">
-                      <TimelineHeader entity="person" name={member?.displayName ?? group.inviteeName} email={member?.email ?? group.inviteeEmail ?? undefined} avatarUrl={member?.avatarUrl} role={member?.role} status={member?.status} lastSeen={member?.lastSeen} qualifiers={resolveInviteeHeaderQualifiers(historyMemberById, group.userId)} eventCount={rowTotal} applicationStatus={group.invitations[0]?.status} href={resolvePersonProfileHref(member?.profileId)} />
+                      <TimelineHeader entity="person" name={member?.displayName ?? group.inviteeName} email={member?.email ?? group.inviteeEmail ?? undefined} avatarUrl={member?.avatarUrl} role={member?.role} status={member?.status} lastSeen={member?.lastSeen} qualifiers={resolveInviteeHeaderQualifiers(historyMemberById, group.userId)} eventCount={rowTotal} applicationStatus="withdrawn" href={resolvePersonProfileHref(member?.profileId)} />
                       {ambient != null ? (
                       <div className="mt-3 space-y-2">
                         <PairAmbientText text={ambient.text} tone={ambient.tone} size="xs" />
@@ -2860,8 +2835,8 @@ export function AgencyMembersClient() {
                         <Button type="button" size="sm"
                           loading={unblockMembership.isPending && unblockMembership.variables?.membershipId === agent.membership_id}
                           onClick={() =>
-                            setPendingMembershipDecision({
-                              action: "unblock", membershipId: agent.membership_id,
+                            unblockGate.attempt({
+                              membershipId: agent.membership_id,
                               agentName: agent.display_name || agent.company_name || "this agent",
                             })
                           }
@@ -2923,53 +2898,7 @@ export function AgencyMembersClient() {
         </Card>
       ) : null}
 
-      {/* Unblock only (queued as Profile B); suspend/revoke/block run
-          through gates below. Restore deleted per U.9.3. */}
-      <Dialog
-        open={Boolean(pendingMembershipDecision)}
-        onOpenChange={(open) => { if (!open) setPendingMembershipDecision(null); }}
-      >
-        <DialogContent finalFocus={false}>
-          <DialogHeader>
-            <DialogTitle>
-              {pendingMembershipDecision
-                ? getMembershipDecisionLabel(pendingMembershipDecision.action)
-                : "Confirm membership decision"}
-            </DialogTitle>
-            <DialogDescription>
-              {pendingMembershipDecision
-                ? `Confirm this action for ${pendingMembershipDecision.agentName}. A reason is required and will be visible in membership history.`
-                : "Confirm this membership decision."}
-            </DialogDescription>
-          </DialogHeader>
-          {pendingMembershipDecision ? (
-            <Input
-              label="Reason" placeholder="Required reason for this decision"
-              value={membershipReasons[pendingMembershipDecision.membershipId] ?? ""}
-              onChange={(event) =>
-                setMembershipReasons((current) => ({
-                  ...current,
-                  [pendingMembershipDecision.membershipId]: event.target.value,
-                }))
-              }
-            />
-          ) : null}
-          <DialogFooter>
-            <DialogClose render={<Button type="button" variant="secondary" />}>Cancel</DialogClose>
-            <Button
-              type="button"
-              variant="primary"
-              loading={isPendingDecisionSubmitting}
-              disabled={!pendingDecisionReason}
-              onClick={() => void handleConfirmMembershipDecision()}
-            >
-              {pendingMembershipDecision ? getMembershipDecisionLabel(pendingMembershipDecision.action) : "Confirm"}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-
-      {/* Registry-driven lifecycle decisions (U-052 step 3). Seed-dependent
+      {/* Registry-driven lifecycle decisions (U-052 step 3 + unblock). Seed-dependent
           copy computes here from gate.seed (TDZ note in useGatedAction);
           block's typename target MUST be overridden (hook passes "" for the
           function form, which is submit-only). */}
@@ -3009,6 +2938,15 @@ export function AgencyMembersClient() {
               }
         }
         typenameTarget={blockGate.seed?.agentName ?? ""}
+      />
+      <ConfirmDestructiveDialog
+        {...unblockGate.dialogProps}
+        tokens={{}}
+        description={
+          unblockGate.seed === null
+            ? undefined
+            : `Confirm this action for ${unblockGate.seed.agentName}. A reason is required and will be visible in membership history.`
+        }
       />
 
       {/* Registry-driven plain confirms (U-052 step 4). */}
