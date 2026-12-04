@@ -78,7 +78,7 @@ import {
   resolvePairAmbient,
   resolvePairAmbientForRecords,
 } from "@/lib/membership-lifecycle-messages";
-import { qualifierFor, requesterCtaFor, resolveLiveStanding } from "@/lib/request-qualifier-vocabulary";
+import { qualifierFor, requesterCtaFor, resolveLiveStanding, standingSentenceFor } from "@/lib/request-qualifier-vocabulary";
 import { notify } from "@/lib/toast";
 import { ApiError } from "@/lib/api/client";
 
@@ -210,11 +210,11 @@ interface MembershipReviewSeed {
   agencyId: number;
   membershipId: number;
   pendingReviewRequestId?: number | null;
-  expectedStatus: "suspended" | "revoked" | "left";
+  expectedStatus: "suspended" | "revoked" | "left" | "inactive";
 }
 
 export function MyJoinRequestsClient() {
-  const [membershipSubTab, setMembershipSubTab] = useState<"active" | "suspended" | "left" | "revoked" | "blocked" | "history">("active");
+  const [membershipSubTab, setMembershipSubTab] = useState<"active" | "suspended" | "left" | "revoked" | "blocked" | "inactive" | "history">("active");
   const [requestSubTab, setRequestSubTab] = useState<"pending" | "approved" | "rejected" | "expired" | "cancelled">("pending");
   const [invitationSubTab, setInvitationSubTab] = useState<"pending" | "accepted" | "rejected" | "expired" | "withdrawn">("pending");
   const [activeTab, setActiveTab] = useState<MyAgenciesTab>("memberships");
@@ -470,11 +470,11 @@ export function MyJoinRequestsClient() {
     },
   );
 
-  // Membership review requests (Suspended/Left/Revoked tabs) on the registry
-  // (Profile C): exactly one button per card → Gate 1 (pending check) →
-  // message dialog → POST. Titles differ per tab (organogram CTA labels);
-  // context, invoke, and the 409/400 backstop are shared. No pre-rendered
-  // box: the dialog owns the message field.
+  // Membership review requests (Suspended/Left/Revoked/Inactive tabs) on
+  // the registry (Profile C): exactly one button per card → Gate 1
+  // (pending check) → message dialog → POST. Titles differ per tab
+  // (organogram CTA labels); context, invoke, and the envelope backstop
+  // are shared. No pre-rendered box: the dialog owns the message field.
   const buildMembershipReviewContext = (seed: MembershipReviewSeed) => {
     const membership = memberships.find((m) => m.membership_id === seed.membershipId) ?? null;
     return {
@@ -526,6 +526,14 @@ export function MyJoinRequestsClient() {
     buildContext: buildMembershipReviewContext,
     invoke: invokeMembershipReviewRequest,
     title: requesterCtaFor("left"),
+    successToast: "Your request has been submitted.",
+    errorFallback: "Could not submit review request",
+    mapError: mapMembershipReviewError,
+  });
+  const inactiveReviewGate = useGatedAction<MembershipReviewSeed>("membership_review_request", {
+    buildContext: buildMembershipReviewContext,
+    invoke: invokeMembershipReviewRequest,
+    title: requesterCtaFor("inactive"),
     successToast: "Your request has been submitted.",
     errorFallback: "Could not submit review request",
     mapError: mapMembershipReviewError,
@@ -666,6 +674,7 @@ export function MyJoinRequestsClient() {
     ),
   );
   const blockedMemberships = memberships.filter(m => m.status === "blocked");
+  const inactiveMemberships = memberships.filter(m => m.status === "inactive");
   // History renders one group per agency (the feed is agency-scoped), so
   // the tab dedupes membership rows by agency first — last row wins, the
   // same Map convention as the agency lifecycle lists. Counter, empty
@@ -1297,6 +1306,7 @@ export function MyJoinRequestsClient() {
               { value: "left" as const, label: `Left (${leftMemberships.length})` },
               { value: "revoked" as const, label: `Revoked (${revokedMemberships.length})` },
               { value: "blocked" as const, label: `Blocked (${blockedMemberships.length})` },
+              { value: "inactive" as const, label: `Inactive (${inactiveMemberships.length})` },
               { value: "history" as const, label: `History (${historyAgencies.length})` },
             ].filter(t => {
               if (t.value === "history") return memberships.length > 0 || membershipSubTab === "history";
@@ -1582,6 +1592,61 @@ export function MyJoinRequestsClient() {
                       <p className="rounded-lg bg-red-50 p-3 text-xs leading-5 text-red-700 dark:bg-red-950/40 dark:text-red-300">
                         This agency has restricted your access. Contact platform support if you believe this is in error.
                       </p>
+                    </CardBody>
+                  </Card>
+                ))
+              )}
+            </div>
+          ) : membershipSubTab === "inactive" ? (
+            <div className="grid gap-5 md:grid-cols-2 xl:grid-cols-3">
+              {inactiveMemberships.length === 0 ? (
+                <div className="md:col-span-2 xl:col-span-3">
+                  <EmptyState title="No inactive memberships" description="You have no inactive memberships." />
+                </div>
+              ) : (
+                inactiveMemberships.map((membership) => (
+                  <Card key={membership.membership_id}>
+                    <CardBody className="space-y-4">
+                      {/* No timeline: no "inactive" audit action exists
+                          (unblock writes "reinstated"), so there is no event
+                          list to scope — header plus action, like the
+                          Pending action surfaces. The ambient carries the
+                          standing sentence only: the locked inactive
+                          suggestion ("apply any time") would contradict
+                          this card's review action and the server's fresh-
+                          apply refusal, so it stays out by design. */}
+                      <TimelineHeader
+                        entity="agency"
+                        name={membership.agency_name}
+                        verified={membership.is_verified}
+                        href={resolveAgencyHref(membership.agency_id)}
+                      />
+                      {(() => {
+                        const sentence = standingSentenceFor(
+                          resolveLiveStanding({
+                            row: membership,
+                            loaded: membershipsQuery.isSuccess,
+                          }),
+                          { viewerIsApplicant: true, agencyName: membership.agency_name },
+                        );
+                        return sentence != null ? (
+                          <PairAmbientText text={sentence} tone="neutral" size="sm" />
+                        ) : null;
+                      })()}
+                      <Button
+                        type="button"
+                        size="sm"
+                        onClick={() =>
+                          inactiveReviewGate.attempt({
+                            agencyId: membership.agency_id,
+                            membershipId: membership.membership_id,
+                            pendingReviewRequestId: membership.pending_review_request_id,
+                            expectedStatus: "inactive",
+                          })
+                        }
+                      >
+                        {requesterCtaFor("inactive")}
+                      </Button>
                     </CardBody>
                   </Card>
                 ))
@@ -2175,6 +2240,7 @@ export function MyJoinRequestsClient() {
       <ConfirmDestructiveDialog {...membershipReviewGate.dialogProps} tokens={{}} />
       <ConfirmDestructiveDialog {...appealGate.dialogProps} tokens={{}} />
       <ConfirmDestructiveDialog {...rejoinGate.dialogProps} tokens={{}} />
+      <ConfirmDestructiveDialog {...inactiveReviewGate.dialogProps} tokens={{}} />
       <ConfirmDestructiveDialog
         {...cancelGate.dialogProps}
         tokens={{}}

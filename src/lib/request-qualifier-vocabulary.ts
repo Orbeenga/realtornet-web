@@ -18,6 +18,7 @@ export type RequestOrigin =
   | "suspended"
   | "revoked"
   | "left"
+  | "inactive"
   | "rejected"
   | "cancelled"
   | "expired-application"
@@ -39,6 +40,7 @@ export const REQUEST_QUALIFIERS: Record<RequestOrigin, RequestQualifierEntry> = 
   suspended: { qualifier: "Appeal", requestVerb: "requested", agencyDecides: "reinstated", seekerAgrees: null },
   revoked: { qualifier: "Review", requestVerb: "requested", agencyDecides: "reinstated", seekerAgrees: null },
   left: { qualifier: "Rejoin", requestVerb: "requested", agencyDecides: "approved", seekerAgrees: null },
+  inactive: { qualifier: "Review", requestVerb: "requested", agencyDecides: "reinstated", seekerAgrees: null },
   rejected: { qualifier: "Reconsideration", requestVerb: "requested", agencyDecides: "approved", seekerAgrees: null },
   cancelled: { qualifier: "Reapplication", requestVerb: "submitted", agencyDecides: "approved", seekerAgrees: null },
   "expired-application": { qualifier: "Application reactivation", requestVerb: "requested", agencyDecides: "approved", seekerAgrees: "accepted" },
@@ -87,6 +89,7 @@ export const REQUESTER_CTAS: Record<CtaOrigin, string> = {
   suspended: "Appeal suspension",
   revoked: "Request review",
   left: "Request to rejoin",
+  inactive: "Request review",
   rejected: "Request reconsideration",
   "expired-application": "Request reactivation",
   "expired-invitation": "Request reactivation",
