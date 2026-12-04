@@ -965,7 +965,7 @@ assert(
     runGate1Checks(spec, { ...base, membershipStatus: "blocked" }) ===
       "Your membership with Acme is currently blocked. The agency must unblock it first." &&
       runGate1Checks(spec, { ...base, membershipStatus: "inactive" }) ===
-        "Your membership with Acme is currently inactive. You can request a review from the Inactive tab.",
+        "Your membership with Acme is currently inactive. You can request a review from the Unblocked tab.",
     "Gate 1: apply blocked/inactive carry their own pointers (no invented destination)",
   );
   assert(

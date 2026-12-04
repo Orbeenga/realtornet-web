@@ -1515,6 +1515,8 @@ export function AgencyMembersClient() {
                               stage,
                               seekerName: request.seeker_name,
                               standing,
+                              reactivationConsumed:
+                                request.status === "expired" && request.reactivation_accepted_at != null,
                             },
                       );
                       const ambient = composeRecordAmbient({

@@ -1,5 +1,5 @@
 /**
- * Inactive membership review tab checks: the seeker Inactive sub-tab lists
+ * Unblocked membership review tab checks: the seeker Unblocked sub-tab lists
  * inactive memberships with a registry review action each (the return path
  * the apply Gate-1 points at). Source-structural, same pattern as
  * withdrawn-gate.check.ts: union arm, ordered button, filtered rows,
@@ -64,7 +64,7 @@ assert(
   "inactive button sits between blocked and history",
 );
 assert(
-  seekerSource.includes("`Inactive (${inactiveMemberships.length})`"),
+  seekerSource.includes("`Unblocked (${inactiveMemberships.length})`"),
   "inactive button counts its rows",
 );
 
@@ -77,7 +77,7 @@ assert(
 );
 const branch = seekerSource.slice(branchStart, branchEnd);
 assert(
-  branch.includes('title="No inactive memberships"') &&
+  branch.includes('title="No unblocked memberships"') &&
     branch.includes("inactiveMemberships.map((membership) => (") &&
     branch.includes('entity="agency"') &&
     branch.includes("inactiveReviewGate.attempt({") &&

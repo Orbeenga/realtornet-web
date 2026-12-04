@@ -324,7 +324,7 @@ const reapplyStandingCheck: Gate1Check = {
    active line reuses the reapply sentence verbatim (same situation).
    Two deviations are deliberate: blocked takes the backend's own
    applicant pointer (the suggestion table stays silent for blocked by
-   design), and inactive points at the Inactive membership tab (whose
+   design), and inactive points at the Unblocked membership tab (whose
    review action is the return path — the locked "apply any time"
    suggestion would contradict the fresh-apply refusal, so the check
    carries its own pointer instead of composing it). */
@@ -347,7 +347,7 @@ const applyStandingCheck: Gate1Check = {
         .join(" ");
     }
     if (standing === "inactive") {
-      return [sentence, "You can request a review from the Inactive tab."]
+      return [sentence, "You can request a review from the Unblocked tab."]
         .filter((part): part is string => part != null)
         .join(" ");
     }

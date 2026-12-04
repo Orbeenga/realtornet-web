@@ -1306,7 +1306,7 @@ export function MyJoinRequestsClient() {
               { value: "left" as const, label: `Left (${leftMemberships.length})` },
               { value: "revoked" as const, label: `Revoked (${revokedMemberships.length})` },
               { value: "blocked" as const, label: `Blocked (${blockedMemberships.length})` },
-              { value: "inactive" as const, label: `Inactive (${inactiveMemberships.length})` },
+              { value: "inactive" as const, label: `Unblocked (${inactiveMemberships.length})` },
               { value: "history" as const, label: `History (${historyAgencies.length})` },
             ].filter(t => {
               if (t.value === "history") return memberships.length > 0 || membershipSubTab === "history";
@@ -1601,7 +1601,7 @@ export function MyJoinRequestsClient() {
             <div className="grid gap-5 md:grid-cols-2 xl:grid-cols-3">
               {inactiveMemberships.length === 0 ? (
                 <div className="md:col-span-2 xl:col-span-3">
-                  <EmptyState title="No inactive memberships" description="You have no inactive memberships." />
+                  <EmptyState title="No unblocked memberships" description="You have no unblocked memberships." />
                 </div>
               ) : (
                 inactiveMemberships.map((membership) => (
@@ -2042,6 +2042,8 @@ export function MyJoinRequestsClient() {
                         stage,
                         agencyName: request.agency_name,
                         standing,
+                        reactivationConsumed:
+                          request.status === "expired" && request.reactivation_accepted_at != null,
                       };
                 });
                 const ambient = composeRecordAmbient({

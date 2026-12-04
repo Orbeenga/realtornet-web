@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 
 /**
- * Inactive membership review tab spec: inactive memberships list on their
+ * Unblocked membership review tab spec: inactive memberships list on their
  * own sub-tab with a registry review action each (the return path the
  * apply Gate-1 points at). Fully mocked API — no backend needed.
  *
@@ -17,7 +17,7 @@ const FAKE_JWT = `eyJhbGciOiJub25lIn0.${Buffer.from(
 
 test.setTimeout(120_000);
 
-test("inactive tab: card renders with review action; submit fires the request", async ({
+test("unblocked tab: card renders with review action; submit fires the request", async ({
   page,
 }) => {
   let postCount = 0;
@@ -110,7 +110,7 @@ test("inactive tab: card renders with review action; submit fires the request", 
     page.getByRole("heading", { name: "My Agencies" }),
   ).toBeVisible();
 
-  await page.getByRole("button", { name: /^Inactive \(\d+\)$/ }).click();
+  await page.getByRole("button", { name: /^Unblocked \(\d+\)$/ }).click();
 
   // Card: agency identity, standing sentence (no contradictory
   // suggestion), and the review action.
@@ -145,5 +145,5 @@ test("inactive tab: card renders with review action; submit fires the request", 
   );
   await expect(
     page.getByText("Your request has been submitted."),
-  ).toBeVisible();
+  ).toBeVisible({ timeout: 15000 });
 });

@@ -765,6 +765,43 @@ assert(
   }) === null,
   "terminal reactivation stage resolves no ambient",
 );
+// Second-expiry rows (lead ruling): a consumed cycle states the closed
+// truth — never pending wording — on both viewers.
+assert(
+  resolvePairAmbient({
+    kind: "reactivation",
+    viewerIsApplicant: true,
+    stage: "agency_requested",
+    agencyName: "Beta",
+    reactivationConsumed: true,
+  })?.text === "Your reactivation request has expired again and is now closed.",
+  "seeker consumed reactivation states closed, not pending",
+);
+assert(
+  resolvePairAmbient({
+    kind: "reactivation",
+    viewerIsApplicant: false,
+    stage: "agency_requested",
+    seekerName: "Zed",
+    reactivationConsumed: true,
+  })?.text === "This reactivation has expired again and is closed.",
+  "agency consumed reactivation states closed, not pending",
+);
+assert(
+  resolvePairAmbient({
+    kind: "reactivation",
+    viewerIsApplicant: true,
+    stage: "agency_requested",
+    agencyName: "Beta",
+  })?.text === "Beta has requested to reactivate your expired application." &&
+    resolvePairAmbient({
+      kind: "reactivation",
+      viewerIsApplicant: false,
+      stage: "agency_requested",
+      seekerName: "Zed",
+    })?.text === "Request is pending a response from Zed.",
+  "unconsumed agency_requested keeps its pending wording (control)",
+);
 assert(
   resolvePairAmbient({ kind: "terminal", viewerIsApplicant: true })?.tone === "neutral" &&
     resolvePairAmbient({ kind: "terminal", viewerIsApplicant: false })?.tone === "neutral",

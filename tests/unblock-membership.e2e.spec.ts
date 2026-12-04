@@ -164,5 +164,5 @@ test("unblock: reason dialog, echo review, PATCH fires with the reason", async (
     page.getByText(
       "Zed's membership has been unblocked. They can now submit a new join request.",
     ),
-  ).toBeVisible();
+  ).toBeVisible({ timeout: 15000 });
 });

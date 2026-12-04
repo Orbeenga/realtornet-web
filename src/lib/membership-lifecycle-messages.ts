@@ -570,6 +570,10 @@ export interface PairAmbientInput {
   reactivatedAt?: string | null;
   expiresAt?: string | null;
   interestAt?: string | null;
+  /** Consumed reactivation cycle (lead ruling): status expired with
+      accepted_at set — expired AGAIN after consent. The agency_requested
+      arm then states the closed truth instead of pending wording. */
+  reactivationConsumed?: boolean;
   decided?: boolean;
   rowKind?: MultipathResolvedKind;
   resolution?: MultipathCopyResolution | null;
@@ -649,7 +653,9 @@ export function resolvePairAmbient(input: PairAmbientInput): { text: string; ton
             base = { text: "Request is pending. Find it in the Pending tab.", tone: "success" };
             break;
           case "agency_requested":
-            base = { text: `${agency} has requested to reactivate your expired application.`, tone: "caution" };
+            base = input.reactivationConsumed === true
+              ? { text: "Your reactivation request has expired again and is now closed.", tone: "neutral" }
+              : { text: `${agency} has requested to reactivate your expired application.`, tone: "caution" };
             break;
           case "seeker_requested":
             base = { text: `Request is pending a response from ${input.agencyName ?? "the agency"}.`, tone: "neutral" };
@@ -667,7 +673,9 @@ export function resolvePairAmbient(input: PairAmbientInput): { text: string; ton
             base = { text: "Request is pending. Approve in Review Requests.", tone: "success" };
             break;
           case "agency_requested":
-            base = { text: `Request is pending a response from ${input.seekerName ?? "the applicant"}.`, tone: "caution" };
+            base = input.reactivationConsumed === true
+              ? { text: "This reactivation has expired again and is closed.", tone: "neutral" }
+              : { text: `Request is pending a response from ${input.seekerName ?? "the applicant"}.`, tone: "caution" };
             break;
           case "seeker_requested":
             base = { text: `${qualifierFor("expired-application")} request from ${seeker} is pending in review requests for a decision.`, tone: "caution" };
