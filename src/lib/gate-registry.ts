@@ -285,6 +285,31 @@ const resolveStandingCheck: Gate1Check = {
   },
 };
 
+/* Blocked-terminal filing check (lead ruling, Phase Q addendum):
+   blocked members file nothing — reconsideration appeals and both
+   reactivation requests refuse pre-dialog ("permanent" means no
+   member-initiated route; the agency may still unblock). Copy composes
+   the locked sentence plus the backend's own unblock pointer per viewer
+   (the suggestion table stays silent for blocked by design). Every
+   other standing passes — only blocked is terminal here. */
+const blockedTerminalCheck: Gate1Check = {
+  id: "blocked-terminal",
+  run: (ctx) => {
+    if (ctx.membershipStatus !== "blocked") {
+      return null;
+    }
+    const name = ctx.counterpartyName.trim() === "" ? undefined : ctx.counterpartyName;
+    const live: LiveStanding = { kind: "known", standing: "blocked" };
+    const sentence = ctx.viewerIsApplicant
+      ? standingSentenceFor(live, { viewerIsApplicant: true, agencyName: name })
+      : standingSentenceFor(live, { viewerIsApplicant: false, seekerName: name });
+    const pointer = ctx.viewerIsApplicant ? "The agency must unblock it first." : "Unblock them first.";
+    return [sentence, pointer]
+      .filter((part): part is string => part != null)
+      .join(" ");
+  },
+};
+
 /* Reapply Gate-1 standing check: the pair's live membership standing
    refuses before anything else (server order: standing, then cooldown,
    then row guards). Active/suspended/blocked/revoked members never reach
@@ -697,7 +722,7 @@ export const GATE_REGISTRY: Record<GateActionKind, ActionGateSpec> = {
     profile: "C",
     hooks: ["useCreateAgencyReviewRequest"],
     endpoint: "POST /api/v1/agencies/{agencyId}/review-requests",
-    gate1: [],
+    gate1: [blockedTerminalCheck],
     steps: [
       fieldsStep([messageField("Message", "Message for the agency owner (required)")]),
       reviewStep("Send request", ["message"]),
@@ -712,7 +737,7 @@ export const GATE_REGISTRY: Record<GateActionKind, ActionGateSpec> = {
     profile: "C",
     hooks: ["useRequestJoinRequestReactivation", "useRequestJoinRequestReactivationAsApplicant"],
     endpoint: "PATCH /api/v1/.../join-requests/{requestId}/request-reactivation/",
-    gate1: [],
+    gate1: [blockedTerminalCheck],
     steps: [confirmStep("Send request")],
     nudgeNoun: "reactivation",
     dialog: true,
@@ -725,7 +750,7 @@ export const GATE_REGISTRY: Record<GateActionKind, ActionGateSpec> = {
     profile: "C",
     hooks: ["useRequestInvitationReactivation"],
     endpoint: "POST /api/v1/agency-invitations/{invitationId}/request-reactivation/",
-    gate1: [invitationReactivationPendingCheck],
+    gate1: [blockedTerminalCheck, invitationReactivationPendingCheck],
     steps: [confirmStep("Send request")],
     nudgeNoun: "reactivation",
     dialog: true,

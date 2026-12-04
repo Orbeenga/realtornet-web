@@ -384,6 +384,10 @@ export function MyJoinRequestsClient() {
         viewerIsApplicant: true,
         counterpartyName: target?.agency_name ?? "the agency",
         includeCooldownCheck: false,
+        membershipStatus:
+          target?.agency_id == null
+            ? null
+            : (memberships.find((m) => m.agency_id === target.agency_id)?.status ?? null),
       };
     },
     invoke: (invitationId) => requestReactivation.mutateAsync(invitationId),
@@ -428,6 +432,10 @@ export function MyJoinRequestsClient() {
         viewerIsApplicant: true,
         counterpartyName: group?.agencyName ?? "the agency",
         includeCooldownCheck: false,
+        membershipStatus:
+          group == null
+            ? null
+            : (memberships.find((m) => m.agency_id === group.agencyId)?.status ?? null),
       };
     },
     invoke: (requestId) =>
@@ -457,6 +465,8 @@ export function MyJoinRequestsClient() {
           viewerIsApplicant: true,
           counterpartyName: group?.agencyName ?? "the agency",
           includeCooldownCheck: false,
+          membershipStatus:
+            memberships.find((m) => m.agency_id === seed.agencyId)?.status ?? null,
         };
       },
       invoke: (seed, values) =>
