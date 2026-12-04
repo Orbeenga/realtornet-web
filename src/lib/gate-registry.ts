@@ -171,7 +171,8 @@ export type GateActionKind =
   | "reactivation_request"
   | "invitation_reactivation_request"
   | "membership_review_request"
-  | "block_membership";
+  | "block_membership"
+  | "unblock_membership";
 
 export interface ActionGateSpec {
   action: GateActionKind;
@@ -756,6 +757,21 @@ export const GATE_REGISTRY: Record<GateActionKind, ActionGateSpec> = {
     destructive: true,
     confirmLabel: "Block agent",
     migrated: true,
+  },
+  unblock_membership: {
+    action: "unblock_membership",
+    profile: "B",
+    hooks: ["useUnblockAgencyMembership"],
+    endpoint: "PATCH /api/v1/agencies/{agencyId}/agents/{membershipId}/unblock",
+    gate1: [],
+    steps: [
+      fieldsStep([reasonField("Reason", "Reason for unblocking (required)")]),
+      reviewStep("Unblock", ["reason"]),
+    ],
+    dialog: true,
+    confirmLabel: "Unblock",
+    migrated: true,
+    note: "Restorative plain-B mirror of reject_join (no intent, no typename): reason stays required per the bespoke predecessor. Caller title carries (no titleTemplate).",
   },
 };
 

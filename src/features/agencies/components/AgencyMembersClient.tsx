@@ -133,11 +133,6 @@ const inviteSchema = z.object({
 type InviteFormValues = z.infer<typeof inviteSchema>;
 type AgencyOwnerTab = "joinRequests" | "reviewRequests" | "agents" | "inactive" | "invitations" | "suspended" | "leftCancelled" | "revoked" | "blocked" | "history";
 type MembershipDecisionAction = "suspend" | "revoke" | "block" | "unblock";
-type PendingMembershipDecision = {
-  action: MembershipDecisionAction;
-  membershipId: number;
-  agentName: string;
-};
 
 /* Registry seed for review-queue decisions. sourceType is non-nullable here:
    the U-033 contract guard in attemptReviewDecision rejects missing
@@ -211,16 +206,6 @@ function isAgentInactive(agent: AgencyAgentRosterMember): boolean {
   const ninetyDaysAgo = Date.now() - 90 * 86_400_000;
   if (agent.last_login) return new Date(agent.last_login).getTime() < ninetyDaysAgo;
   return new Date(agent.created_at).getTime() < ninetyDaysAgo;
-}
-
-function getRequiredDecisionReasonMessage(action: MembershipDecisionAction) {
-  const actionLabels = {
-    suspend: "suspending",
-    revoke: "revoking",
-    block: "blocking",
-    unblock: "unblocking",
-  } as const;
-  return `Enter a reason before ${actionLabels[action]} this agent.`;
 }
 
 function getMembershipDecisionLabel(action: MembershipDecisionAction) {
@@ -490,13 +475,10 @@ function AgencyMemberHistoryGroup({
 export function AgencyMembersClient() {
   const gate = useAgentRoleGate();
   const { user } = useAuth();
-  const [membershipReasons, setMembershipReasons] = useState<Record<number, string>>({});
   const [activeTab, setActiveTab] = useState<AgencyOwnerTab>("joinRequests");
   const [invitationSubTab, setInvitationSubTab] = useState<"pending" | "accepted" | "rejected" | "expired" | "withdrawn">("pending");
   const [requestSubTab, setRequestSubTab] = useState<"pending" | "approved" | "rejected" | "cancelled" | "expired">("pending");
   const [expandedApplicationUserId, setExpandedApplicationUserId] = useState<number | null>(null);
-  const [pendingMembershipDecision, setPendingMembershipDecision] =
-    useState<PendingMembershipDecision | null>(null);
   const [inviteDialogOpen, setInviteDialogOpen] = useState(false);
   const {
     register,
@@ -884,6 +866,14 @@ export function AgencyMembersClient() {
     successToast: (seed) => resolveMembershipDecisionToast("block", seed.agentName),
     errorFallback: "Could not update agent membership.",
   });
+  const unblockGate = useGatedAction<MembershipDecisionSeed>("unblock_membership", {
+    buildContext: () => emptyGate1Context(user?.user_id ?? null),
+    invoke: (seed, values) =>
+      unblockMembership.mutateAsync({ membershipId: seed.membershipId, payload: { reason: values.reason } }),
+    title: getMembershipDecisionLabel("unblock"),
+    successToast: (seed) => resolveMembershipDecisionToast("unblock", seed.agentName),
+    errorFallback: "Could not update agent membership.",
+  });
 
 
 
@@ -922,32 +912,8 @@ export function AgencyMembersClient() {
     }
   };
 
-  // Suspend/revoke/block run through suspendGate/revokeGate/blockGate
-  // (registry step 3) — no bespoke handler. Unblock keeps its handler
-  // below (queued as Profile B); restore deleted per U.9.3.
-
-  const handleUnblockMembership = async (membershipId: number, agentName: string) => {
-    const reason = membershipReasons[membershipId]?.trim();
-    if (!reason) {
-      notify.error(getRequiredDecisionReasonMessage("unblock"));
-      return;
-    }
-    try {
-      await unblockMembership.mutateAsync({ membershipId, payload: { reason } });
-      notify.success(resolveMembershipDecisionToast("unblock", agentName));
-      setMembershipReasons((current) => {
-        const next = { ...current };
-        delete next[membershipId];
-        return next;
-      });
-    } catch (error) {
-      const message =
-        error instanceof ApiError && typeof error.detail === "string"
-          ? error.detail
-          : "Could not unblock agent.";
-      notify.error(message);
-    }
-  };
+  // Roster lifecycle decisions run through gates (U-052 step 3 + unblock
+  // migration) — no bespoke handler. Restore deleted per U.9.3.
 
   const handleReactivateInvitation = async (invitationId: number) => {
     try {
@@ -984,17 +950,6 @@ export function AgencyMembersClient() {
     successToast: "Reactivation requested — applicant will be notified.",
     errorFallback: "Could not request reactivation.",
   });
-
-  /* Bespoke dialog now serves unblock only (queued as Profile B);
-     suspend/revoke/block run through gates. Restore deleted per U.9.3 —
-     reinstatement flows through Review Requests only. */
-  const handleConfirmMembershipDecision = async () => {
-    if (!pendingMembershipDecision) return;
-    if (pendingMembershipDecision.action === "unblock") {
-      await handleUnblockMembership(pendingMembershipDecision.membershipId, pendingMembershipDecision.agentName);
-    }
-    setPendingMembershipDecision(null);
-  };
 
   // Review decisions run through acceptReviewGate/declineReviewGate
   // (registry step 2) — no bespoke handler.
@@ -1135,13 +1090,6 @@ export function AgencyMembersClient() {
        (same derived set the tab renders). Not a hardcoded value. */
     history: historyMembers.length,
   };
-  const pendingDecisionReason = pendingMembershipDecision
-    ? membershipReasons[pendingMembershipDecision.membershipId]?.trim()
-    : "";
-  const isPendingDecisionSubmitting = pendingMembershipDecision
-    ? pendingMembershipDecision.action === "unblock" && unblockMembership.isPending
-    : false;
-
   return (
     <div className="space-y-6">
       <div>
@@ -2864,8 +2812,8 @@ export function AgencyMembersClient() {
                         <Button type="button" size="sm"
                           loading={unblockMembership.isPending && unblockMembership.variables?.membershipId === agent.membership_id}
                           onClick={() =>
-                            setPendingMembershipDecision({
-                              action: "unblock", membershipId: agent.membership_id,
+                            unblockGate.attempt({
+                              membershipId: agent.membership_id,
                               agentName: agent.display_name || agent.company_name || "this agent",
                             })
                           }
@@ -2927,53 +2875,7 @@ export function AgencyMembersClient() {
         </Card>
       ) : null}
 
-      {/* Unblock only (queued as Profile B); suspend/revoke/block run
-          through gates below. Restore deleted per U.9.3. */}
-      <Dialog
-        open={Boolean(pendingMembershipDecision)}
-        onOpenChange={(open) => { if (!open) setPendingMembershipDecision(null); }}
-      >
-        <DialogContent finalFocus={false}>
-          <DialogHeader>
-            <DialogTitle>
-              {pendingMembershipDecision
-                ? getMembershipDecisionLabel(pendingMembershipDecision.action)
-                : "Confirm membership decision"}
-            </DialogTitle>
-            <DialogDescription>
-              {pendingMembershipDecision
-                ? `Confirm this action for ${pendingMembershipDecision.agentName}. A reason is required and will be visible in membership history.`
-                : "Confirm this membership decision."}
-            </DialogDescription>
-          </DialogHeader>
-          {pendingMembershipDecision ? (
-            <Input
-              label="Reason" placeholder="Required reason for this decision"
-              value={membershipReasons[pendingMembershipDecision.membershipId] ?? ""}
-              onChange={(event) =>
-                setMembershipReasons((current) => ({
-                  ...current,
-                  [pendingMembershipDecision.membershipId]: event.target.value,
-                }))
-              }
-            />
-          ) : null}
-          <DialogFooter>
-            <DialogClose render={<Button type="button" variant="secondary" />}>Cancel</DialogClose>
-            <Button
-              type="button"
-              variant="primary"
-              loading={isPendingDecisionSubmitting}
-              disabled={!pendingDecisionReason}
-              onClick={() => void handleConfirmMembershipDecision()}
-            >
-              {pendingMembershipDecision ? getMembershipDecisionLabel(pendingMembershipDecision.action) : "Confirm"}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-
-      {/* Registry-driven lifecycle decisions (U-052 step 3). Seed-dependent
+      {/* Registry-driven lifecycle decisions (U-052 step 3 + unblock). Seed-dependent
           copy computes here from gate.seed (TDZ note in useGatedAction);
           block's typename target MUST be overridden (hook passes "" for the
           function form, which is submit-only). */}
@@ -3013,6 +2915,15 @@ export function AgencyMembersClient() {
               }
         }
         typenameTarget={blockGate.seed?.agentName ?? ""}
+      />
+      <ConfirmDestructiveDialog
+        {...unblockGate.dialogProps}
+        tokens={{}}
+        description={
+          unblockGate.seed === null
+            ? undefined
+            : `Confirm this action for ${unblockGate.seed.agentName}. A reason is required and will be visible in membership history.`
+        }
       />
 
       {/* Registry-driven plain confirms (U-052 step 4). */}

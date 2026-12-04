@@ -202,7 +202,6 @@ const UNGATED_ALLOWLIST: Record<string, string> = {
   useReactivateInvitation: "decision-side of invitation reactivation; profile unassigned in U-052",
   // Membership consent + restorative (profiles unassigned in U-052).
   useRejectJoinRequestReactivation: "seeker consent reject carries no reason ({requestId} only); profile unassigned in U-052",
-  useUnblockAgencyMembership: "restorative; Profile A candidate",
   // Dedicated forms owning their own validation (not gate dialogs).
   useUpdateAgencyProfile: "settings form CRUD, ungated",
   useTransferOwnership: "dedicated multi-field form (new owner + reason + demote flag); owns its validation",
@@ -320,7 +319,7 @@ for (const name of REGISTRY_HOOK_NAMES) {
 /* ------------------------------------------------------------------ */
 
 const specs = Object.values(GATE_REGISTRY);
-assert(specs.length === 22, `registry holds 22 actions (found ${specs.length})`);
+assert(specs.length === 23, `registry holds 23 actions (found ${specs.length})`);
 
 const stepIds = (spec: (typeof specs)[number]) => spec.steps.map((s) => s.id).join(",");
 const SEVERE = new Set(["block_membership", "revoke_membership", "suspend_membership"]);
@@ -623,12 +622,13 @@ for (const action of [
   "invitation_reactivation_reject",
   "membership_review_request",
   "apply",
+  "unblock_membership",
 ] as GateActionKind[]) {
   assert(migrated.includes(action), `migrated: ${action}`);
 }
 assert(
-  migrated.length === 21,
-  `exactly 21 migrated actions (found ${migrated.length}) — flip flags only at their migration step`,
+  migrated.length === 22,
+  `exactly 22 migrated actions (found ${migrated.length}) — flip flags only at their migration step`,
 );
 assert(
   GATE_REGISTRY.apply.migrated === true &&
@@ -641,6 +641,40 @@ for (const spec of specs) {
   }
 }
 assert(GATE_REGISTRY.apply.dialog === false, "apply: form owns UI, no dialog");
+/* Unblock migration (Profile B, restorative): reason-final steps, no
+   bespoke dialog or handler left on the agency client. */
+{
+  const spec = GATE_REGISTRY.unblock_membership;
+  assert(
+    spec.profile === "B" &&
+      spec.steps.length === 2 &&
+      spec.steps[0].id === "fields" &&
+      spec.steps[0].fields.length === 1 &&
+      spec.steps[0].fields[0].kind === "reason" &&
+      spec.steps[0].fields[0].required === true &&
+      spec.steps[1].id === "review" &&
+      spec.steps[1].echo?.includes("reason") === true &&
+      spec.confirmLabel === "Unblock" &&
+      spec.destructive !== true,
+    "unblock: Profile B reason-final shape, restorative (no destructive flag)",
+  );
+  const agencySource = readFileSync(
+    join(process.cwd(), "src", "features", "agencies", "components", "AgencyMembersClient.tsx"),
+    "utf8",
+  );
+  assert(
+    agencySource.includes('useGatedAction<MembershipDecisionSeed>("unblock_membership"') &&
+      agencySource.includes("unblockGate.attempt({") &&
+      agencySource.includes("{...unblockGate.dialogProps}"),
+    "unblock gate instance, trigger, and dialog render wired",
+  );
+  assert(
+    !agencySource.includes("setPendingMembershipDecision") &&
+      !agencySource.includes("handleUnblockMembership") &&
+      !agencySource.includes("membershipReasons"),
+    "unblock bespoke dialog, handler, and reason state deleted",
+  );
+}
 
 /* ------------------------------------------------------------------ */
 /* Gate-2 validation                                                   */
