@@ -1,9 +1,10 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 
 /**
- * Join-form false-success regression (Task A): the success screen must be
- * gated on the real mutation, and the confirm dialog must stay mounted
- * until Proceed fires the request. Fully mocked API — no backend needed.
+ * Join-form regression specs (Tasks A + apply Gate-1 item 1): the success
+ * screen must be gated on the real mutation with the confirm dialog staying
+ * mounted until Proceed fires the request; and an existing membership row
+ * must refuse pre-dialog with standing guidance. Fully mocked API.
  *
  * Run: E2E_BASE_URL=http://localhost:3100 pnpm exec playwright test tests/join-request-proceed.e2e.spec.ts
  * (with `pnpm dev --port 3100` running; the spec intercepts every /api/v1 call)
@@ -21,11 +22,19 @@ const FAKE_JWT = `eyJhbGciOiJub25lIn0.${Buffer.from(
 
 test.setTimeout(120_000);
 
-test("join form: dialog stays up on submit, Proceed fires the request, then success", async ({
-  page,
-}) => {
-  let postCount = 0;
-  let postBody: Record<string, unknown> | null = null;
+interface MockState {
+  postCount: number;
+  postBody: unknown;
+}
+
+async function setupJoinFormMocks(
+  page: Page,
+  opts: {
+    memberships?: Array<Record<string, unknown>>;
+    postStatus?: 201 | 400;
+  },
+): Promise<MockState> {
+  const state: MockState = { postCount: 0, postBody: null };
 
   await page.addInitScript((token) => {
     window.localStorage.setItem("rn_token", token);
@@ -77,9 +86,33 @@ test("join form: dialog stays up on submit, Proceed fires the request, then succ
       });
       return;
     }
+    if (method === "GET" && path === "/api/v1/agency-memberships/mine/") {
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify(opts.memberships ?? []),
+      });
+      return;
+    }
     if (method === "POST" && path === `/api/v1/agencies/${AGENCY_ID}/join-request`) {
-      postCount += 1;
-      postBody = request.postDataJSON() as Record<string, unknown>;
+      state.postCount += 1;
+      state.postBody = request.postDataJSON() as Record<string, unknown>;
+      if (opts.postStatus === 400) {
+        // Stale-view race: created elsewhere after load (production
+        // capital-Detail envelope shape).
+        await route.fulfill({
+          status: 400,
+          contentType: "application/json",
+          body: JSON.stringify({
+            Detail: {
+              code: "pending_exists",
+              kind: "join_request",
+              message: "Pending join request already exists for this agency",
+            },
+          }),
+        });
+        return;
+      }
       await route.fulfill({
         status: 201,
         contentType: "application/json",
@@ -96,18 +129,29 @@ test("join form: dialog stays up on submit, Proceed fires the request, then succ
     await route.abort();
   });
 
-  await page.goto(`${BASE_URL}/agencies/${AGENCY_ID}/join`);
-  await expect(
-    page.getByRole("heading", { name: "Request to Join as Agent" }),
-  ).toBeVisible();
+  return state;
+}
 
+async function fillJoinForm(page: Page) {
   await page.getByLabel("Full name").fill("Probe Seeker");
   await page.getByLabel("Email").fill("probe@example.com");
   await page.getByLabel("Phone number").fill("+2348000000000");
   await page
     .getByLabel("Cover note")
     .fill("I cover Lagos mainland and island with five years experience.");
+}
 
+test("join form: dialog stays up on submit, Proceed fires the request, then success", async ({
+  page,
+}) => {
+  const state = await setupJoinFormMocks(page, { memberships: [] });
+
+  await page.goto(`${BASE_URL}/agencies/${AGENCY_ID}/join`);
+  await expect(
+    page.getByRole("heading", { name: "Request to Join as Agent" }),
+  ).toBeVisible();
+
+  await fillJoinForm(page);
   await page.getByRole("button", { name: "Submit request" }).click();
 
   // The dialog must stay mounted: success before Proceed is the false
@@ -117,7 +161,7 @@ test("join form: dialog stays up on submit, Proceed fires the request, then succ
   await expect(
     page.getByRole("heading", { name: "Request submitted" }),
   ).toHaveCount(0);
-  expect(postCount).toBe(0);
+  expect(state.postCount).toBe(0);
 
   const [fired] = await Promise.all([
     page.waitForRequest(`**/api/v1/agencies/${AGENCY_ID}/join-request`),
@@ -125,12 +169,68 @@ test("join form: dialog stays up on submit, Proceed fires the request, then succ
   ]);
 
   expect(fired.method()).toBe("POST");
-  expect(postCount).toBe(1);
-  const body = postBody as unknown as Record<string, unknown>;
+  expect(state.postCount).toBe(1);
+  const body = state.postBody as unknown as Record<string, unknown>;
   expect(String(body?.cover_note ?? "")).toContain("Lagos mainland");
 
   await expect(
     page.getByRole("heading", { name: "Request submitted" }),
   ).toBeVisible();
   await expect(page.getByRole("dialog")).toHaveCount(0);
+});
+
+test("join form: active membership refuses pre-dialog with standing guidance", async ({
+  page,
+}) => {
+  const state = await setupJoinFormMocks(page, {
+    memberships: [
+      { membership_id: 5, agency_id: 9, user_id: 9001, status: "active" },
+    ],
+  });
+
+  await page.goto(`${BASE_URL}/agencies/${AGENCY_ID}/join`);
+  await expect(
+    page.getByRole("heading", { name: "Request to Join as Agent" }),
+  ).toBeVisible();
+
+  await fillJoinForm(page);
+  await page.getByRole("button", { name: "Submit request" }).click();
+
+  // Gate-1 refuses before the dialog: standing toast, no dialog, no POST.
+  await expect(
+    page.getByText("You are already an active member of Probe Agency."),
+  ).toBeVisible();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  expect(state.postCount).toBe(0);
+  await expect(
+    page.getByRole("heading", { name: "Request to Join as Agent" }),
+  ).toBeVisible();
+});
+
+test("join form: stale duplicate maps to the Gate-1 toast, not a generic error", async ({
+  page,
+}) => {
+  const state = await setupJoinFormMocks(page, {
+    memberships: [],
+    postStatus: 400,
+  });
+
+  await page.goto(`${BASE_URL}/agencies/${AGENCY_ID}/join`);
+  await expect(
+    page.getByRole("heading", { name: "Request to Join as Agent" }),
+  ).toBeVisible();
+
+  await fillJoinForm(page);
+  await page.getByRole("button", { name: "Submit request" }).click();
+  await expect(page.getByRole("dialog")).toBeVisible();
+
+  await page.getByRole("button", { name: "Proceed" }).click();
+
+  expect(state.postCount).toBe(1);
+  await expect(
+    page.getByText("You already have a pending application with Probe Agency."),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: "Request submitted" }),
+  ).toHaveCount(0);
 });

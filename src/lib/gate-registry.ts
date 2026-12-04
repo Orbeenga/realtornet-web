@@ -284,6 +284,46 @@ const reapplyStandingCheck: Gate1Check = {
   },
 };
 
+/* Fresh-apply Gate-1 standing check: the create endpoint refuses ANY
+   existing membership row (active 409 affiliated; blocked 403; anything
+   else 409 review-instead), so unlike reapply there is no return-path
+   pass set — only none/unknown pass (no row, or no signal with the
+   server deciding). Copy composes the locked standing vocabulary; the
+   active line reuses the reapply sentence verbatim (same situation).
+   Two deviations are deliberate: blocked takes the backend's own
+   applicant pointer (the suggestion table stays silent for blocked by
+   design), and inactive reads a tab-less "review instead" (no Inactive
+   tab exists to point at — lead ruling owed on where that review
+   happens; the toast must not invent a destination). */
+const applyStandingCheck: Gate1Check = {
+  id: "apply-standing",
+  run: (ctx) => {
+    const standing = ctx.membershipStatus;
+    if (standing == null) {
+      return null;
+    }
+    const agencyName = ctx.counterpartyName.trim() === "" ? undefined : ctx.counterpartyName;
+    if (standing === "active") {
+      return `You are already an active member of ${agencyName ?? "this agency"}.`;
+    }
+    const live: LiveStanding = { kind: "known", standing };
+    const sentence = standingSentenceFor(live, { viewerIsApplicant: true, agencyName });
+    if (standing === "blocked") {
+      return [sentence, "The agency must unblock it first."]
+        .filter((part): part is string => part != null)
+        .join(" ");
+    }
+    if (standing === "inactive") {
+      return [sentence, "Submit a review request instead."]
+        .filter((part): part is string => part != null)
+        .join(" ");
+    }
+    return [sentence, standingSuggestionFor(live, true)]
+      .filter((part): part is string => part != null)
+      .join(" ");
+  },
+};
+
 const messageField = (label: string, placeholder: string): GateFieldSpec => ({
   kind: "message",
   label,
@@ -612,12 +652,12 @@ export const GATE_REGISTRY: Record<GateActionKind, ActionGateSpec> = {
     profile: "C",
     hooks: ["useCreateAgencyJoinRequest"],
     endpoint: "POST /api/v1/agencies/{agencyId}/join-request",
-    gate1: [],
+    gate1: [applyStandingCheck],
     steps: [],
     dialog: false,
     confirmLabel: "Submit application",
-    migrated: false,
-    note: "Form owns its UI (no dialog). Profile C per lead classification; local Gate-1 predicate and blocked copy still owed — the server 400/pending_exists backstop is authoritative until then.",
+    migrated: true,
+    note: "Form owns its UI (no dialog): AgencyJoinRequestForm runs this Gate-1 pre-submit and toasts on block (dialog never opens). Standing-only — pending/appealable guards stay server-side until ruled.",
   },
   reapply: {
     action: "reapply",

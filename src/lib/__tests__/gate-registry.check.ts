@@ -622,16 +622,18 @@ for (const action of [
   "invitation_reactivation_accept",
   "invitation_reactivation_reject",
   "membership_review_request",
+  "apply",
 ] as GateActionKind[]) {
   assert(migrated.includes(action), `migrated: ${action}`);
 }
 assert(
-  migrated.length === 20,
-  `exactly 20 migrated actions (found ${migrated.length}) — flip flags only at their migration step`,
+  migrated.length === 21,
+  `exactly 21 migrated actions (found ${migrated.length}) — flip flags only at their migration step`,
 );
 assert(
-  GATE_REGISTRY.apply.migrated === false,
-  "apply stays unmigrated until its Gate-1 predicate is ruled",
+  GATE_REGISTRY.apply.migrated === true &&
+    GATE_REGISTRY.apply.gate1.map((c) => c.id).join(",") === "apply-standing",
+  "apply runs its Gate-1 standing predicate pre-submit (form-owned UI, no dialog)",
 );
 for (const spec of specs) {
   if (spec.profile === "C" && spec.dialog && spec.migrated) {
@@ -751,8 +753,9 @@ for (const spec of specs.filter((s) => s.profile === "C" && s.migrated)) {
   }
 }
 assert(
-  resolveStaleViewToast(GATE_REGISTRY.apply, "join_request", "Acme", true) === null,
-  "stale-view: unmigrated apply falls back to server-verbatim",
+  resolveStaleViewToast(GATE_REGISTRY.apply, "join_request", "Acme", true) ===
+    "You already have a pending application with Acme.",
+  "stale-view: migrated apply maps the duplicate to its Gate-1 toast",
 );
 
 /* Invitation Gate-1 same-kind check (target-only; the UI hides the button
@@ -898,6 +901,55 @@ assert(
     "Gate 1: standing wins over pending on reapply (server order)",
   );
 }
+/* Fresh-apply Gate-1 standing check: the create endpoint refuses ANY
+   membership row, so only none/unknown pass. Spec-covered (the form
+   toasts pre-dialog); the e2e spec covers the active-refuse click. */
+{
+  const spec = GATE_REGISTRY.apply;
+  const base: Gate1Context = {
+    joinRequests: [],
+    invitations: [],
+    reviewRequests: [],
+    viewerUserId: 1,
+    viewerIsApplicant: true,
+    counterpartyName: "Acme",
+    includeCooldownCheck: false,
+  };
+  assert(
+    runGate1Checks(spec, { ...base, membershipStatus: "active" }) ===
+      "You are already an active member of Acme." &&
+      runGate1Checks(spec, { ...base, membershipStatus: "revoked" }) ===
+        "Your membership with Acme is currently revoked. You can request a review from the Revoked tab." &&
+      runGate1Checks(spec, { ...base, membershipStatus: "suspended" }) ===
+        "Your membership with Acme is currently suspended. You can appeal from the Suspended tab." &&
+      runGate1Checks(spec, { ...base, membershipStatus: "left" }) ===
+        "You have left Acme. You can rejoin from the Left tab.",
+    "Gate 1: apply refuses active/revoked/suspended/left with standing copy",
+  );
+  assert(
+    runGate1Checks(spec, { ...base, membershipStatus: "blocked" }) ===
+      "Your membership with Acme is currently blocked. The agency must unblock it first." &&
+      runGate1Checks(spec, { ...base, membershipStatus: "inactive" }) ===
+        "Your membership with Acme is currently inactive. Submit a review request instead.",
+    "Gate 1: apply blocked/inactive carry their own pointers (no invented destination)",
+  );
+  assert(
+    runGate1Checks(spec, { ...base, membershipStatus: null }) === null &&
+      runGate1Checks(spec, base) === null,
+    "Gate 1: apply passes none/unknown standing (server decides)",
+  );
+}
+// Structural: the form actually runs the apply spec pre-submit.
+const applyFormSource = readFileSync(
+  join(process.cwd(), "src", "features", "agencies", "components", "AgencyJoinRequestForm.tsx"),
+  "utf8",
+);
+assert(
+  applyFormSource.includes('resolveActionSpec("apply")') &&
+    applyFormSource.includes("runGate1Checks(") &&
+    applyFormSource.includes("useMyAgencyMemberships"),
+  "apply form runs the registry Gate-1 with live membership standing",
+);
 assert(
   resolveStaleViewToast(GATE_REGISTRY.cancel_join, "join_request", "Acme", true) === null,
   "stale-view: non-C actions fall back to server-verbatim",
