@@ -5,7 +5,7 @@ import { useState } from "react";
 import { Badge, Button, Card, CardBody, EmptyState, ErrorState, LoadingState } from "@/components";
 import { normalizeAppRole } from "@/features/auth/navigation";
 import { useGatedAction } from "@/hooks/useGatedAction";
-import { emptyGate1Context, type GateFieldValues } from "@/lib/gate-registry";
+import { emptyGate1Context, pendingExistsMessage, type GateFieldValues } from "@/lib/gate-registry";
 import { useAuth } from "@/features/auth/AuthContext";
 import { AgencyDirectoryClient } from "@/features/agencies/components/AgencyDirectoryClient";
 import { MembershipTimeline, PairAmbientText, resolveAgencyHref, TimelineHeader } from "@/features/agencies/components/MembershipHistoryList";
@@ -291,7 +291,18 @@ export function MyJoinRequestsClient() {
   // Registry Profile A with optional note (U-053): confirm + note on one
   // dialog, no gate. Blank note sends no body (backend backward compat).
   const inviteAcceptGate = useGatedAction<number>("invitation_accept", {
-    buildContext: () => emptyGate1Context(user?.user_id ?? null, true),
+    buildContext: (invitationId) => {
+      const target = invitations.find((i) => i.invitation_id === invitationId);
+      const agencyId = target?.agency_id;
+      return {
+        ...emptyGate1Context(user?.user_id ?? null, true),
+        membershipStatus:
+          agencyId == null
+            ? null
+            : (memberships.find((m) => m.agency_id === agencyId)?.status ?? null),
+        counterpartyName: target?.agency_name ?? "the agency",
+      };
+    },
     invoke: (invitationId, values) => {
       const note = values.note.trim();
       return acceptInvitation.mutateAsync(
@@ -323,7 +334,18 @@ export function MyJoinRequestsClient() {
   // agency-requested expired reactivation (seeker Pending merge). Single
   // act to membership; blank note sends no body (backend backward compat).
   const acceptInvitationReactivationGate = useGatedAction<number>("invitation_reactivation_accept", {
-    buildContext: () => emptyGate1Context(user?.user_id ?? null, true),
+    buildContext: (invitationId) => {
+      const target = invitations.find((i) => i.invitation_id === invitationId);
+      const agencyId = target?.agency_id;
+      return {
+        ...emptyGate1Context(user?.user_id ?? null, true),
+        membershipStatus:
+          agencyId == null
+            ? null
+            : (memberships.find((m) => m.agency_id === agencyId)?.status ?? null),
+        counterpartyName: target?.agency_name ?? "the agency",
+      };
+    },
     invoke: (invitationId, values) => {
       const note = values.note.trim();
       return acceptInvitationReactivation.mutateAsync(
@@ -478,18 +500,12 @@ export function MyJoinRequestsClient() {
       membershipId: seed.membershipId,
       reason: values.message,
     });
-  const mapMembershipReviewError = (error: unknown): string | null => {
-    const detail = error instanceof ApiError ? error.detail : null;
-    const text = typeof detail === "string" ? detail.toLowerCase() : "";
-    if (
-      error instanceof ApiError &&
-      (error.status === 409 || error.status === 400) &&
-      (text.includes("pending") || text.includes("already"))
-    ) {
-      return "Review request already submitted - waiting for agency response.";
-    }
-    return null;
-  };
+  // Structured-envelope passthrough (the 409/400 substring sniff is dead —
+  // the endpoint emits pending_exists with destination-naming messages).
+  // Reads the envelope, never string-matches; the kind noun would misname
+  // these emits, so no stale-view noun mapping either.
+  const mapMembershipReviewError = (error: unknown): string | null =>
+    pendingExistsMessage(error);
   const membershipReviewGate = useGatedAction<MembershipReviewSeed>("membership_review_request", {
     buildContext: buildMembershipReviewContext,
     invoke: invokeMembershipReviewRequest,

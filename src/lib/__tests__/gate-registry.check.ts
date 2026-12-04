@@ -26,6 +26,7 @@ import {
   extractPendingExists,
   GATE_REGISTRY,
   KNOWN_COPY_TOKENS,
+  pendingExistsMessage,
   REGISTRY_HOOK_NAMES,
   resolveCopyTemplate,
   resolveStaleViewToast,
@@ -983,6 +984,123 @@ assert(
     applyFormSource.includes("runGate1Checks(") &&
     applyFormSource.includes("useMyAgencyMemberships"),
   "apply form runs the registry Gate-1 with live membership standing",
+);
+/* Resolve-time standing (item 4): approve/accept refuse revoked/suspended/
+   blocked pairs pre-dialog, both viewers, with the locked sentence plus
+   the return-path suggestion; blocked takes the backend's own unblock
+   pointer per viewer. Everything else (including active) passes. */
+{
+  const agencyBase: Gate1Context = {
+    joinRequests: [],
+    invitations: [],
+    reviewRequests: [],
+    viewerUserId: 2,
+    viewerIsApplicant: false,
+    counterpartyName: "Zed",
+    includeCooldownCheck: false,
+  };
+  const seekerBase: Gate1Context = {
+    joinRequests: [],
+    invitations: [],
+    reviewRequests: [],
+    viewerUserId: 7,
+    viewerIsApplicant: true,
+    counterpartyName: "Acme",
+    includeCooldownCheck: false,
+  };
+  for (const action of [
+    "approve_join",
+    "accept_review",
+    "invitation_accept",
+    "invitation_reactivation_accept",
+  ] as GateActionKind[]) {
+    assert(
+      GATE_REGISTRY[action].gate1.map((c) => c.id).join(",") === "resolve-standing",
+      `${action} runs the resolve-standing Gate-1`,
+    );
+  }
+  const spec = GATE_REGISTRY.approve_join;
+  assert(
+    runGate1Checks(spec, { ...agencyBase, membershipStatus: "revoked" }) ===
+      "Zed is currently revoked. They can request a review." &&
+      runGate1Checks(spec, { ...agencyBase, membershipStatus: "suspended" }) ===
+        "Zed is currently suspended. They can appeal." &&
+      runGate1Checks(spec, { ...agencyBase, membershipStatus: "blocked" }) ===
+        "Zed is currently blocked. Unblock them first.",
+    "Gate 1: resolve refuses revoked/suspended/blocked for the agency viewer",
+  );
+  assert(
+    runGate1Checks(spec, { ...seekerBase, membershipStatus: "revoked" }) ===
+      "Your membership with Acme is currently revoked. You can request a review from the Revoked tab." &&
+      runGate1Checks(spec, { ...seekerBase, membershipStatus: "suspended" }) ===
+        "Your membership with Acme is currently suspended. You can appeal from the Suspended tab." &&
+      runGate1Checks(spec, { ...seekerBase, membershipStatus: "blocked" }) ===
+        "Your membership with Acme is currently blocked. The agency must unblock it first.",
+    "Gate 1: resolve refuses revoked/suspended/blocked for the applicant viewer",
+  );
+  assert(
+    runGate1Checks(spec, { ...agencyBase, membershipStatus: "active" }) === null &&
+      runGate1Checks(spec, { ...agencyBase, membershipStatus: "left" }) === null &&
+      runGate1Checks(spec, { ...agencyBase, membershipStatus: "inactive" }) === null &&
+      runGate1Checks(spec, { ...agencyBase, membershipStatus: null }) === null &&
+      runGate1Checks(spec, agencyBase) === null,
+    "Gate 1: resolve passes active/left/inactive/none/unknown (return path open)",
+  );
+}
+// Structural: the four resolve gates wire live pair standing; the queue
+// accept passes membership-review rows (the return path itself).
+{
+  const agencySource = readFileSync(
+    join(process.cwd(), "src", "features", "agencies", "components", "AgencyMembersClient.tsx"),
+    "utf8",
+  );
+  const seekerSource = readFileSync(
+    join(process.cwd(), "src", "features", "agencies", "components", "MyJoinRequestsClient.tsx"),
+    "utf8",
+  );
+  const approveStart = agencySource.indexOf('("approve_join", {');
+  const approveEnd = agencySource.indexOf('("reject_join", {', approveStart);
+  assert(
+    approveStart !== -1 &&
+      approveEnd > approveStart &&
+      agencySource.slice(approveStart, approveEnd).includes("membershipStatus:"),
+    "approve gate builds context with live roster standing",
+  );
+  assert(
+    agencySource.includes("agents.find((a) => a.user_id === seed.userId)?.membership_status") &&
+      agencySource.includes('seed.sourceType === "membership_review_request"'),
+    "queue accept resolves standing per row and passes membership-review rows",
+  );
+  const inviteAcceptStart = seekerSource.indexOf('("invitation_accept", {');
+  const inviteAcceptEnd = seekerSource.indexOf('("invitation_reject", {', inviteAcceptStart);
+  const inviteReactivationStart = seekerSource.indexOf('("invitation_reactivation_accept", {');
+  const inviteReactivationEnd = seekerSource.indexOf(
+    '("invitation_reactivation_reject", {',
+    inviteReactivationStart,
+  );
+  assert(
+    inviteAcceptStart !== -1 &&
+      inviteAcceptEnd > inviteAcceptStart &&
+      seekerSource.slice(inviteAcceptStart, inviteAcceptEnd).includes("membershipStatus:") &&
+      inviteReactivationStart !== -1 &&
+      inviteReactivationEnd > inviteReactivationStart &&
+      seekerSource.slice(inviteReactivationStart, inviteReactivationEnd).includes("membershipStatus:"),
+    "both invitation-accept gates resolve standing from own memberships",
+  );
+  assert(
+    !seekerSource.includes('text.includes("pending")') &&
+      !seekerSource.includes("409/400 pending-sniff"),
+    "membership-review string sniff is gone (envelope reads only)",
+  );
+}
+// Envelope message reader: signal message passes through; anything else null.
+assert(
+  pendingExistsMessage(new ApiError(400, { Detail: { code: "pending_exists", kind: "invitation", message: "Withdrawn row; reactivate instead." } })) ===
+    "Withdrawn row; reactivate instead." &&
+    pendingExistsMessage(new ApiError(400, "plain string")) === null &&
+    pendingExistsMessage(new ApiError(400, { Detail: { code: "pending_exists", kind: "invitation", message: "" } })) === null &&
+    pendingExistsMessage(new Error("boom")) === null,
+  "pendingExistsMessage passes the envelope sentence, null otherwise",
 );
 assert(
   resolveStaleViewToast(GATE_REGISTRY.cancel_join, "join_request", "Acme", true) === null,

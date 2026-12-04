@@ -254,6 +254,38 @@ const membershipReviewPendingCheck: Gate1Check = {
       : null,
 };
 
+/* Resolve-time standing check (item 4): approving a join row or accepting
+   an invitation refuses revoked/suspended/blocked pairs pre-dialog (the
+   server's resolve guard, mirrored — resolution must not silently restore
+   past a return path). Copy composes the locked sentence + suggestion per
+   viewer; blocked takes the backend's own unblock pointer per viewer (the
+   suggestion table stays silent for blocked by design). Left/none/inactive/
+   active/unknown pass — the return path stays open and missing signal
+   defers to the server. */
+const resolveStandingCheck: Gate1Check = {
+  id: "resolve-standing",
+  run: (ctx) => {
+    const standing = ctx.membershipStatus;
+    if (standing !== "revoked" && standing !== "suspended" && standing !== "blocked") {
+      return null;
+    }
+    const name = ctx.counterpartyName.trim() === "" ? undefined : ctx.counterpartyName;
+    const live: LiveStanding = { kind: "known", standing };
+    const sentence = ctx.viewerIsApplicant
+      ? standingSentenceFor(live, { viewerIsApplicant: true, agencyName: name })
+      : standingSentenceFor(live, { viewerIsApplicant: false, seekerName: name });
+    if (standing === "blocked") {
+      const pointer = ctx.viewerIsApplicant ? "The agency must unblock it first." : "Unblock them first.";
+      return [sentence, pointer]
+        .filter((part): part is string => part != null)
+        .join(" ");
+    }
+    return [sentence, standingSuggestionFor(live, ctx.viewerIsApplicant)]
+      .filter((part): part is string => part != null)
+      .join(" ");
+  },
+};
+
 /* Reapply Gate-1 standing check: the pair's live membership standing
    refuses before anything else (server order: standing, then cooldown,
    then row guards). Active/suspended/blocked/revoked members never reach
@@ -398,7 +430,7 @@ export const GATE_REGISTRY: Record<GateActionKind, ActionGateSpec> = {
     profile: "A",
     hooks: ["useApproveAgencyJoinRequest"],
     endpoint: "PATCH /api/v1/agencies/{agencyId}/join-requests/{requestId}/approve",
-    gate1: [],
+    gate1: [resolveStandingCheck],
     steps: [confirmStep("Approve", [], "Confirm membership for {name}.")],
     dialog: true,
     confirmLabel: "Approve",
@@ -410,7 +442,7 @@ export const GATE_REGISTRY: Record<GateActionKind, ActionGateSpec> = {
     profile: "A",
     hooks: ["useAcceptAgencyReviewRequest"],
     endpoint: "PATCH /api/v1/agencies/{agencyId}/review-requests/{requestId}/accept",
-    gate1: [],
+    gate1: [resolveStandingCheck],
     steps: [
       {
         id: "confirm",
@@ -445,7 +477,7 @@ export const GATE_REGISTRY: Record<GateActionKind, ActionGateSpec> = {
     profile: "A",
     hooks: ["useAcceptAgencyInvitation"],
     endpoint: "PATCH /api/v1/agency-invitations/{invitationId}/accept/",
-    gate1: [],
+    gate1: [resolveStandingCheck],
     steps: [confirmStep("Accept", [noteField], "Accept the invitation from {agency}?")],
     dialog: true,
     confirmLabel: "Accept",
@@ -484,7 +516,7 @@ export const GATE_REGISTRY: Record<GateActionKind, ActionGateSpec> = {
     profile: "A",
     hooks: ["useAcceptInvitationReactivation"],
     endpoint: "PATCH /api/v1/agency-invitations/{invitationId}/accept-reactivation/",
-    gate1: [],
+    gate1: [resolveStandingCheck],
     steps: [confirmStep("Accept", [noteField], "Accept the reactivation request from {agency}?")],
     dialog: true,
     confirmLabel: "Accept",
@@ -729,7 +761,7 @@ export const GATE_REGISTRY: Record<GateActionKind, ActionGateSpec> = {
     dialog: true,
     confirmLabel: "Send request",
     migrated: true,
-    note: "Seeker review requests on Suspended/Left/Revoked tabs (Profile C per lead ruling; mirrors reconsideration_request). Gate-1 runs standing-then-pending: live status must still equal the tab, and the served pending id plus feed-derived unresolved appeals block with one toast; server 409/400 pending-sniff stays as mapError backstop (no structured pending_exists on this endpoint — backend item logged). No nudgeNoun: stale-view mapping only fires on pending_exists signals the backend does not emit here.",
+    note: "Seeker review requests on Suspended/Left/Revoked tabs (Profile C per lead ruling; mirrors reconsideration_request). Gate-1 runs standing-then-pending: live status must still equal the tab, and the served pending id plus feed-derived unresolved appeals block with one toast. Server emits structured pending_exists (pending duplicate + active/blocked refuses, kind=review_request); the caller mapError reads the envelope message verbatim — the kind noun would misname all three, so no stale-view noun mapping here.",
   },
   block_membership: {
     action: "block_membership",
@@ -914,6 +946,16 @@ export function extractPendingExists(error: unknown): PendingExistsSignal | null
     };
   }
   return null;
+}
+
+/* Structured-envelope message reader: the human sentence the backend
+   attached to a pending_exists signal (stale-view conflicts with
+   destination-naming messages). Callers preferring server-verbatim over
+   the kind-noun toast read through here — envelope-based, never string
+   sniffing. Returns null when no signal (or no message) rides the error. */
+export function pendingExistsMessage(error: unknown): string | null {
+  const signal = extractPendingExists(error);
+  return signal && signal.message !== "" ? signal.message : null;
 }
 
 /* Stale-view mapping: a pending_exists from a Gate-1-guarded create resolves

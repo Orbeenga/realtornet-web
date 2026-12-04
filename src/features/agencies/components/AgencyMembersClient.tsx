@@ -52,7 +52,7 @@ import {
 } from "@/features/agencies/hooks";
 import { ConfirmDestructiveDialog } from "@/components/ui/ConfirmDestructiveDialog";
 import { useGatedAction } from "@/hooks/useGatedAction";
-import { declineRequestKind, emptyGate1Context } from "@/lib/gate-registry";
+import { declineRequestKind, emptyGate1Context, pendingExistsMessage } from "@/lib/gate-registry";
 import {
   hasExpiredHistory,
   isReactivationMarkerBlocking,
@@ -142,6 +142,7 @@ type ReviewDecisionSeed = {
   sourceType: string;
   requesterName: string;
   kind: string;
+  userId: number;
 };
 
 /* Registry seed for roster lifecycle decisions. agentName feeds dialog copy
@@ -766,7 +767,16 @@ export function AgencyMembersClient() {
   // fields; backend accepts null). Decline keeps required reason with
   // inline Gate-2.
   const acceptReviewGate = useGatedAction<ReviewDecisionSeed>("accept_review", {
-    buildContext: () => emptyGate1Context(user?.user_id ?? null),
+    buildContext: (seed) => ({
+      ...emptyGate1Context(user?.user_id ?? null),
+      // Membership-review rows ARE the return path — standing never
+      // refuses them; join/invitation rows resolve against the roster.
+      membershipStatus:
+        seed.sourceType === "membership_review_request"
+          ? null
+          : (agents.find((a) => a.user_id === seed.userId)?.membership_status ?? null),
+      counterpartyName: seed.requesterName,
+    }),
     invoke: (seed, values) =>
       acceptReview.mutateAsync({
         requestId: seed.requestId,
@@ -802,6 +812,7 @@ export function AgencyMembersClient() {
       join_request_id?: number | null;
       reapplied_from_request_id?: number | null;
       reactivation_requested_by?: number | null;
+      user_id: number;
     },
     requesterName: string,
   ) => {
@@ -814,6 +825,7 @@ export function AgencyMembersClient() {
       sourceType: request.source_type,
       requesterName,
       kind: declineRequestKind(request),
+      userId: request.user_id,
     };
     if (action === "accept") acceptReviewGate.attempt(seed);
     else declineReviewGate.attempt(seed);
@@ -823,7 +835,17 @@ export function AgencyMembersClient() {
   // confirm dialog (ruling 3: accepts confirm); reject replaces its inline
   // reason input with the shared reason dialog.
   const approveGate = useGatedAction<number>("approve_join", {
-    buildContext: () => emptyGate1Context(user?.user_id ?? null),
+    buildContext: (requestId) => {
+      const request = joinRequests.find((r) => r.join_request_id === requestId);
+      return {
+        ...emptyGate1Context(user?.user_id ?? null),
+        membershipStatus:
+          request == null
+            ? null
+            : (agents.find((a) => a.user_id === request.user_id)?.membership_status ?? null),
+        counterpartyName: request?.seeker_name ?? "the applicant",
+      };
+    },
     invoke: (requestId) => approveJoinRequest.mutateAsync(requestId),
     title: "Approve join request",
     successToast: "Join request approved. The applicant can see the decision in My Agencies.",
@@ -905,9 +927,10 @@ export function AgencyMembersClient() {
       setInviteDialogOpen(false);
     } catch (error) {
       const message =
-        error instanceof ApiError && typeof error.detail === "string"
+        pendingExistsMessage(error) ??
+        (error instanceof ApiError && typeof error.detail === "string"
           ? error.detail
-          : "Could not create invite. Please try again.";
+          : "Could not create invite. Please try again.");
       setError("root", { type: "server", message });
     }
   };

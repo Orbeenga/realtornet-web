@@ -490,9 +490,8 @@ export type NudgeActionNoun = "reapplication" | "reactivation" | "reconsideratio
 
 /* Pending-duplicate nouns live HERE ONLY (one table). Backend
    pending_exists kinds map straight to nouns — never re-derived from
-   frontend state (no second classifier). The invitation arm has no
-   producer yet (the invite endpoint emits no pending_exists); it exists
-   so the lead's noun list is complete when one lands. */
+   frontend state (no second classifier). The invitation arm's producer
+   is the invite endpoint (standing refuses + withdrawn guard). */
 export type PendingDuplicateNoun = "application" | "reactivation request" | "reconsideration" | "invitation";
 
 export function pendingDuplicateNounForKind(kind: string): PendingDuplicateNoun | null {
