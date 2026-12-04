@@ -57,5 +57,4 @@ export {
   useRequestJoinRequestReactivationAsApplicant,
   useWithdrawAgencyInvitation,
 } from "./useAgencyJoinRequests";
-export { useReconsiderJoinRequest } from "./useReconsiderJoinRequest";
 export { useTransferOwnership } from "./useTransferOwnership";

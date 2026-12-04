@@ -288,7 +288,7 @@ export function getApprovedDownstreamEvents(
 export function getApprovedRequestCycleHistory(
   history: MembershipTimelineEntry[],
   request: RequestLifecycleMatch,
-  opts?: { excludeReactivationSubEvents?: boolean; windowEnd?: string | null },
+  opts?: { windowEnd?: string | null },
 ): MembershipTimelineEntry[] {
   const submittedTime = request.submitted_at ?? request.created_at;
   const sameLifecycleMoment = (entryTimestamp: string, requestTimestamp: string | null | undefined) =>
@@ -321,11 +321,6 @@ export function getApprovedRequestCycleHistory(
   const selected = history.filter((entry) => {
     if (request.agency_id != null && entry.agency_id != null && entry.agency_id !== request.agency_id) return false;
     if (request.user_id != null && entry.user_id != null && entry.user_id !== request.user_id) return false;
-    // U-022d: mid-cycle Expired rendering — reactivation sub-events are
-    // reserved for the narrative trace renderer in the caller.
-    if (opts?.excludeReactivationSubEvents && ["reactivation_requested", "reactivated"].includes(entry.action ?? "")) {
-      return false;
-    }
 
     if (entry.source_type === "join_request") {
       return sameLifecycleMoment(entry.timestamp, submittedTime);
@@ -540,61 +535,6 @@ export function annotateApprovalOrigins(
     const origin = resolveApprovalOrigin(findAnchorRow(entry, rows), history);
     return origin == null ? entry : { ...entry, approvalOrigin: origin };
   });
-}
-
-/* Canonical request-lifecycle timeline emitter (Rule 20, decision (a) for the
-   request/invitation sub-tabs). Returns MembershipTimelineEntry[] with REAL
-   `action`/`source_type`/identity fields so the rows render through the
-   canonical MembershipTimeline (accordion + shared badge map + U-028 scoped
-   filters), not a hand-rolled sentence loop. Extends
-   getApprovedRequestCycleHistory: that stays for the Approved-tab lifecycle;
-   this adds `rejected` so the Rejected tab's decision row is canonical too.
-   (resolveExpiredNarrativeTimeline converted to entries the same way.) */
-export function resolveRequestLifecycleTimeline(
-  history: MembershipTimelineEntry[],
-  request: RequestLifecycleMatch,
-  viewer: { viewerUserId: number | null; viewerIsApplicant: boolean },
-): MembershipTimelineEntry[] {
-  const submittedAt = request.submitted_at ?? request.created_at;
-  const base = getApprovedRequestCycleHistory(history, request);
-
-  const rows: MembershipTimelineEntry[] = [...base];
-
-  // Submitted row (join_request source) — already appended by the base function.
-  // Rejected decision: surface as a canonical audit_event so the badge map and
-  // the Rejected tab agree (the base allowlist omits "rejected").
-  if (request.decided_at && request.status === "rejected") {
-    const already = rows.some(
-      (entry) => entry.action === "rejected" && entry.timestamp === request.decided_at,
-    );
-    if (!already) {
-      const actorRole = viewer.viewerIsApplicant ? "agency" : "seeker";
-      rows.push({
-        source_type: "audit_event",
-        author_role: actorRole,
-        action: "rejected",
-        timestamp: request.decided_at,
-        agency_id: request.agency_id ?? undefined,
-        agency_name: request.agency_name ?? undefined,
-        user_id: request.user_id ?? undefined,
-      });
-    }
-  }
-
-  // Ensure a submitted anchor always exists, mirroring the base function.
-  if (!rows.some((entry) => entry.source_type === "join_request" && entry.timestamp === submittedAt)) {
-    rows.push({
-      source_type: "join_request",
-      author_role: "seeker",
-      timestamp: submittedAt || new Date().toISOString(),
-      agency_id: request.agency_id ?? undefined,
-      agency_name: request.agency_name ?? undefined,
-      user_id: request.user_id ?? undefined,
-    });
-  }
-
-  // Stable chronological order, same as the narrative resolver.
-  return rows.sort((a, b) => new Date(a.timestamp).getTime() - new Date(b.timestamp).getTime());
 }
 
 /* Shared invitation column timeline lives HERE ONLY (canonical
@@ -1245,9 +1185,9 @@ export function getMembershipHistoryByAction(
    ========================================================================== */
 
 /* Cumulative request-lifecycle emitter (Rule 20 SSOT for multi-cycle cards).
-   One card spans N requests, so the per-request resolveRequestLifecycleTimeline
-   cannot serve these tabs (calling it per row would emit N separate timelines
-   and destroy the cumulative card). Produces ONE MembershipTimelineEntry[] per
+   One card spans N requests, so a per-request emitter cannot serve these
+   tabs (calling one per row would emit N separate timelines and destroy
+   the cumulative card). Produces ONE MembershipTimelineEntry[] per
    group with canonical action/source_type/identity fields, rendered through the
    canonical MembershipTimeline rich tier. Consumers: seeker + agency Cancelled
    cards, seeker + agency Rejected cards.

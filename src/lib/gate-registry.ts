@@ -160,7 +160,6 @@ export type GateActionKind =
   | "invitation_reactivation_reject"
   | "reject_join"
   | "decline_review"
-  | "reconsider_agency"
   | "cancel_join"
   | "leave_membership"
   | "suspend_membership"
@@ -592,21 +591,6 @@ export const GATE_REGISTRY: Record<GateActionKind, ActionGateSpec> = {
     destructive: true,
     confirmLabel: "Decline",
     migrated: true,
-  },
-  reconsider_agency: {
-    action: "reconsider_agency",
-    profile: "B",
-    hooks: ["useReconsiderJoinRequest"],
-    endpoint: "PATCH /api/v1/agencies/{agencyId}/join-requests/{requestId}/reconsider/",
-    gate1: [],
-    steps: [
-      fieldsStep([reasonField("Reason", "Reason for reconsidering (required)")]),
-      reviewStep("Reconsider", ["reason"]),
-    ],
-    dialog: true,
-    confirmLabel: "Reconsider",
-    migrated: false,
-    note: "No live UI since F1 removed the agency Reconsider button (rejected-by-rule); hook retained, endpoint retained. Delete hook or restore UI per lead call.",
   },
   cancel_join: {
     action: "cancel_join",
