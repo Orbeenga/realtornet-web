@@ -187,6 +187,17 @@ assert(
   agencySource.split("resolveAgencyStandingRow(agents, group.userId)").length - 1 === 8,
   "all eight agency standing inputs resolve through the roster row",
 );
+// 8. Agency ambient agency name: person-entity headers never show it,
+// so every agency combiner passes the dashboard name (none/left
+// standings would otherwise read the generic "the agency").
+assert(
+  agencySource.includes("const dashboardAgencyName = invitations.find((i) => i.agency_name)?.agency_name;"),
+  "dashboard agency name derives once from served invitation rows",
+);
+assert(
+  agencySource.split("agencyName: dashboardAgencyName").length - 1 === 7,
+  "all seven agency ambients name the agency",
+);
 
 if (failures > 0) {
   console.error(`\n${failures} assertion(s) failed`);

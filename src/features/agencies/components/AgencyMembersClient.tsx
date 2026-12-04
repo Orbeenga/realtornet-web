@@ -1028,6 +1028,11 @@ export function AgencyMembersClient() {
 
   const joinRequests = joinRequestsQuery.data ?? [];
   const agents = agentsQuery.data ?? [];
+  // Dashboard agency name for ambient sentences (one derivation, every
+  // pair card): person-entity headers never show it, so none/left
+  // standings would otherwise read the generic "the agency". Falls back
+  // to undefined (resolver default) when no invitation row carries it.
+  const dashboardAgencyName = invitations.find((i) => i.agency_name)?.agency_name;
   // Pending join rows for this surface (reactivation-accepted and reapplied
   // rows route to Review Requests instead). Shared by the broad badge, the
   // Pending sub-tab counter, and its body — one predicate, one set.
@@ -1408,6 +1413,7 @@ export function AgencyMembersClient() {
                             standing,
                             viewerIsApplicant: false,
                             seekerName: member?.displayName ?? group.seekerName,
+                            agencyName: dashboardAgencyName,
                             tabContent: cumulative.hasReturningAppealRejection
                               ? (resolvePairAmbient({ kind: "terminal", viewerIsApplicant: false })?.text ?? null)
                               : null,
@@ -1516,6 +1522,7 @@ export function AgencyMembersClient() {
                         standing,
                         viewerIsApplicant: false,
                         seekerName: member?.displayName ?? group.seekerName,
+                        agencyName: dashboardAgencyName,
                       });
                       return (
                       <div key={group.userId} className="rounded-lg border border-border p-4">
@@ -1638,6 +1645,7 @@ export function AgencyMembersClient() {
                             standing,
                             viewerIsApplicant: false,
                             seekerName: member?.displayName ?? group.seekerName,
+                            agencyName: dashboardAgencyName,
                             tabContent: resolvePairAmbient({
                               kind: "cooldown",
                               viewerIsApplicant: false,
@@ -2183,6 +2191,7 @@ export function AgencyMembersClient() {
                       standing,
                       viewerIsApplicant: false,
                       seekerName: member?.displayName ?? group.inviteeName,
+                      agencyName: dashboardAgencyName,
                     });
                     return (
                     <div key={group.key} className="rounded-lg border border-border p-3 text-sm">
@@ -2265,6 +2274,7 @@ export function AgencyMembersClient() {
                       standing,
                       viewerIsApplicant: false,
                       seekerName,
+                      agencyName: dashboardAgencyName,
                     });
                     return (
                       <div key={group.key} className="rounded-lg border border-border p-3 text-sm">
@@ -2383,6 +2393,7 @@ export function AgencyMembersClient() {
                       standing,
                       viewerIsApplicant: false,
                       seekerName,
+                      agencyName: dashboardAgencyName,
                     });
                     return (
                     <div key={group.key} className="rounded-lg border border-border p-3 text-sm">
@@ -2508,6 +2519,7 @@ export function AgencyMembersClient() {
                       standing,
                       viewerIsApplicant: false,
                       seekerName,
+                      agencyName: dashboardAgencyName,
                     });
                     return (
                     <div key={group.key} className="rounded-lg border border-border p-3 text-sm">
