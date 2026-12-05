@@ -12,3 +12,4 @@ export { ErrorState } from "./ErrorState";
 export { ErrorBoundary } from "./ErrorBoundary";
 export { Pagination } from "./Pagination";
 export { Navbar } from "./Navbar";
+export { StickyBanner } from "./StickyBanner";

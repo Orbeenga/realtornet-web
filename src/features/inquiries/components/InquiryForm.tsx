@@ -8,6 +8,7 @@ import { useAuth } from "@/features/auth/AuthContext";
 import { getInquiryNavigationConfig } from "@/features/auth/navigation";
 import { useSubmitInquiry } from "@/features/inquiries/hooks";
 import { Button } from "@/components";
+import { PairAmbientText } from "@/features/agencies/components/MembershipHistoryList";
 import { notify } from "@/lib/toast";
 import { ApiError } from "@/lib/api/client";
 
@@ -127,9 +128,7 @@ export function InquiryForm({ propertyId }: InquiryFormProps) {
         </div>
 
         {errors.root ? (
-          <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-600 dark:bg-red-950/40 dark:text-red-300">
-            {errors.root.message}
-          </p>
+          <PairAmbientText text={errors.root.message} tone="danger" size="sm" />
         ) : null}
 
         <Button type="submit" loading={isSubmitting || submitInquiry.isPending}>

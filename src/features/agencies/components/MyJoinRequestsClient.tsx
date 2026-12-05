@@ -9,8 +9,6 @@ import { emptyGate1Context, pendingExistsMessage, type GateFieldValues } from "@
 import { useAuth } from "@/features/auth/AuthContext";
 import { AgencyDirectoryClient } from "@/features/agencies/components/AgencyDirectoryClient";
 import { MembershipTimeline, PairAmbientSkeleton, PairAmbientText, resolveAgencyHref, TimelineHeader } from "@/features/agencies/components/MembershipHistoryList";
-import { ProfileCompletionPrompt } from "@/features/agents/components";
-import { useAgentProfileByUser } from "@/features/properties/hooks";
 import { ConfirmDestructiveDialog } from "@/components/ui/ConfirmDestructiveDialog";
 import {
   annotateCloseWording,
@@ -239,9 +237,6 @@ export function MyJoinRequestsClient() {
   const membershipsQuery = useMyAgencyMemberships(canViewAgencyMemberships);
   const historyQuery = useMembershipHistory(canViewAgencyMemberships);
   const invitationsQuery = useMyAgencyInvitations(canViewAgencyInvitations);
-  const agentProfileLine = useAgentProfileByUser(
-    user?.user_role === "agent" ? user?.user_id : undefined,
-  );
   const createReviewRequest = useCreateAgencyMembershipReviewRequest();
   const acceptInvitation = useAcceptAgencyInvitation();
   const rejectInvitation = useRejectAgencyInvitation();
@@ -729,14 +724,6 @@ export function MyJoinRequestsClient() {
           Track agencies you have joined and requests that are still under review.
         </p>
       </div>
-
-      {agentProfileLine.data ? (
-        <ProfileCompletionPrompt
-          profileComplete={agentProfileLine.data.profile_complete}
-          missingFields={agentProfileLine.data.profile_missing_fields}
-          variant="line"
-        />
-      ) : null}
 
       <div className="flex flex-wrap gap-2 rounded-xl border border-gray-200 bg-white p-2 dark:border-gray-800 dark:bg-gray-900">
         {availableTabs.map(({ value, label, count }) => (

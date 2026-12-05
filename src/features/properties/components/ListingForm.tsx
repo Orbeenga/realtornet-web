@@ -5,6 +5,7 @@ import { useForm } from "react-hook-form";
 import { z } from "zod";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { ApiError } from "@/lib/api/client";
+import { PairAmbientText } from "@/features/agencies/components/MembershipHistoryList";
 import {
   buildUnknownFieldSummary,
   LISTING_FORM_FIELD_KEYS,
@@ -460,9 +461,7 @@ export function ListingForm({
           {children}
 
           {errors.root ? (
-            <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-600 dark:bg-red-950/40 dark:text-red-300">
-              {errors.root.message}
-            </p>
+            <PairAmbientText text={errors.root.message} tone="danger" size="sm" />
           ) : null}
 
           <div className="flex gap-3">

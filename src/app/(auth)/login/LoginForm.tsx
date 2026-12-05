@@ -9,6 +9,7 @@ import { useAuth } from "@/features/auth/AuthContext";
 import { getPostLoginPath } from "@/features/auth/navigation";
 import { getSafeNextPath, stripCredentialParams } from "@/features/auth/safeRedirect";
 import { loginSchema, type LoginFormValues } from "@/features/auth/schemas";
+import { PairAmbientText } from "@/features/agencies/components/MembershipHistoryList";
 
 export default function LoginForm() {
   const { signIn, user, loading } = useAuth();
@@ -77,15 +78,19 @@ export default function LoginForm() {
           dashboard.
         </p>
         {searchParams.get("registered") === "true" ? (
-          <p className="mb-5 rounded-lg bg-emerald-50 px-3 py-2 text-sm text-emerald-700">
-            Account created. Sign in to continue.
-          </p>
+          <div className="mb-5">
+            <PairAmbientText text="Account created. Sign in to continue." tone="success" size="sm" />
+          </div>
         ) : null}
         {credentialStripped ? (
-          <p className="mb-5 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-600" role="alert">
-            Credentials were removed from the address bar. Type your email and
-            password into the form below.
-          </p>
+          <div className="mb-5">
+            <PairAmbientText
+              text="Credentials were removed from the address bar. Type your email and password into the form below."
+              tone="danger"
+              size="sm"
+              role="alert"
+            />
+          </div>
         ) : null}
         <form onSubmit={handleSubmit(onSubmit)} noValidate className="space-y-5">
           <div>
@@ -129,9 +134,7 @@ export default function LoginForm() {
             ) : null}
           </div>
           {serverError ? (
-            <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-600" role="alert">
-              {serverError}
-            </p>
+            <PairAmbientText text={serverError} tone="danger" size="sm" role="alert" />
           ) : null}
           <button
             type="submit"
