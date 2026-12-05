@@ -11,6 +11,15 @@ import { expect, test } from "@playwright/test";
 
 const BASE_URL = process.env.E2E_BASE_URL ?? "http://localhost:3000";
 
+// Staging-alias runs: Vercel Deployment Protection challenges automated
+// browsers with SSO. When VERCEL_PROTECTION_BYPASS is set (operator-held
+// project token, never committed), attach it so document/chunk requests
+// pass; local runs leave it unset and behave exactly as before.
+const PROTECTION_BYPASS = process.env.VERCEL_PROTECTION_BYPASS;
+if (PROTECTION_BYPASS) {
+  test.use({ extraHTTPHeaders: { "x-vercel-protection-bypass": PROTECTION_BYPASS } });
+}
+
 const FAKE_JWT = `eyJhbGciOiJub25lIn0.${Buffer.from(
   JSON.stringify({ user_role: "seeker" }),
 ).toString("base64url")}.`;
