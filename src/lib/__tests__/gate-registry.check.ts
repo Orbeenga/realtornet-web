@@ -633,8 +633,8 @@ assert(
 );
 assert(
   GATE_REGISTRY.apply.migrated === true &&
-    GATE_REGISTRY.apply.gate1.map((c) => c.id).join(",") === "apply-standing",
-  "apply runs its Gate-1 standing predicate pre-submit (form-owned UI, no dialog)",
+    GATE_REGISTRY.apply.gate1.map((c) => c.id).join(",") === "apply-cooler,apply-standing",
+  "apply runs cooler-then-standing pre-submit (server order; form-owned UI, no dialog)",
 );
 for (const spec of specs) {
   if (spec.profile === "C" && spec.dialog && spec.migrated) {
@@ -965,13 +965,39 @@ assert(
     runGate1Checks(spec, { ...base, membershipStatus: "blocked" }) ===
       "Your membership with Acme is currently blocked. The agency must unblock it first." &&
       runGate1Checks(spec, { ...base, membershipStatus: "inactive" }) ===
-        "Your membership with Acme is currently inactive. Submit a review request instead.",
+        "Your membership with Acme is currently inactive. You can request a review from the Unblocked tab.",
     "Gate 1: apply blocked/inactive carry their own pointers (no invented destination)",
   );
   assert(
     runGate1Checks(spec, { ...base, membershipStatus: null }) === null &&
       runGate1Checks(spec, base) === null,
     "Gate 1: apply passes none/unknown standing (server decides)",
+  );
+  const coolerToast = runGate1Checks(spec, {
+    ...base,
+    joinRequests: [{ status: "cancelled", cooldown_unlock_at: "2027-06-15T12:00:00Z" }],
+  });
+  assert(
+    coolerToast !== null &&
+      coolerToast.startsWith("Limit exceeded. Apply again after ") &&
+      coolerToast.endsWith(".") &&
+      coolerToast.includes("2027"),
+    `Gate 1: apply refuses cooler-active pairs with the shared check-3 copy, got ${JSON.stringify(coolerToast)}`,
+  );
+  assert(
+    runGate1Checks(spec, {
+      ...base,
+      joinRequests: [{ status: "cancelled", cooldown_unlock_at: "2027-06-15T12:00:00Z" }],
+      membershipStatus: "revoked",
+    }) === coolerToast,
+    "Gate 1: apply cooler wins over standing (server order)",
+  );
+  assert(
+    runGate1Checks(spec, {
+      ...base,
+      joinRequests: [{ status: "cancelled", cooldown_unlock_at: null }],
+    }) === null,
+    "Gate 1: apply passes rows without a served unlock",
   );
 }
 // Structural: the form actually runs the apply spec pre-submit.
@@ -1102,6 +1128,80 @@ assert(
     pendingExistsMessage(new Error("boom")) === null,
   "pendingExistsMessage passes the envelope sentence, null otherwise",
 );
+/* Blocked-terminal filing check (lead ruling, Phase Q addendum): blocked
+   members file nothing — reconsideration appeals and both reactivation
+   requests refuse pre-dialog. Only blocked refuses; every other standing
+   (including revoked/suspended, which keep their own return paths)
+   passes through to the row guards. */
+{
+  const agencyBase: Gate1Context = {
+    joinRequests: [],
+    invitations: [],
+    reviewRequests: [],
+    viewerUserId: 2,
+    viewerIsApplicant: false,
+    counterpartyName: "Zed",
+    includeCooldownCheck: false,
+  };
+  const seekerBase: Gate1Context = {
+    joinRequests: [],
+    invitations: [],
+    reviewRequests: [],
+    viewerUserId: 7,
+    viewerIsApplicant: true,
+    counterpartyName: "Acme",
+    includeCooldownCheck: false,
+  };
+  for (const action of [
+    "reconsideration_request",
+    "reactivation_request",
+    "invitation_reactivation_request",
+  ] as GateActionKind[]) {
+    assert(
+      GATE_REGISTRY[action].gate1[0]?.id === "blocked-terminal",
+      `${action} runs the blocked-terminal Gate-1 first (server order)`,
+    );
+  }
+  const spec = GATE_REGISTRY.reconsideration_request;
+  assert(
+    runGate1Checks(spec, { ...seekerBase, membershipStatus: "blocked" }) ===
+      "Your membership with Acme is currently blocked. The agency must unblock it first." &&
+      runGate1Checks(spec, { ...agencyBase, membershipStatus: "blocked" }) ===
+        "Zed is currently blocked. Unblock them first.",
+    "Gate 1: blocked-terminal refuses both viewers with the unblock pointer",
+  );
+  assert(
+    runGate1Checks(spec, { ...seekerBase, membershipStatus: "revoked" }) === null &&
+      runGate1Checks(spec, { ...seekerBase, membershipStatus: "suspended" }) === null &&
+      runGate1Checks(spec, { ...seekerBase, membershipStatus: "active" }) === null &&
+      runGate1Checks(spec, { ...seekerBase, membershipStatus: null }) === null &&
+      runGate1Checks(spec, seekerBase) === null,
+    "Gate 1: blocked-terminal passes every non-blocked standing (server decides the rest)",
+  );
+}
+// Structural: the three applicant filing gates build context with live
+// pair standing (the agency-initiated request gate keeps the empty
+// context — terminality binds the member, not the agency).
+{
+  const seekerSource = readFileSync(
+    join(process.cwd(), "src", "features", "agencies", "components", "MyJoinRequestsClient.tsx"),
+    "utf8",
+  );
+  const gateBounds: Array<[string, string]> = [
+    ['"reconsideration_request"', "buildMembershipReviewContext"],
+    ['"reactivation_request"', "requestJoinRequestReactivationAsApplicant"],
+    ['"invitation_reactivation_request"', "requestReactivation"],
+  ];
+  for (const [startMarker, endMarker] of gateBounds) {
+    const start = seekerSource.indexOf(startMarker);
+    const end = seekerSource.indexOf(endMarker, start);
+    const name = startMarker.slice(1, -1);
+    assert(
+      start !== -1 && end > start && seekerSource.slice(start, end).includes("membershipStatus:"),
+      `${name} gate builds context with live pair standing`,
+    );
+  }
+}
 assert(
   resolveStaleViewToast(GATE_REGISTRY.cancel_join, "join_request", "Acme", true) === null,
   "stale-view: non-C actions fall back to server-verbatim",

@@ -11,6 +11,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { useRouter } from "next/navigation";
+import { PairAmbientText } from "@/features/agencies/components/MembershipHistoryList";
 import {
   Badge,
   Button,
@@ -41,7 +42,6 @@ import {
   useInstructAgent,
 } from "@/features/properties/hooks";
 import { notify } from "@/lib/toast";
-import { ProfileCompletionPrompt } from "@/features/agents/components";
 import { resolveListingDisplayName } from "@/lib/listing-display";
 import {
   MODERATION_STATUS,
@@ -539,13 +539,6 @@ export function AgentListingsManagerClient() {
         </div>
       ) : null}
 
-      {!isAgencyOwner && !gate.isAdmin && agentProfileQuery.data ? (
-        <ProfileCompletionPrompt
-          profileComplete={agentProfileQuery.data.profile_complete}
-          missingFields={agentProfileQuery.data.profile_missing_fields}
-        />
-      ) : null}
-
       {!isAgencyOwner && !gate.isAdmin ? (
         <div className="flex flex-wrap gap-2 rounded-xl border border-gray-200 bg-white p-2 dark:border-gray-800 dark:bg-gray-900">
           {AGENT_TABS.map(({ value, label, statuses }) => (
@@ -932,9 +925,11 @@ function ListingRow({
               </span>
             </div>
             {showPendingNote ? (
-              <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-700 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-300">
-                Awaiting agency review — your listing will be sent to admin after agency approval.
-              </p>
+              <PairAmbientText
+                text="Awaiting agency review — your listing will be sent to admin after agency approval."
+                tone="caution"
+                size="xs"
+              />
             ) : null}
             {statusHint && !showPendingNote ? (
               <p className="text-xs font-medium text-gray-500 dark:text-gray-400">
@@ -947,10 +942,9 @@ function ListingRow({
               </p>
             ) : null}
             {property.instruction_text && property.has_instruction && (property.moderation_status === 'revoked' || property.moderation_status === 'admin_rejected') ? (
-              <div className="rounded-lg border border-blue-200 bg-blue-50 px-3 py-2 text-xs text-blue-800 dark:border-blue-900 dark:bg-blue-950/40 dark:text-blue-300">
-                <p className="mb-1 font-semibold">{instructionHeading ?? "From your agency:"}</p>
-                <p>{property.instruction_text}</p>
-              </div>
+              <PairAmbientText tone="info" size="xs" title={instructionHeading ?? "From your agency:"}>
+                <p className="text-xs">{property.instruction_text}</p>
+              </PairAmbientText>
             ) : null}
             {shouldShowModerationReason(property.moderation_status) &&
             property.moderation_reason ? (

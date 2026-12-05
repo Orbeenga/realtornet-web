@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useState } from "react";
 import { Badge, Button, Card, CardBody } from "@/components";
 import { ConfirmDestructiveDialog } from "@/components/ui/ConfirmDestructiveDialog";
+import { PairAmbientText } from "@/features/agencies/components/MembershipHistoryList";
 import { useGatedAction } from "@/hooks/useGatedAction";
 import { useAuth } from "@/features/auth/AuthContext";
 import { normalizeAppRole } from "@/features/auth/navigation";
@@ -153,9 +154,7 @@ export function AgencyProfileHeader({ agency }: AgencyProfileHeaderProps) {
 
     if (isBlockedMember) {
       return (
-        <div className="rounded-lg bg-red-50 px-4 py-2 text-sm text-red-700 ring-1 ring-red-200 dark:bg-red-950/40 dark:text-red-300 dark:ring-red-900">
-          You cannot apply to this agency.
-        </div>
+        <PairAmbientText text="You cannot apply to this agency." tone="danger" size="sm" />
       );
     }
 

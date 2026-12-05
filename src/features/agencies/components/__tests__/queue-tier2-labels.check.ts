@@ -397,6 +397,7 @@ assert(
   requesterCtaFor("suspended") === "Appeal suspension" &&
     requesterCtaFor("revoked") === "Request review" &&
     requesterCtaFor("left") === "Request to rejoin" &&
+    requesterCtaFor("inactive") === "Request review" &&
     requesterCtaFor("rejected") === "Request reconsideration" &&
     requesterCtaFor("expired-application") === "Request reactivation" &&
     requesterCtaFor("expired-invitation") === "Request reactivation" &&

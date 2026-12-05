@@ -314,17 +314,12 @@ export function resolveTerminalReactivationRejectionMessage(): string {
 /* --- Cancelled-application ambient text (canonical source) -------------------
    Single source for the seeker Cancelled tab's ambient line under the
    "Apply Again" CTA: both the normal (visible-to-agency) state and the
-   gated (reapply-cooldown) state, plus the canonical tone classes for each.
-   Text and highlight MUST derive from here only — no local hardcoded
-   copies in components. */
+   gated (reapply-cooldown) state, plus the tone each ships with. Copy
+   and tone MUST derive from here only — no local hardcoded copies in
+   components. Rendering lives in PairAmbientText (canonical component);
+   this file owns text + tone only, never classes. */
 
-export type AmbientTextTone = "neutral" | "caution" | "success";
-
-export const ambientTextToneClass: Record<AmbientTextTone, string> = {
-  neutral: "text-xs text-gray-500 dark:text-gray-400",
-  caution: "text-xs text-amber-700 dark:text-amber-300",
-  success: "text-xs text-green-700 dark:text-green-300",
-};
+export type AmbientTextTone = "neutral" | "caution" | "success" | "danger" | "info";
 
 /* Cooler standing gate lives HERE ONLY (one predicate). Cooldown
    text renders only for none/inactive standings with a live date —
@@ -436,8 +431,10 @@ export type NudgeActionNoun = "reapplication" | "reactivation" | "reconsideratio
 
 /* Pending-duplicate nouns live HERE ONLY (one table). Backend
    pending_exists kinds map straight to nouns — never re-derived from
-   frontend state (no second classifier). The invitation arm's producer
-   is the invite endpoint (standing refuses + withdrawn guard). */
+   frontend state (no second classifier). The invitation arm is dormant
+   (the invite endpoint's standing/withdrawn guards are plain 400s per
+   the U-052 clarification); it exists so the lead's noun list stays
+   complete if a producer lands. */
 export type PendingDuplicateNoun = "application" | "reactivation request" | "reconsideration" | "invitation";
 
 export function pendingDuplicateNounForKind(kind: string): PendingDuplicateNoun | null {
@@ -570,6 +567,10 @@ export interface PairAmbientInput {
   reactivatedAt?: string | null;
   expiresAt?: string | null;
   interestAt?: string | null;
+  /** Consumed reactivation cycle (lead ruling): status expired with
+      accepted_at set — expired AGAIN after consent. The agency_requested
+      arm then states the closed truth instead of pending wording. */
+  reactivationConsumed?: boolean;
   decided?: boolean;
   rowKind?: MultipathResolvedKind;
   resolution?: MultipathCopyResolution | null;
@@ -629,7 +630,7 @@ export function resolvePairAmbient(input: PairAmbientInput): { text: string; ton
       });
     }
     case "terminal":
-      return { text: resolveTerminalReactivationRejectionMessage(), tone: "neutral" };
+      return { text: resolveTerminalReactivationRejectionMessage(), tone: "danger" };
     case "pending-awaiting":
       if (!input.viewerIsApplicant) return null;
       return {
@@ -649,7 +650,9 @@ export function resolvePairAmbient(input: PairAmbientInput): { text: string; ton
             base = { text: "Request is pending. Find it in the Pending tab.", tone: "success" };
             break;
           case "agency_requested":
-            base = { text: `${agency} has requested to reactivate your expired application.`, tone: "caution" };
+            base = input.reactivationConsumed === true
+              ? { text: "Your reactivation request has expired again and is now closed.", tone: "danger" }
+              : { text: `${agency} has requested to reactivate your expired application.`, tone: "caution" };
             break;
           case "seeker_requested":
             base = { text: `Request is pending a response from ${input.agencyName ?? "the agency"}.`, tone: "neutral" };
@@ -667,7 +670,9 @@ export function resolvePairAmbient(input: PairAmbientInput): { text: string; ton
             base = { text: "Request is pending. Approve in Review Requests.", tone: "success" };
             break;
           case "agency_requested":
-            base = { text: `Request is pending a response from ${input.seekerName ?? "the applicant"}.`, tone: "caution" };
+            base = input.reactivationConsumed === true
+              ? { text: "This reactivation has expired again and is closed.", tone: "danger" }
+              : { text: `Request is pending a response from ${input.seekerName ?? "the applicant"}.`, tone: "caution" };
             break;
           case "seeker_requested":
             base = { text: `${qualifierFor("expired-application")} request from ${seeker} is pending in review requests for a decision.`, tone: "caution" };
@@ -764,26 +769,68 @@ export function resolvePairAmbient(input: PairAmbientInput): { text: string; ton
    suggestion (only actions the server permits), and triggered tab
    content last. Every slot is optional; all-quiet resolves null and
    the paragraph does not render. Tone rides the scan. */
+/* Combiner tone precedence lives HERE ONLY (one rule). The paragraph
+   tone is the max severity across its contributors — scan tone,
+   tab-content tone, and standing-derived tone — so a cooler caution or
+   a terminal danger is never flattened to gray by a neutral sibling.
+   Text assembly is untouched (same four slots, same order). */
+const TONE_SEVERITY: Record<AmbientTextTone, number> = {
+  neutral: 0,
+  info: 1,
+  success: 1,
+  caution: 2,
+  danger: 3,
+};
+
+function standingToneFor(standing: LiveStanding): AmbientTextTone | null {
+  if (standing.kind !== "known") return null;
+  if (standing.standing === "revoked" || standing.standing === "blocked") return "danger";
+  if (standing.standing === "suspended") return "caution";
+  return null;
+}
+
 export function composeRecordAmbient(input: {
   scanned: { text: string; tone: AmbientTextTone } | null;
   standing: LiveStanding;
   viewerIsApplicant: boolean;
   agencyName?: string | null;
   seekerName?: string | null;
-  tabContent?: string | null;
+  tabContent?: string | { text: string; tone: AmbientTextTone } | null;
 }): { text: string; tone: AmbientTextTone } | null {
+  const tabText = typeof input.tabContent === "string" ? input.tabContent : (input.tabContent?.text ?? null);
   const parts = [
     input.scanned?.text ?? null,
     standingSentenceFor(input.standing, input),
     standingSuggestionFor(input.standing, input.viewerIsApplicant),
-    input.tabContent ?? null,
+    tabText,
   ].filter((part): part is string => part != null);
   if (parts.length === 0) return null;
-  return { text: parts.join(" "), tone: input.scanned?.tone ?? "neutral" };
+  const tones = [
+    input.scanned?.tone ?? null,
+    typeof input.tabContent === "string" ? null : (input.tabContent?.tone ?? null),
+    standingToneFor(input.standing),
+  ].filter((tone): tone is AmbientTextTone => tone != null);
+  const tone = tones.length === 0
+    ? "neutral"
+    : tones.reduce((a, b) => (TONE_SEVERITY[b] > TONE_SEVERITY[a] ? b : a));
+  return { text: parts.join(" "), tone };
 }
 
-// Check 3 (Cancelled reapply only): UI-008 requires the known unblock date
-// in the message. Extends the UI-008 example copy verbatim with the date.
+// Check 3 core (shared): UI-008 requires the known unblock date in the
+// message. Extends the UI-008 example copy verbatim with the date. Lives
+// HERE ONLY — the nudge runner and the fresh-apply Gate-1 both read it,
+// so cooler-active users meet the same refusal on both submit paths.
+// Presence-based (served unlocks are freshly computed; no client clock).
+export function resolveCoolerGateToast(
+  requests: ReadonlyArray<{ cooldown_unlock_at?: string | null }>,
+): string | null {
+  const unlocks = requests
+    .map((r) => r.cooldown_unlock_at)
+    .filter((v): v is string => v != null);
+  if (unlocks.length === 0) return null;
+  return cooldownGateToast(formatGateDate(unlocks.sort().at(-1)!));
+}
+
 function cooldownGateToast(unlockLabel: string): string {
   return `Limit exceeded. Apply again after ${unlockLabel}.`;
 }
@@ -864,13 +911,8 @@ export function runNudgeGateChecks(params: {
     return resolvePendingDuplicateToast(params.viewerIsApplicant, noun, params.counterpartyName);
   }
   if (params.includeCooldownCheck) {
-    const unlocks = params.requests
-      .map((r) => r.cooldown_unlock_at)
-      .filter((v): v is string => v != null);
-    if (unlocks.length > 0) {
-      const latest = unlocks.sort().at(-1)!;
-      return cooldownGateToast(formatGateDate(latest));
-    }
+    const hit = resolveCoolerGateToast(params.requests);
+    if (hit !== null) return hit;
   }
   return null;
 }

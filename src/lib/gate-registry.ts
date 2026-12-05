@@ -16,6 +16,7 @@
 import { ApiError } from "@/lib/api/client";
 import {
   pendingDuplicateNounForKind,
+  resolveCoolerGateToast,
   resolvePendingDuplicateToast,
   runNudgeGateChecks,
   validateDoubleGateMessage,
@@ -285,6 +286,31 @@ const resolveStandingCheck: Gate1Check = {
   },
 };
 
+/* Blocked-terminal filing check (lead ruling, Phase Q addendum):
+   blocked members file nothing — reconsideration appeals and both
+   reactivation requests refuse pre-dialog ("permanent" means no
+   member-initiated route; the agency may still unblock). Copy composes
+   the locked sentence plus the backend's own unblock pointer per viewer
+   (the suggestion table stays silent for blocked by design). Every
+   other standing passes — only blocked is terminal here. */
+const blockedTerminalCheck: Gate1Check = {
+  id: "blocked-terminal",
+  run: (ctx) => {
+    if (ctx.membershipStatus !== "blocked") {
+      return null;
+    }
+    const name = ctx.counterpartyName.trim() === "" ? undefined : ctx.counterpartyName;
+    const live: LiveStanding = { kind: "known", standing: "blocked" };
+    const sentence = ctx.viewerIsApplicant
+      ? standingSentenceFor(live, { viewerIsApplicant: true, agencyName: name })
+      : standingSentenceFor(live, { viewerIsApplicant: false, seekerName: name });
+    const pointer = ctx.viewerIsApplicant ? "The agency must unblock it first." : "Unblock them first.";
+    return [sentence, pointer]
+      .filter((part): part is string => part != null)
+      .join(" ");
+  },
+};
+
 /* Reapply Gate-1 standing check: the pair's live membership standing
    refuses before anything else (server order: standing, then cooldown,
    then row guards). Active/suspended/blocked/revoked members never reach
@@ -316,6 +342,17 @@ const reapplyStandingCheck: Gate1Check = {
   },
 };
 
+/* Fresh-apply Gate-1 cooler check: the create endpoint enforces the
+   3-strike cooler right after agency lookup (same SSOT as reapply), so
+   cooler runs FIRST here — unlike reapply, where standing runs first.
+   Each endpoint's order is mirrored faithfully; do not "align" them.
+   Copy is the shared check-3 sentence, so both submit paths refuse
+   identically. Reads served unlocks off the agency's rows. */
+const applyCoolerCheck: Gate1Check = {
+  id: "apply-cooler",
+  run: (ctx) => resolveCoolerGateToast(ctx.joinRequests),
+};
+
 /* Fresh-apply Gate-1 standing check: the create endpoint refuses ANY
    existing membership row (active 409 affiliated; blocked 403; anything
    else 409 review-instead), so unlike reapply there is no return-path
@@ -324,9 +361,10 @@ const reapplyStandingCheck: Gate1Check = {
    active line reuses the reapply sentence verbatim (same situation).
    Two deviations are deliberate: blocked takes the backend's own
    applicant pointer (the suggestion table stays silent for blocked by
-   design), and inactive reads a tab-less "review instead" (no Inactive
-   tab exists to point at — lead ruling owed on where that review
-   happens; the toast must not invent a destination). */
+   design), and inactive points at the Unblocked membership tab (whose
+   review action is the return path — the locked "apply any time"
+   suggestion would contradict the fresh-apply refusal, so the check
+   carries its own pointer instead of composing it). */
 const applyStandingCheck: Gate1Check = {
   id: "apply-standing",
   run: (ctx) => {
@@ -346,7 +384,7 @@ const applyStandingCheck: Gate1Check = {
         .join(" ");
     }
     if (standing === "inactive") {
-      return [sentence, "Submit a review request instead."]
+      return [sentence, "You can request a review from the Unblocked tab."]
         .filter((part): part is string => part != null)
         .join(" ");
     }
@@ -669,12 +707,12 @@ export const GATE_REGISTRY: Record<GateActionKind, ActionGateSpec> = {
     profile: "C",
     hooks: ["useCreateAgencyJoinRequest"],
     endpoint: "POST /api/v1/agencies/{agencyId}/join-request",
-    gate1: [applyStandingCheck],
+    gate1: [applyCoolerCheck, applyStandingCheck],
     steps: [],
     dialog: false,
     confirmLabel: "Submit application",
     migrated: true,
-    note: "Form owns its UI (no dialog): AgencyJoinRequestForm runs this Gate-1 pre-submit and toasts on block (dialog never opens). Standing-only — pending/appealable guards stay server-side until ruled.",
+    note: "Form owns its UI (no dialog): AgencyJoinRequestForm runs this Gate-1 pre-submit and toasts on block (dialog never opens). Cooler-then-standing per server order; pending/appealable guards stay server-side until ruled.",
   },
   reapply: {
     action: "reapply",
@@ -696,7 +734,7 @@ export const GATE_REGISTRY: Record<GateActionKind, ActionGateSpec> = {
     profile: "C",
     hooks: ["useCreateAgencyReviewRequest"],
     endpoint: "POST /api/v1/agencies/{agencyId}/review-requests",
-    gate1: [],
+    gate1: [blockedTerminalCheck],
     steps: [
       fieldsStep([messageField("Message", "Message for the agency owner (required)")]),
       reviewStep("Send request", ["message"]),
@@ -711,7 +749,7 @@ export const GATE_REGISTRY: Record<GateActionKind, ActionGateSpec> = {
     profile: "C",
     hooks: ["useRequestJoinRequestReactivation", "useRequestJoinRequestReactivationAsApplicant"],
     endpoint: "PATCH /api/v1/.../join-requests/{requestId}/request-reactivation/",
-    gate1: [],
+    gate1: [blockedTerminalCheck],
     steps: [confirmStep("Send request")],
     nudgeNoun: "reactivation",
     dialog: true,
@@ -724,7 +762,7 @@ export const GATE_REGISTRY: Record<GateActionKind, ActionGateSpec> = {
     profile: "C",
     hooks: ["useRequestInvitationReactivation"],
     endpoint: "POST /api/v1/agency-invitations/{invitationId}/request-reactivation/",
-    gate1: [invitationReactivationPendingCheck],
+    gate1: [blockedTerminalCheck, invitationReactivationPendingCheck],
     steps: [confirmStep("Send request")],
     nudgeNoun: "reactivation",
     dialog: true,

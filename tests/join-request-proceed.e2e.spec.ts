@@ -11,6 +11,15 @@ import { expect, test, type Page } from "@playwright/test";
  */
 
 const BASE_URL = process.env.E2E_BASE_URL ?? "http://localhost:3000";
+
+// Staging-alias runs: Vercel Deployment Protection challenges automated
+// browsers with SSO. When VERCEL_PROTECTION_BYPASS is set (operator-held
+// project token, never committed), attach it so document/chunk requests
+// pass; local runs leave it unset and behave exactly as before.
+const PROTECTION_BYPASS = process.env.VERCEL_PROTECTION_BYPASS;
+if (PROTECTION_BYPASS) {
+  test.use({ extraHTTPHeaders: { "x-vercel-protection-bypass": PROTECTION_BYPASS } });
+}
 const AGENCY_ID = "9";
 
 // Unsigned fake JWT — the client only base64-decodes the payload for the
@@ -31,6 +40,7 @@ async function setupJoinFormMocks(
   page: Page,
   opts: {
     memberships?: Array<Record<string, unknown>>;
+    requests?: Array<Record<string, unknown>>;
     postStatus?: 201 | 400;
   },
 ): Promise<MockState> {
@@ -74,7 +84,7 @@ async function setupJoinFormMocks(
       await route.fulfill({
         status: 200,
         contentType: "application/json",
-        body: JSON.stringify([]),
+        body: JSON.stringify(opts.requests ?? []),
       });
       return;
     }
@@ -233,4 +243,40 @@ test("join form: stale duplicate maps to the Gate-1 toast, not a generic error",
   await expect(
     page.getByRole("heading", { name: "Request submitted" }),
   ).toHaveCount(0);
+});
+
+test("join form: cooler-active pair refuses pre-dialog with the shared copy", async ({
+  page,
+}) => {
+  const UNLOCK = "2027-06-15T12:00:00Z";
+  const expectedDate = new Intl.DateTimeFormat("en-NG", {
+    dateStyle: "medium",
+  }).format(new Date(UNLOCK));
+  const state = await setupJoinFormMocks(page, {
+    memberships: [],
+    requests: [
+      {
+        join_request_id: 300,
+        agency_id: 9,
+        user_id: 9001,
+        status: "cancelled",
+        cooldown_unlock_at: UNLOCK,
+      },
+    ],
+  });
+
+  await page.goto(`${BASE_URL}/agencies/${AGENCY_ID}/join`);
+  await expect(
+    page.getByRole("heading", { name: "Request to Join as Agent" }),
+  ).toBeVisible();
+
+  await fillJoinForm(page);
+  await page.getByRole("button", { name: "Submit request" }).click();
+
+  // Gate-1 cooler refusal: same sentence as the reapply path, no dialog.
+  await expect(
+    page.getByText(`Limit exceeded. Apply again after ${expectedDate}.`),
+  ).toBeVisible({ timeout: 15000 });
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  expect(state.postCount).toBe(0);
 });

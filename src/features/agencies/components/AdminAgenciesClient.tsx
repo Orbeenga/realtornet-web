@@ -11,6 +11,7 @@ import {
   useSuspendAgency,
 } from "@/features/agencies/hooks";
 import { useAdminRoleGate } from "@/hooks/useAdminRoleGate";
+import { PairAmbientText } from "@/features/agencies/components/MembershipHistoryList";
 import { notify } from "@/lib/toast";
 import type { Agency, AgencyStatus } from "@/types";
 
@@ -417,9 +418,7 @@ export function AdminAgenciesClient() {
                 </div>
 
                 {emailStatusMessages[agency.agency_id] ? (
-                  <p className="rounded-lg bg-blue-50 px-3 py-2 text-sm font-medium text-blue-700 dark:bg-blue-950/40 dark:text-blue-200">
-                    {emailStatusMessages[agency.agency_id]}
-                  </p>
+                  <PairAmbientText text={emailStatusMessages[agency.agency_id]} tone="info" size="sm" />
                 ) : null}
 
                 <Input

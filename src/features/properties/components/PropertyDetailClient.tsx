@@ -11,6 +11,7 @@ import {
   useIsFavorited,
 } from "@/features/favorites/hooks";
 import { useInquiryCountByProperty } from "@/features/inquiries/hooks";
+import { PairAmbientText } from "@/features/agencies/components/MembershipHistoryList";
 import {
   useAgentProfileByUser,
   useLocationDetail,
@@ -332,9 +333,11 @@ export function PropertyDetailClient({ id }: PropertyDetailClientProps) {
       <ReviewSection target="property" targetId={property.property_id} />
 
       {(locationQuery.isError || propertyTypeQuery.isError || imagesQuery.isError) ? (
-        <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-200">
-          Some supporting property details could not be loaded, but the main listing is still available.
-        </div>
+        <PairAmbientText
+          text="Some supporting property details could not be loaded, but the main listing is still available."
+          tone="caution"
+          size="sm"
+        />
       ) : null}
     </div>
   );

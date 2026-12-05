@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from "react";
 import { Skeleton } from "@/components";
+import { PairAmbientText } from "@/features/agencies/components/MembershipHistoryList";
 import { ApiError } from "@/lib/api/client";
 import { notify } from "@/lib/toast";
 import { cn } from "@/lib/utils";
@@ -112,9 +113,7 @@ export function AmenitySelector({ propertyId }: AmenitySelectorProps) {
 
   if (amenitiesQuery.isError || propertyAmenitiesQuery.isError) {
     return (
-      <p className="rounded-xl bg-red-50 px-3 py-2 text-sm text-red-600 dark:bg-red-950/40 dark:text-red-300">
-        We could not load the amenity list right now.
-      </p>
+      <PairAmbientText text="We could not load the amenity list right now." tone="danger" size="sm" />
     );
   }
 

@@ -12,6 +12,7 @@ import {
   formatMembershipDate,
   getLatestRevocation,
 } from "@/features/agencies/components/membershipHistory";
+import { PairAmbientText } from "@/features/agencies/components/MembershipHistoryList";
 import { useAuth } from "@/features/auth/AuthContext";
 import { notify } from "@/lib/toast";
 import { ApiError } from "@/lib/api/client";
@@ -96,15 +97,11 @@ export function PostRevocationDashboard() {
         </div>
 
         {latestRevocation.reason ? (
-          <div className="rounded-lg bg-amber-50 p-3 text-sm leading-6 text-amber-800 dark:bg-amber-950/40 dark:text-amber-200">
-            {latestRevocation.reason}
-          </div>
+          <PairAmbientText text={latestRevocation.reason} tone="caution" size="sm" />
         ) : null}
 
         {hasPendingReview ? (
-          <p className="rounded-lg bg-blue-50 p-3 text-sm text-blue-700 dark:bg-blue-950/40 dark:text-blue-200">
-            Review request already submitted - waiting for agency response.
-          </p>
+          <PairAmbientText text="Review request already submitted - waiting for agency response." tone="info" size="sm" />
         ) : (
           <label className="block text-sm font-medium text-gray-700 dark:text-gray-200">
             Request review message

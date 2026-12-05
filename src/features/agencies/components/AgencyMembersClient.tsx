@@ -112,6 +112,7 @@ import {
 } from "./membershipHistory";
 import {
   MembershipTimeline,
+  PairAmbientSkeleton,
   PairAmbientText,
   resolvePersonProfileHref,
   TimelineHeader,
@@ -736,6 +737,32 @@ export function AgencyMembersClient() {
   const rejectedMemberHistoryByInvitationId = new Map(
     rejectedMemberHistoryIds.map((invitationId, index) => [invitationId, rejectedMemberHistoryQueries[index]?.data ?? []] as const),
   );
+  // Ambient holds (latency fix): each pair-card ambient scans cross-tab
+  // feeds that land after the tab's own query — cards hold the ambient
+  // slot on a skeleton until every feed their scan reads has loaded, so
+  // the text paints once instead of resolving progressively. First-load
+  // isLoading only; background refetches never re-gate. Batches cover the
+  // tab's own history/event feeds; the roster and sibling lists are the
+  // shared standing inputs (invitation tabs already gate rows on the
+  // sibling list, and Withdrawn section-gates on its event feeds).
+  const ambientPendingJoinApproved =
+    agentsQuery.isLoading || invitationsQuery.isLoading || approvedHistoryQueries.some((query) => query.isLoading);
+  const ambientPendingJoinRejected =
+    agentsQuery.isLoading || invitationsQuery.isLoading || rejectedHistoryQueries.some((query) => query.isLoading);
+  const ambientPendingJoinExpired =
+    agentsQuery.isLoading || invitationsQuery.isLoading || expiredJoinHistoryQueries.some((query) => query.isLoading);
+  const ambientPendingJoinCancelled =
+    agentsQuery.isLoading || invitationsQuery.isLoading || cancelledJoinHistoryQueries.some((query) => query.isLoading);
+  const ambientPendingInvitationAccepted =
+    agentsQuery.isLoading || acceptedHistoryQueries.some((query) => query.isLoading);
+  const ambientPendingInvitationRejected =
+    agentsQuery.isLoading || rejectedMemberHistoryQueries.some((query) => query.isLoading);
+  const ambientPendingInvitationExpired =
+    agentsQuery.isLoading ||
+    expiredInvitationEventQueries.some((query) => query.isLoading) ||
+    expiredMemberHistoryQueries.some((query) => query.isLoading);
+  const ambientPendingInvitationWithdrawn =
+    agentsQuery.isLoading || withdrawnMemberHistoryQueries.some((query) => query.isLoading);
 
   const approveJoinRequest = useApproveAgencyJoinRequest(agencyId);
   const rejectJoinRequest = useRejectAgencyJoinRequest(agencyId);
@@ -1028,6 +1055,11 @@ export function AgencyMembersClient() {
 
   const joinRequests = joinRequestsQuery.data ?? [];
   const agents = agentsQuery.data ?? [];
+  // Dashboard agency name for ambient sentences (one derivation, every
+  // pair card): person-entity headers never show it, so none/left
+  // standings would otherwise read the generic "the agency". Falls back
+  // to undefined (resolver default) when no invitation row carries it.
+  const dashboardAgencyName = invitations.find((i) => i.agency_name)?.agency_name;
   // Pending join rows for this surface (reactivation-accepted and reapplied
   // rows route to Review Requests instead). Shared by the broad badge, the
   // Pending sub-tab counter, and its body — one predicate, one set.
@@ -1307,7 +1339,9 @@ export function AgencyMembersClient() {
                             viewerIsApplicant: false,
                             seekerName: member?.displayName ?? group.seekerName,
                           });
-                          return ambient != null ? (
+                          return ambientPendingJoinApproved ? (
+                            <PairAmbientSkeleton size="xs" />
+                          ) : ambient != null ? (
                             <div className="mt-3 space-y-2">
                               <PairAmbientText text={ambient.text} tone={ambient.tone} size="xs" />
                             </div>
@@ -1408,11 +1442,14 @@ export function AgencyMembersClient() {
                             standing,
                             viewerIsApplicant: false,
                             seekerName: member?.displayName ?? group.seekerName,
+                            agencyName: dashboardAgencyName,
                             tabContent: cumulative.hasReturningAppealRejection
-                              ? (resolvePairAmbient({ kind: "terminal", viewerIsApplicant: false })?.text ?? null)
+                              ? resolvePairAmbient({ kind: "terminal", viewerIsApplicant: false })
                               : null,
                           });
-                          return ambient != null ? (
+                          return ambientPendingJoinRejected ? (
+                            <PairAmbientSkeleton size="xs" />
+                          ) : ambient != null ? (
                             <div className="mt-3 space-y-2">
                               <PairAmbientText text={ambient.text} tone={ambient.tone} size="xs" />
                             </div>
@@ -1509,6 +1546,8 @@ export function AgencyMembersClient() {
                               stage,
                               seekerName: request.seeker_name,
                               standing,
+                              reactivationConsumed:
+                                request.status === "expired" && request.reactivation_accepted_at != null,
                             },
                       );
                       const ambient = composeRecordAmbient({
@@ -1516,6 +1555,7 @@ export function AgencyMembersClient() {
                         standing,
                         viewerIsApplicant: false,
                         seekerName: member?.displayName ?? group.seekerName,
+                        agencyName: dashboardAgencyName,
                       });
                       return (
                       <div key={group.userId} className="rounded-lg border border-border p-4">
@@ -1537,7 +1577,9 @@ export function AgencyMembersClient() {
                           eventCount={rowTotal}
                           href={resolvePersonProfileHref(member?.profileId)}
                         />
-                        {ambient != null ? (
+                        {ambientPendingJoinExpired ? (
+                        <PairAmbientSkeleton size="xs" />
+                        ) : ambient != null ? (
                         <div className="mt-3 space-y-2">
                           <PairAmbientText text={ambient.text} tone={ambient.tone} size="xs" />
                         </div>
@@ -1638,15 +1680,18 @@ export function AgencyMembersClient() {
                             standing,
                             viewerIsApplicant: false,
                             seekerName: member?.displayName ?? group.seekerName,
+                            agencyName: dashboardAgencyName,
                             tabContent: resolvePairAmbient({
                               kind: "cooldown",
                               viewerIsApplicant: false,
                               seekerName: group.seekerName,
                               cooldownDate,
                               standing,
-                            })?.text ?? null,
+                            }),
                           });
-                          return ambient != null ? (
+                          return ambientPendingJoinCancelled ? (
+                            <PairAmbientSkeleton size="xs" />
+                          ) : ambient != null ? (
                             <div className="mt-3 space-y-2">
                               <PairAmbientText text={ambient.text} tone={ambient.tone} size="xs" />
                             </div>
@@ -1888,11 +1933,12 @@ export function AgencyMembersClient() {
                           </div>
                         ) : null}
                   {agent.pending_review_request_id ? (
-                            <div className="rounded-lg bg-amber-50 p-3 text-xs leading-5 text-amber-800 dark:bg-amber-950/40 dark:text-amber-200">
-                              <p className="font-medium">Review requested</p>
-                              {agent.pending_review_reason ? <p className="mt-1">{agent.pending_review_reason}</p> : null}
-                              {agent.pending_review_submitted_at ? <p className="mt-1">Submitted {formatOptionalDate(agent.pending_review_submitted_at)}</p> : null}
-                            </div>
+                            <PairAmbientText tone="caution" size="xs" title="Review requested">
+                              {agent.pending_review_reason ? <p className="text-xs">{agent.pending_review_reason}</p> : null}
+                              {agent.pending_review_submitted_at ? (
+                                <p className="text-xs">Submitted {formatOptionalDate(agent.pending_review_submitted_at)}</p>
+                              ) : null}
+                            </PairAmbientText>
                           ) : null}
                           {expandedApplicationUserId === agent.user_id ? (
                             (() => {
@@ -2183,11 +2229,14 @@ export function AgencyMembersClient() {
                       standing,
                       viewerIsApplicant: false,
                       seekerName: member?.displayName ?? group.inviteeName,
+                      agencyName: dashboardAgencyName,
                     });
                     return (
                     <div key={group.key} className="rounded-lg border border-border p-3 text-sm">
                       <TimelineHeader entity="person" name={member?.displayName ?? group.inviteeName} email={member?.email ?? group.inviteeEmail ?? undefined} avatarUrl={member?.avatarUrl} role={member?.role} status={member?.status} lastSeen={member?.lastSeen} qualifiers={resolveInviteeHeaderQualifiers(historyMemberById, group.userId)} eventCount={rowTotal} applicationStatus="accepted" href={resolvePersonProfileHref(member?.profileId)} />
-                      {ambient != null ? (
+                      {ambientPendingInvitationAccepted ? (
+                      <PairAmbientSkeleton size="xs" />
+                      ) : ambient != null ? (
                       <div className="mt-3 space-y-2">
                         <PairAmbientText text={ambient.text} tone={ambient.tone} size="xs" />
                       </div>
@@ -2265,11 +2314,14 @@ export function AgencyMembersClient() {
                       standing,
                       viewerIsApplicant: false,
                       seekerName,
+                      agencyName: dashboardAgencyName,
                     });
                     return (
                       <div key={group.key} className="rounded-lg border border-border p-3 text-sm">
                         <TimelineHeader entity="person" name={member?.displayName ?? group.inviteeName} email={member?.email ?? group.inviteeEmail ?? undefined} avatarUrl={member?.avatarUrl} role={member?.role} status={member?.status} lastSeen={member?.lastSeen} qualifiers={resolveInviteeHeaderQualifiers(historyMemberById, group.userId)} eventCount={rowTotal} applicationStatus="rejected" href={resolvePersonProfileHref(member?.profileId)} />
-                        {ambient != null ? (
+                        {ambientPendingInvitationRejected ? (
+                        <PairAmbientSkeleton size="xs" />
+                        ) : ambient != null ? (
                         <div className="mt-3 space-y-2">
                           <PairAmbientText text={ambient.text} tone={ambient.tone} size="xs" />
                         </div>
@@ -2383,11 +2435,14 @@ export function AgencyMembersClient() {
                       standing,
                       viewerIsApplicant: false,
                       seekerName,
+                      agencyName: dashboardAgencyName,
                     });
                     return (
                     <div key={group.key} className="rounded-lg border border-border p-3 text-sm">
                       <TimelineHeader entity="person" name={member?.displayName ?? group.inviteeName} email={member?.email ?? group.inviteeEmail ?? undefined} avatarUrl={member?.avatarUrl} role={member?.role} status={member?.status} lastSeen={member?.lastSeen} qualifiers={resolveInviteeHeaderQualifiers(historyMemberById, group.userId)} eventCount={rowTotal} applicationStatus="expired" href={resolvePersonProfileHref(member?.profileId)} />
-                      {ambient != null ? (
+                      {ambientPendingInvitationExpired ? (
+                      <PairAmbientSkeleton size="xs" />
+                      ) : ambient != null ? (
                       <div className="mt-3 space-y-2">
                         <PairAmbientText text={ambient.text} tone={ambient.tone} size="xs" />
                       </div>
@@ -2508,11 +2563,14 @@ export function AgencyMembersClient() {
                       standing,
                       viewerIsApplicant: false,
                       seekerName,
+                      agencyName: dashboardAgencyName,
                     });
                     return (
                     <div key={group.key} className="rounded-lg border border-border p-3 text-sm">
                       <TimelineHeader entity="person" name={member?.displayName ?? group.inviteeName} email={member?.email ?? group.inviteeEmail ?? undefined} avatarUrl={member?.avatarUrl} role={member?.role} status={member?.status} lastSeen={member?.lastSeen} qualifiers={resolveInviteeHeaderQualifiers(historyMemberById, group.userId)} eventCount={rowTotal} applicationStatus="withdrawn" href={resolvePersonProfileHref(member?.profileId)} />
-                      {ambient != null ? (
+                      {ambientPendingInvitationWithdrawn ? (
+                      <PairAmbientSkeleton size="xs" />
+                      ) : ambient != null ? (
                       <div className="mt-3 space-y-2">
                         <PairAmbientText text={ambient.text} tone={ambient.tone} size="xs" />
                       </div>

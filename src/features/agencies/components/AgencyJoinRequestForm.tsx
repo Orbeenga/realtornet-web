@@ -16,6 +16,7 @@ import {
 } from "@/components/ui/dialog";
 import { useAuth } from "@/features/auth/AuthContext";
 import { normalizeAppRole } from "@/features/auth/navigation";
+import { PairAmbientText } from "@/features/agencies/components/MembershipHistoryList";
 import {
   useAgencyProfile,
   useCreateAgencyReviewRequest,
@@ -158,8 +159,9 @@ export function AgencyJoinRequestForm({ agencyId }: AgencyJoinRequestFormProps) 
     // standing passes and the server decides.
     const membershipStatus =
       (membershipsQuery.data ?? []).find((m) => String(m.agency_id) === agencyId)?.status ?? null;
+    const agencyRequests = (requestsQuery.data ?? []).filter((r) => String(r.agency_id) === agencyId);
     const block = runGate1Checks(resolveActionSpec("apply"), {
-      joinRequests: [],
+      joinRequests: agencyRequests,
       invitations: [],
       reviewRequests: [],
       viewerUserId: user?.user_id ?? null,
@@ -354,9 +356,7 @@ export function AgencyJoinRequestForm({ agencyId }: AgencyJoinRequestFormProps) 
             </h1>
           </div>
           {latestHistory?.reason ? (
-            <div className="rounded-lg bg-amber-50 p-3 text-sm leading-6 text-amber-800 dark:bg-amber-950/40 dark:text-amber-200">
-              {latestHistory.reason}
-            </div>
+            <PairAmbientText text={latestHistory.reason} tone="caution" size="sm" />
           ) : null}
           <textarea
             rows={5}

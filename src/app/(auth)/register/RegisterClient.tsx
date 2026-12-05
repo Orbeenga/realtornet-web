@@ -8,6 +8,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { useAuth } from "@/features/auth/AuthContext";
 import { getPostSignupPath } from "@/features/auth/navigation";
 import { useAcceptAgencyInvite } from "@/features/agencies/hooks";
+import { PairAmbientText } from "@/features/agencies/components/MembershipHistoryList";
 import {
   registerSchema,
   type RegisterFormValues,
@@ -242,9 +243,7 @@ function RegisterPageContent() {
           </div>
 
           {serverError ? (
-            <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-600">
-              {serverError}
-            </p>
+            <PairAmbientText text={serverError} tone="danger" size="sm" />
           ) : null}
 
           <button

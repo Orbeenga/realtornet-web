@@ -12,6 +12,7 @@ import {
 } from "@/features/properties/hooks";
 import { ListingForm, type ListingFormValues } from "@/features/properties/components/ListingForm";
 import { PropertyImageManager } from "@/features/properties/components/PropertyImageManager";
+import { PairAmbientText } from "@/features/agencies/components/MembershipHistoryList";
 import type { PropertyCreate } from "@/types";
 import { notify } from "@/lib/toast";
 import { AmenityCheckboxGrid } from "@/features/properties/components/AmenitySelector";
@@ -122,9 +123,11 @@ export function CreateListingClient() {
 
       {createdProperty ? (
         <section className="space-y-6">
-          <div className="rounded-xl border border-blue-200 bg-blue-50 px-4 py-3 text-sm text-blue-800 dark:border-blue-900 dark:bg-blue-950/40 dark:text-blue-200">
-            Your listing has been created. Upload at least one image now, or continue to the edit page for more changes.
-          </div>
+          <PairAmbientText
+            text="Your listing has been created. Upload at least one image now, or continue to the edit page for more changes."
+            tone="info"
+            size="sm"
+          />
 
           <PropertyImageManager propertyId={createdProperty.property_id} variant="plain" />
 
@@ -220,9 +223,7 @@ function AmenitySelectionSection({
       ) : null}
 
       {!loading && error ? (
-        <p className="rounded-xl bg-red-50 px-3 py-2 text-sm text-red-600 dark:bg-red-950/40 dark:text-red-300">
-          We could not load the amenity catalogue right now.
-        </p>
+        <PairAmbientText text="We could not load the amenity catalogue right now." tone="danger" size="sm" />
       ) : null}
 
       {!loading && !error ? (

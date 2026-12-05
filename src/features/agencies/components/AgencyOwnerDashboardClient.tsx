@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import { PairAmbientText } from "@/features/agencies/components/MembershipHistoryList";
 import Link from "next/link";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm } from "react-hook-form";
@@ -314,9 +315,9 @@ export function AgencyOwnerDashboardClient() {
               </p>
             ) : null}
             {agency.status_reason ? (
-              <p className="max-w-2xl rounded-lg bg-amber-50 px-3 py-2 text-xs leading-5 text-amber-700 dark:bg-amber-950/40 dark:text-amber-300">
-                {agency.status_reason}
-              </p>
+              <div className="max-w-2xl">
+                <PairAmbientText text={agency.status_reason} tone="caution" size="xs" />
+              </div>
             ) : null}
           </div>
           <div className="flex shrink-0 gap-2">
@@ -520,9 +521,7 @@ export function AgencyOwnerDashboardClient() {
             <span className="ml-2 text-sm text-gray-400">Loading...</span>
           </div>
         ) : agencyQueueQuery.isError ? (
-          <div className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-600 dark:border-red-900 dark:bg-red-950/30 dark:text-red-400">
-            Could not load agency queue.
-          </div>
+          <PairAmbientText text="Could not load agency queue." tone="danger" size="sm" />
         ) : !agencyQueueQuery.data || agencyQueueQuery.data.length === 0 ? (
           <div className="rounded-xl border border-gray-200 bg-gray-50 p-6 text-center dark:border-gray-800 dark:bg-gray-900/50">
             <CheckCircle2 className="mx-auto h-8 w-8 text-gray-300" />
@@ -588,9 +587,7 @@ export function AgencyOwnerDashboardClient() {
             <span className="ml-2 text-sm text-gray-400">Loading...</span>
           </div>
         ) : pendingAdminQuery.isError ? (
-          <div className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-600 dark:border-red-900 dark:bg-red-950/30 dark:text-red-400">
-            Could not load pending admin listings.
-          </div>
+          <PairAmbientText text="Could not load pending admin listings." tone="danger" size="sm" />
         ) : !pendingAdminQuery.data || pendingAdminQuery.data.length === 0 ? (
           <div className="rounded-xl border border-gray-200 bg-gray-50 p-6 text-center dark:border-gray-800 dark:bg-gray-900/50">
             <CheckCircle2 className="mx-auto h-8 w-8 text-gray-300" />
@@ -648,9 +645,7 @@ export function AgencyOwnerDashboardClient() {
             <span className="ml-2 text-sm text-gray-400">Loading...</span>
           </div>
         ) : agencyInventoryQuery.isError ? (
-          <div className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-600 dark:border-red-900 dark:bg-red-950/30 dark:text-red-400">
-            Could not load agency inventory.
-          </div>
+          <PairAmbientText text="Could not load agency inventory." tone="danger" size="sm" />
         ) : !agencyInventoryQuery.data || agencyInventoryQuery.data.length === 0 ? (
           <div className="rounded-xl border border-gray-200 bg-gray-50 p-6 text-center dark:border-gray-800 dark:bg-gray-900/50">
             <Home className="mx-auto h-8 w-8 text-gray-300" />
@@ -871,16 +866,13 @@ export function AgencyOwnerDashboardClient() {
             </div>
           ) : (
             <div className="space-y-4">
-              <div className="rounded-lg border-2 border-red-300 bg-red-50 p-4 dark:border-red-800 dark:bg-red-950/30">
-                <p className="text-sm font-semibold text-red-800 dark:text-red-200">
-                  High-consequence action
-                </p>
-                <p className="mt-1 text-xs text-red-700 dark:text-red-300">
+              <PairAmbientText tone="danger" size="sm" title="High-consequence action">
+                <p className="text-xs">
                   You are transferring full ownership of <strong>{agency?.name}</strong> to{" "}
                   <strong>{activeAgents.find((a) => a.user_id === transferTargetUserId)?.display_name}</strong>.
                   This is immediate and cannot be undone by you — only admin intervention can reverse it.
                 </p>
-              </div>
+              </PairAmbientText>
               <DialogFooter>
                 <Button type="button" variant="secondary" onClick={() => setTransferConfirmStep(false)}>
                   Go back
