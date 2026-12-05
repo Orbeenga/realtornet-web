@@ -633,8 +633,8 @@ assert(
 );
 assert(
   GATE_REGISTRY.apply.migrated === true &&
-    GATE_REGISTRY.apply.gate1.map((c) => c.id).join(",") === "apply-standing",
-  "apply runs its Gate-1 standing predicate pre-submit (form-owned UI, no dialog)",
+    GATE_REGISTRY.apply.gate1.map((c) => c.id).join(",") === "apply-cooler,apply-standing",
+  "apply runs cooler-then-standing pre-submit (server order; form-owned UI, no dialog)",
 );
 for (const spec of specs) {
   if (spec.profile === "C" && spec.dialog && spec.migrated) {
@@ -972,6 +972,32 @@ assert(
     runGate1Checks(spec, { ...base, membershipStatus: null }) === null &&
       runGate1Checks(spec, base) === null,
     "Gate 1: apply passes none/unknown standing (server decides)",
+  );
+  const coolerToast = runGate1Checks(spec, {
+    ...base,
+    joinRequests: [{ status: "cancelled", cooldown_unlock_at: "2027-06-15T12:00:00Z" }],
+  });
+  assert(
+    coolerToast !== null &&
+      coolerToast.startsWith("Limit exceeded. Apply again after ") &&
+      coolerToast.endsWith(".") &&
+      coolerToast.includes("2027"),
+    `Gate 1: apply refuses cooler-active pairs with the shared check-3 copy, got ${JSON.stringify(coolerToast)}`,
+  );
+  assert(
+    runGate1Checks(spec, {
+      ...base,
+      joinRequests: [{ status: "cancelled", cooldown_unlock_at: "2027-06-15T12:00:00Z" }],
+      membershipStatus: "revoked",
+    }) === coolerToast,
+    "Gate 1: apply cooler wins over standing (server order)",
+  );
+  assert(
+    runGate1Checks(spec, {
+      ...base,
+      joinRequests: [{ status: "cancelled", cooldown_unlock_at: null }],
+    }) === null,
+    "Gate 1: apply passes rows without a served unlock",
   );
 }
 // Structural: the form actually runs the apply spec pre-submit.

@@ -158,8 +158,9 @@ export function AgencyJoinRequestForm({ agencyId }: AgencyJoinRequestFormProps) 
     // standing passes and the server decides.
     const membershipStatus =
       (membershipsQuery.data ?? []).find((m) => String(m.agency_id) === agencyId)?.status ?? null;
+    const agencyRequests = (requestsQuery.data ?? []).filter((r) => String(r.agency_id) === agencyId);
     const block = runGate1Checks(resolveActionSpec("apply"), {
-      joinRequests: [],
+      joinRequests: agencyRequests,
       invitations: [],
       reviewRequests: [],
       viewerUserId: user?.user_id ?? null,

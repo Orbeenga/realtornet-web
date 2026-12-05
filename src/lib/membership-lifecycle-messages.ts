@@ -436,8 +436,10 @@ export type NudgeActionNoun = "reapplication" | "reactivation" | "reconsideratio
 
 /* Pending-duplicate nouns live HERE ONLY (one table). Backend
    pending_exists kinds map straight to nouns — never re-derived from
-   frontend state (no second classifier). The invitation arm's producer
-   is the invite endpoint (standing refuses + withdrawn guard). */
+   frontend state (no second classifier). The invitation arm is dormant
+   (the invite endpoint's standing/withdrawn guards are plain 400s per
+   the U-052 clarification); it exists so the lead's noun list stays
+   complete if a producer lands. */
 export type PendingDuplicateNoun = "application" | "reactivation request" | "reconsideration" | "invitation";
 
 export function pendingDuplicateNounForKind(kind: string): PendingDuplicateNoun | null {
@@ -790,8 +792,21 @@ export function composeRecordAmbient(input: {
   return { text: parts.join(" "), tone: input.scanned?.tone ?? "neutral" };
 }
 
-// Check 3 (Cancelled reapply only): UI-008 requires the known unblock date
-// in the message. Extends the UI-008 example copy verbatim with the date.
+// Check 3 core (shared): UI-008 requires the known unblock date in the
+// message. Extends the UI-008 example copy verbatim with the date. Lives
+// HERE ONLY — the nudge runner and the fresh-apply Gate-1 both read it,
+// so cooler-active users meet the same refusal on both submit paths.
+// Presence-based (served unlocks are freshly computed; no client clock).
+export function resolveCoolerGateToast(
+  requests: ReadonlyArray<{ cooldown_unlock_at?: string | null }>,
+): string | null {
+  const unlocks = requests
+    .map((r) => r.cooldown_unlock_at)
+    .filter((v): v is string => v != null);
+  if (unlocks.length === 0) return null;
+  return cooldownGateToast(formatGateDate(unlocks.sort().at(-1)!));
+}
+
 function cooldownGateToast(unlockLabel: string): string {
   return `Limit exceeded. Apply again after ${unlockLabel}.`;
 }
@@ -872,13 +887,8 @@ export function runNudgeGateChecks(params: {
     return resolvePendingDuplicateToast(params.viewerIsApplicant, noun, params.counterpartyName);
   }
   if (params.includeCooldownCheck) {
-    const unlocks = params.requests
-      .map((r) => r.cooldown_unlock_at)
-      .filter((v): v is string => v != null);
-    if (unlocks.length > 0) {
-      const latest = unlocks.sort().at(-1)!;
-      return cooldownGateToast(formatGateDate(latest));
-    }
+    const hit = resolveCoolerGateToast(params.requests);
+    if (hit !== null) return hit;
   }
   return null;
 }

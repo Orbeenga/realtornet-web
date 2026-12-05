@@ -16,6 +16,7 @@
 import { ApiError } from "@/lib/api/client";
 import {
   pendingDuplicateNounForKind,
+  resolveCoolerGateToast,
   resolvePendingDuplicateToast,
   runNudgeGateChecks,
   validateDoubleGateMessage,
@@ -339,6 +340,17 @@ const reapplyStandingCheck: Gate1Check = {
       .filter((part): part is string => part != null)
       .join(" ");
   },
+};
+
+/* Fresh-apply Gate-1 cooler check: the create endpoint enforces the
+   3-strike cooler right after agency lookup (same SSOT as reapply), so
+   cooler runs FIRST here — unlike reapply, where standing runs first.
+   Each endpoint's order is mirrored faithfully; do not "align" them.
+   Copy is the shared check-3 sentence, so both submit paths refuse
+   identically. Reads served unlocks off the agency's rows. */
+const applyCoolerCheck: Gate1Check = {
+  id: "apply-cooler",
+  run: (ctx) => resolveCoolerGateToast(ctx.joinRequests),
 };
 
 /* Fresh-apply Gate-1 standing check: the create endpoint refuses ANY
@@ -695,12 +707,12 @@ export const GATE_REGISTRY: Record<GateActionKind, ActionGateSpec> = {
     profile: "C",
     hooks: ["useCreateAgencyJoinRequest"],
     endpoint: "POST /api/v1/agencies/{agencyId}/join-request",
-    gate1: [applyStandingCheck],
+    gate1: [applyCoolerCheck, applyStandingCheck],
     steps: [],
     dialog: false,
     confirmLabel: "Submit application",
     migrated: true,
-    note: "Form owns its UI (no dialog): AgencyJoinRequestForm runs this Gate-1 pre-submit and toasts on block (dialog never opens). Standing-only — pending/appealable guards stay server-side until ruled.",
+    note: "Form owns its UI (no dialog): AgencyJoinRequestForm runs this Gate-1 pre-submit and toasts on block (dialog never opens). Cooler-then-standing per server order; pending/appealable guards stay server-side until ruled.",
   },
   reapply: {
     action: "reapply",
