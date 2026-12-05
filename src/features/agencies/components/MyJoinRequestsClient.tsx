@@ -8,7 +8,7 @@ import { useGatedAction } from "@/hooks/useGatedAction";
 import { emptyGate1Context, pendingExistsMessage, type GateFieldValues } from "@/lib/gate-registry";
 import { useAuth } from "@/features/auth/AuthContext";
 import { AgencyDirectoryClient } from "@/features/agencies/components/AgencyDirectoryClient";
-import { MembershipTimeline, PairAmbientText, resolveAgencyHref, TimelineHeader } from "@/features/agencies/components/MembershipHistoryList";
+import { MembershipTimeline, PairAmbientSkeleton, PairAmbientText, resolveAgencyHref, TimelineHeader } from "@/features/agencies/components/MembershipHistoryList";
 import { ProfileCompletionPrompt } from "@/features/agents/components";
 import { useAgentProfileByUser } from "@/features/properties/hooks";
 import { ConfirmDestructiveDialog } from "@/components/ui/ConfirmDestructiveDialog";
@@ -613,6 +613,12 @@ export function MyJoinRequestsClient() {
   // arrives — rendering before that flashes them. Cards wait for the
   // initial feed load; background refetches never re-gate.
   const withdrawnFeedsReady = withdrawnInvitationEventQueries.every((query) => !query.isLoading);
+  // Ambient hold (latency fix): every pair-card scan below also reads the
+  // member history feed, which lands after the top-gated queries — cards
+  // hold the ambient slot on a skeleton until it arrives, so the text
+  // paints once instead of resolving progressively. First-load isLoading
+  // only; background refetches never re-gate.
+  const ambientHistoryPending = historyQuery.isLoading;
 
   if (authLoading) {
     return <LoadingState />;
@@ -927,7 +933,9 @@ export function MyJoinRequestsClient() {
                   <Card key={group.agencyId}>
                     <CardBody className="space-y-4">
                       <TimelineHeader entity="agency" name={group.agencyName} verified={resolveAgencyIsVerified(memberships, group.agencyId)} eventCount={rowTotal} applicationStatus="accepted" href={resolveAgencyHref(group.agencyId)} />
-                      {ambient != null ? (
+                      {ambientHistoryPending ? (
+                      <PairAmbientSkeleton size="sm" />
+                      ) : ambient != null ? (
                       <PairAmbientText text={ambient.text} tone={ambient.tone} size="sm" />
                       ) : null}
                       {invitationTimelines.map(({ invitation, history }) => (
@@ -1009,7 +1017,9 @@ export function MyJoinRequestsClient() {
                     <Card key={group.agencyId}>
                       <CardBody className="space-y-4">
                         <TimelineHeader entity="agency" name={group.agencyName} verified={resolveAgencyIsVerified(memberships, group.agencyId)} eventCount={rowTotal} applicationStatus="rejected" href={resolveAgencyHref(group.agencyId)} />
-                        {ambient != null ? (
+                        {ambientHistoryPending ? (
+                        <PairAmbientSkeleton size="sm" />
+                        ) : ambient != null ? (
                         <PairAmbientText text={ambient.text} tone={ambient.tone} size="sm" />
                         ) : null}
                         {invitationTimelines.map(({ invitation, history }) => (
@@ -1122,7 +1132,10 @@ export function MyJoinRequestsClient() {
                   <Card key={group.agencyId}>
                     <CardBody className="space-y-4">
                       <TimelineHeader entity="agency" name={group.agencyName} verified={resolveAgencyIsVerified(memberships, group.agencyId)} eventCount={rowTotal} applicationStatus="expired" href={resolveAgencyHref(group.agencyId)} />
-                      {ambient != null ? (
+                      {ambientHistoryPending ||
+                      group.invitations.some((invitation) => expiredInvitationLoadingById.get(invitation.invitation_id) ?? false) ? (
+                      <PairAmbientSkeleton size="sm" />
+                      ) : ambient != null ? (
                       <PairAmbientText text={ambient.text} tone={ambient.tone} size="sm" />
                       ) : null}
                       {invitationHistories.map(({ invitation, history }) => (
@@ -1253,7 +1266,9 @@ export function MyJoinRequestsClient() {
                   <Card key={group.agencyId}>
                     <CardBody className="space-y-4">
                       <TimelineHeader entity="agency" name={group.agencyName} verified={resolveAgencyIsVerified(memberships, group.agencyId)} eventCount={rowTotal} applicationStatus="withdrawn" href={resolveAgencyHref(group.agencyId)} />
-                      {ambient != null ? (
+                      {ambientHistoryPending ? (
+                      <PairAmbientSkeleton size="sm" />
+                      ) : ambient != null ? (
                       <PairAmbientText text={ambient.text} tone={ambient.tone} size="sm" />
                       ) : null}
                       {invitationHistories.map(({ invitation, history }) => (
@@ -1827,7 +1842,9 @@ export function MyJoinRequestsClient() {
                             viewerIsApplicant: true,
                             agencyName: group.agencyName,
                           });
-                          return ambient != null ? (
+                          return ambientHistoryPending ? (
+                            <PairAmbientSkeleton size="sm" />
+                          ) : ambient != null ? (
                             <PairAmbientText text={ambient.text} tone={ambient.tone} size="sm" />
                           ) : null;
                         })()}
@@ -1953,7 +1970,9 @@ export function MyJoinRequestsClient() {
                         agencyName: group.agencyName,
                         tabContent,
                       });
-                      return ambient != null ? (
+                      return ambientHistoryPending ? (
+                        <PairAmbientSkeleton size="sm" />
+                      ) : ambient != null ? (
                         <PairAmbientText text={ambient.text} tone={ambient.tone} size="sm" />
                       ) : null;
                     })()}
@@ -2076,7 +2095,9 @@ export function MyJoinRequestsClient() {
                         eventCount={rowTotal}
                         href={resolveAgencyHref(group.agencyId)}
                       />
-                      {ambient != null ? (
+                      {ambientHistoryPending ? (
+                      <PairAmbientSkeleton size="sm" />
+                      ) : ambient != null ? (
                       <PairAmbientText text={ambient.text} tone={ambient.tone} size="sm" />
                       ) : null}
                       {requestHistories.map(({ request, history }) => (
@@ -2188,7 +2209,9 @@ export function MyJoinRequestsClient() {
                           standing,
                         }),
                       });
-                      return ambient != null ? (
+                      return ambientHistoryPending ? (
+                        <PairAmbientSkeleton size="sm" />
+                      ) : ambient != null ? (
                         <PairAmbientText text={ambient.text} tone={ambient.tone} size="sm" />
                       ) : null;
                     })()}

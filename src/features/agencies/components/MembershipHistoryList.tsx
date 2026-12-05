@@ -3,7 +3,7 @@
 import { Fragment, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { AlertCircle, CheckCircle2, Info, XCircle, type LucideIcon } from "lucide-react";
-import { Badge, Button, EmptyState, ErrorState, LoadingState } from "@/components";
+import { Badge, Button, EmptyState, ErrorState, LoadingState, Skeleton } from "@/components";
 import {
   isLegacyMachineReason,
   resolveMachineCloseReasonText,
@@ -593,6 +593,29 @@ export function PairAmbientText({
         ) : (
           body
         )}
+      </div>
+    </div>
+  );
+}
+
+/* Ambient loading placeholder lives HERE ONLY (canonical component).
+   Same callout footprint as PairAmbientText (border, padding, icon dot,
+   two text lines) so the card does not jump when the text lands. Ambient
+   scans read cross-tab feeds that land after the tab's own query, so each
+   pair-card ambient holds this slot while its feeds load — first-load
+   isLoading only, never background refetches. Tone-neutral by design:
+   the tone is unknown until the text resolves. */
+export function PairAmbientSkeleton({ size }: { size: "xs" | "sm" }) {
+  const line = size === "xs" ? "h-3" : "h-4";
+  return (
+    <div
+      aria-hidden
+      className="flex gap-2.5 rounded-lg border border-gray-200 bg-gray-50 p-3 dark:border-gray-700 dark:bg-gray-950/40"
+    >
+      <Skeleton className="mt-0.5 h-4 w-4 shrink-0 rounded-full" />
+      <div className="min-w-0 flex-1 space-y-1.5">
+        <Skeleton className={`${line} w-11/12`} />
+        <Skeleton className={`${line} w-2/3`} />
       </div>
     </div>
   );

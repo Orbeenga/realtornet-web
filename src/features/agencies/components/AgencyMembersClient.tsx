@@ -112,6 +112,7 @@ import {
 } from "./membershipHistory";
 import {
   MembershipTimeline,
+  PairAmbientSkeleton,
   PairAmbientText,
   resolvePersonProfileHref,
   TimelineHeader,
@@ -736,6 +737,32 @@ export function AgencyMembersClient() {
   const rejectedMemberHistoryByInvitationId = new Map(
     rejectedMemberHistoryIds.map((invitationId, index) => [invitationId, rejectedMemberHistoryQueries[index]?.data ?? []] as const),
   );
+  // Ambient holds (latency fix): each pair-card ambient scans cross-tab
+  // feeds that land after the tab's own query — cards hold the ambient
+  // slot on a skeleton until every feed their scan reads has loaded, so
+  // the text paints once instead of resolving progressively. First-load
+  // isLoading only; background refetches never re-gate. Batches cover the
+  // tab's own history/event feeds; the roster and sibling lists are the
+  // shared standing inputs (invitation tabs already gate rows on the
+  // sibling list, and Withdrawn section-gates on its event feeds).
+  const ambientPendingJoinApproved =
+    agentsQuery.isLoading || invitationsQuery.isLoading || approvedHistoryQueries.some((query) => query.isLoading);
+  const ambientPendingJoinRejected =
+    agentsQuery.isLoading || invitationsQuery.isLoading || rejectedHistoryQueries.some((query) => query.isLoading);
+  const ambientPendingJoinExpired =
+    agentsQuery.isLoading || invitationsQuery.isLoading || expiredJoinHistoryQueries.some((query) => query.isLoading);
+  const ambientPendingJoinCancelled =
+    agentsQuery.isLoading || invitationsQuery.isLoading || cancelledJoinHistoryQueries.some((query) => query.isLoading);
+  const ambientPendingInvitationAccepted =
+    agentsQuery.isLoading || acceptedHistoryQueries.some((query) => query.isLoading);
+  const ambientPendingInvitationRejected =
+    agentsQuery.isLoading || rejectedMemberHistoryQueries.some((query) => query.isLoading);
+  const ambientPendingInvitationExpired =
+    agentsQuery.isLoading ||
+    expiredInvitationEventQueries.some((query) => query.isLoading) ||
+    expiredMemberHistoryQueries.some((query) => query.isLoading);
+  const ambientPendingInvitationWithdrawn =
+    agentsQuery.isLoading || withdrawnMemberHistoryQueries.some((query) => query.isLoading);
 
   const approveJoinRequest = useApproveAgencyJoinRequest(agencyId);
   const rejectJoinRequest = useRejectAgencyJoinRequest(agencyId);
@@ -1312,7 +1339,9 @@ export function AgencyMembersClient() {
                             viewerIsApplicant: false,
                             seekerName: member?.displayName ?? group.seekerName,
                           });
-                          return ambient != null ? (
+                          return ambientPendingJoinApproved ? (
+                            <PairAmbientSkeleton size="xs" />
+                          ) : ambient != null ? (
                             <div className="mt-3 space-y-2">
                               <PairAmbientText text={ambient.text} tone={ambient.tone} size="xs" />
                             </div>
@@ -1418,7 +1447,9 @@ export function AgencyMembersClient() {
                               ? resolvePairAmbient({ kind: "terminal", viewerIsApplicant: false })
                               : null,
                           });
-                          return ambient != null ? (
+                          return ambientPendingJoinRejected ? (
+                            <PairAmbientSkeleton size="xs" />
+                          ) : ambient != null ? (
                             <div className="mt-3 space-y-2">
                               <PairAmbientText text={ambient.text} tone={ambient.tone} size="xs" />
                             </div>
@@ -1546,7 +1577,9 @@ export function AgencyMembersClient() {
                           eventCount={rowTotal}
                           href={resolvePersonProfileHref(member?.profileId)}
                         />
-                        {ambient != null ? (
+                        {ambientPendingJoinExpired ? (
+                        <PairAmbientSkeleton size="xs" />
+                        ) : ambient != null ? (
                         <div className="mt-3 space-y-2">
                           <PairAmbientText text={ambient.text} tone={ambient.tone} size="xs" />
                         </div>
@@ -1656,7 +1689,9 @@ export function AgencyMembersClient() {
                               standing,
                             }),
                           });
-                          return ambient != null ? (
+                          return ambientPendingJoinCancelled ? (
+                            <PairAmbientSkeleton size="xs" />
+                          ) : ambient != null ? (
                             <div className="mt-3 space-y-2">
                               <PairAmbientText text={ambient.text} tone={ambient.tone} size="xs" />
                             </div>
@@ -2199,7 +2234,9 @@ export function AgencyMembersClient() {
                     return (
                     <div key={group.key} className="rounded-lg border border-border p-3 text-sm">
                       <TimelineHeader entity="person" name={member?.displayName ?? group.inviteeName} email={member?.email ?? group.inviteeEmail ?? undefined} avatarUrl={member?.avatarUrl} role={member?.role} status={member?.status} lastSeen={member?.lastSeen} qualifiers={resolveInviteeHeaderQualifiers(historyMemberById, group.userId)} eventCount={rowTotal} applicationStatus="accepted" href={resolvePersonProfileHref(member?.profileId)} />
-                      {ambient != null ? (
+                      {ambientPendingInvitationAccepted ? (
+                      <PairAmbientSkeleton size="xs" />
+                      ) : ambient != null ? (
                       <div className="mt-3 space-y-2">
                         <PairAmbientText text={ambient.text} tone={ambient.tone} size="xs" />
                       </div>
@@ -2282,7 +2319,9 @@ export function AgencyMembersClient() {
                     return (
                       <div key={group.key} className="rounded-lg border border-border p-3 text-sm">
                         <TimelineHeader entity="person" name={member?.displayName ?? group.inviteeName} email={member?.email ?? group.inviteeEmail ?? undefined} avatarUrl={member?.avatarUrl} role={member?.role} status={member?.status} lastSeen={member?.lastSeen} qualifiers={resolveInviteeHeaderQualifiers(historyMemberById, group.userId)} eventCount={rowTotal} applicationStatus="rejected" href={resolvePersonProfileHref(member?.profileId)} />
-                        {ambient != null ? (
+                        {ambientPendingInvitationRejected ? (
+                        <PairAmbientSkeleton size="xs" />
+                        ) : ambient != null ? (
                         <div className="mt-3 space-y-2">
                           <PairAmbientText text={ambient.text} tone={ambient.tone} size="xs" />
                         </div>
@@ -2401,7 +2440,9 @@ export function AgencyMembersClient() {
                     return (
                     <div key={group.key} className="rounded-lg border border-border p-3 text-sm">
                       <TimelineHeader entity="person" name={member?.displayName ?? group.inviteeName} email={member?.email ?? group.inviteeEmail ?? undefined} avatarUrl={member?.avatarUrl} role={member?.role} status={member?.status} lastSeen={member?.lastSeen} qualifiers={resolveInviteeHeaderQualifiers(historyMemberById, group.userId)} eventCount={rowTotal} applicationStatus="expired" href={resolvePersonProfileHref(member?.profileId)} />
-                      {ambient != null ? (
+                      {ambientPendingInvitationExpired ? (
+                      <PairAmbientSkeleton size="xs" />
+                      ) : ambient != null ? (
                       <div className="mt-3 space-y-2">
                         <PairAmbientText text={ambient.text} tone={ambient.tone} size="xs" />
                       </div>
@@ -2527,7 +2568,9 @@ export function AgencyMembersClient() {
                     return (
                     <div key={group.key} className="rounded-lg border border-border p-3 text-sm">
                       <TimelineHeader entity="person" name={member?.displayName ?? group.inviteeName} email={member?.email ?? group.inviteeEmail ?? undefined} avatarUrl={member?.avatarUrl} role={member?.role} status={member?.status} lastSeen={member?.lastSeen} qualifiers={resolveInviteeHeaderQualifiers(historyMemberById, group.userId)} eventCount={rowTotal} applicationStatus="withdrawn" href={resolvePersonProfileHref(member?.profileId)} />
-                      {ambient != null ? (
+                      {ambientPendingInvitationWithdrawn ? (
+                      <PairAmbientSkeleton size="xs" />
+                      ) : ambient != null ? (
                       <div className="mt-3 space-y-2">
                         <PairAmbientText text={ambient.text} tone={ambient.tone} size="xs" />
                       </div>
