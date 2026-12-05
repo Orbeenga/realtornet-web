@@ -1,10 +1,10 @@
 "use client";
 
-import { Fragment, useState } from "react";
+import { Fragment, useState, type ReactNode } from "react";
 import Link from "next/link";
+import { AlertCircle, CheckCircle2, Info, XCircle, type LucideIcon } from "lucide-react";
 import { Badge, Button, EmptyState, ErrorState, LoadingState } from "@/components";
 import {
-  ambientTextToneClass,
   isLegacyMachineReason,
   resolveMachineCloseReasonText,
   resolveMultipathResolvedPath,
@@ -517,36 +517,85 @@ export function TimelineHeader({
   );
 }
 
-/* Shared pair-ambient renderer lives HERE ONLY (canonical component).
-   Every pair card ambient renders through this slot: tone-colored plain
-   text, sized per surface (agency xs, seeker sm — preserved from current
-   usage). Callers pass dispatcher output; no ambient copy, tone, or
-   styling branches inline. */
-const PAIR_AMBIENT_TONE_CLASS: Record<AmbientTextTone, { xs: string; sm: string }> = {
+/* Shared ambient callout lives HERE ONLY (canonical component, UI-007).
+   Every notification-style ambient on the platform renders through this
+   slot: tone-colored padded box with a leading icon, sized per surface
+   (agency xs, seeker sm). Recipes unify the pre-flatten callout boxes,
+   the Blocked notice, and the dashboard boxes; both color modes ship
+   per tone. Callers pass dispatcher output or plain strings plus an
+   optional title; no ambient copy, tone, icon, or styling branches
+   inline. Children (rare, structured bodies only) replace the text. */
+const PAIR_AMBIENT_TONE_STYLE: Record<
+  AmbientTextTone,
+  { box: string; text: string; icon: LucideIcon }
+> = {
   neutral: {
-    xs: "text-xs text-gray-500 dark:text-gray-400",
-    sm: "text-sm text-gray-500 dark:text-gray-400",
+    box: "border-gray-200 bg-gray-50 dark:border-gray-700 dark:bg-gray-950/40",
+    text: "text-gray-600 dark:text-gray-300",
+    icon: Info,
+  },
+  info: {
+    box: "border-blue-200 bg-blue-50 dark:border-blue-900 dark:bg-blue-950/40",
+    text: "text-blue-800 dark:text-blue-200",
+    icon: Info,
   },
   caution: {
-    xs: "text-xs text-amber-700 dark:text-amber-300",
-    sm: "text-sm text-amber-700 dark:text-amber-300",
+    box: "border-amber-200 bg-amber-50 dark:border-amber-900 dark:bg-amber-950/40",
+    text: "text-amber-800 dark:text-amber-200",
+    icon: AlertCircle,
   },
   success: {
-    xs: "text-xs text-green-700 dark:text-green-300",
-    sm: "text-sm text-green-700 dark:text-green-300",
+    box: "border-green-200 bg-green-50 dark:border-green-900 dark:bg-green-950/40",
+    text: "text-green-800 dark:text-green-200",
+    icon: CheckCircle2,
+  },
+  danger: {
+    box: "border-red-200 bg-red-50 dark:border-red-900 dark:bg-red-950/40",
+    text: "text-red-700 dark:text-red-300",
+    icon: XCircle,
   },
 };
+
+const PAIR_AMBIENT_TEXT_SIZE = {
+  xs: "text-xs",
+  sm: "text-sm",
+} as const;
 
 export function PairAmbientText({
   text,
   tone,
   size,
+  title,
+  children,
+  role,
 }: {
-  text: string;
+  text?: string;
   tone: AmbientTextTone;
   size: "xs" | "sm";
+  title?: string;
+  children?: ReactNode;
+  /* Live-region role, passed through only where the pre-fold box already
+     carried one (login guard alerts, profile status line) — never added
+     silently, so assistive-tech behavior is preserved exactly. */
+  role?: "alert" | "status";
 }) {
-  return <p className={PAIR_AMBIENT_TONE_CLASS[tone][size]}>{text}</p>;
+  const body = children ?? text ?? null;
+  if (body == null && title == null) return null;
+  const style = PAIR_AMBIENT_TONE_STYLE[tone];
+  const Icon = style.icon;
+  return (
+    <div role={role} className={`flex gap-2.5 rounded-lg border p-3 ${style.box} ${style.text}`}>
+      <Icon aria-hidden className="mt-0.5 h-4 w-4 shrink-0" />
+      <div className="min-w-0 flex-1 space-y-1">
+        {title != null ? <p className={`font-medium ${PAIR_AMBIENT_TEXT_SIZE[size]}`}>{title}</p> : null}
+        {typeof body === "string" ? (
+          <p className={PAIR_AMBIENT_TEXT_SIZE[size]}>{body}</p>
+        ) : (
+          body
+        )}
+      </div>
+    </div>
+  );
 }
 
 export function MembershipTimeline({
@@ -771,9 +820,7 @@ export function MembershipTimeline({
         const reapplyNoticeBlock = reapplyNotice ? (
           <div className="mb-2 space-y-1">
             <Badge variant="default">New</Badge>
-            <p className={ambientTextToneClass[reapplyNotice.tone]}>
-              {reapplyNotice.text}
-            </p>
+            <PairAmbientText text={reapplyNotice.text} tone={reapplyNotice.tone} size="xs" />
           </div>
         ) : null;
         // Ephemeral reconsideration-pending notice (U-035 family, agency
@@ -788,9 +835,7 @@ export function MembershipTimeline({
         const reconsiderNoticeBlock = reconsiderNotice ? (
           <div className="mb-2 space-y-1">
             <Badge variant="default">New</Badge>
-            <p className={ambientTextToneClass[reconsiderNotice.tone]}>
-              {reconsiderNotice.text}
-            </p>
+            <PairAmbientText text={reconsiderNotice.text} tone={reconsiderNotice.tone} size="xs" />
           </div>
         ) : null;
         // Multipath resolved-elsewhere notice (U-055): superseded decision
@@ -822,9 +867,7 @@ export function MembershipTimeline({
             {pendingNotice ? (
               <div className="mb-2 space-y-1">
                 <Badge variant="default">New</Badge>
-                <p className={ambientTextToneClass[pendingNotice.tone]}>
-                  {pendingNotice.text}
-                </p>
+                <PairAmbientText text={pendingNotice.text} tone={pendingNotice.tone} size="xs" />
               </div>
             ) : null}
             {reapplyNoticeBlock != null && pendingReapplyNotice?.position === "above"

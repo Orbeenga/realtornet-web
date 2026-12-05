@@ -13,6 +13,7 @@ import { ListingForm, type ListingFormValues } from "@/features/properties/compo
 import { CardBody } from "@/components";
 import { AmenitySelector } from "@/features/properties/components/AmenitySelector";
 import { PropertyImageManager } from "@/features/properties/components/PropertyImageManager";
+import { PairAmbientText } from "@/features/agencies/components/MembershipHistoryList";
 import type { PropertyUpdate } from "@/types";
 import { notify } from "@/lib/toast";
 import { LISTING_STATUSES } from "@/features/properties/lib/propertyOptions";
@@ -190,9 +191,11 @@ export function EditListingClient({ id }: EditListingClientProps) {
         variant="plain"
       />
       {showCreatedNotice ? (
-        <div className="rounded-xl border border-blue-200 bg-blue-50 px-4 py-3 text-sm text-blue-800 dark:border-blue-900 dark:bg-blue-950/40 dark:text-blue-200">
-          Your listing was created. Add photos below to make it visible in the public feed.
-        </div>
+        <PairAmbientText
+          text="Your listing was created. Add photos below to make it visible in the public feed."
+          tone="info"
+          size="sm"
+        />
       ) : null}
       <PropertyImageManager propertyId={propertyQuery.data.property_id} variant="plain" />
       <section className="space-y-5">

@@ -1599,9 +1599,11 @@ export function MyJoinRequestsClient() {
                           />
                         );
                       })()}
-                      <p className="rounded-lg bg-red-50 p-3 text-xs leading-5 text-red-700 dark:bg-red-950/40 dark:text-red-300">
-                        This agency has restricted your access. Contact platform support if you believe this is in error.
-                      </p>
+                      <PairAmbientText
+                        text="This agency has restricted your access. Contact platform support if you believe this is in error."
+                        tone="danger"
+                        size="xs"
+                      />
                     </CardBody>
                   </Card>
                 ))
@@ -1752,9 +1754,7 @@ export function MyJoinRequestsClient() {
                       </div>
                     ) : null}
                     {reactivationStage === "agency_accepted" ? (
-                      <p className="rounded-lg bg-green-50 p-3 text-sm text-green-800 dark:bg-green-950/40 dark:text-green-200">
-                        Request is pending. Find it in the Pending tab.
-                      </p>
+                      <PairAmbientText text="Request is pending. Find it in the Pending tab." tone="success" size="sm" />
                     ) : null}
                     <div className="pt-2">
                       <Button
@@ -1938,13 +1938,13 @@ export function MyJoinRequestsClient() {
                         }),
                       });
                       const tabContent = cumulative.hasReturningAppealRejection
-                        ? (resolvePairAmbient({ kind: "terminal", viewerIsApplicant: true })?.text ?? null)
+                        ? resolvePairAmbient({ kind: "terminal", viewerIsApplicant: true })
                         : !cumulative.terminal && latestRequest?.pending_appeal
-                          ? (resolvePairAmbient({
+                          ? resolvePairAmbient({
                               kind: "pending-awaiting",
                               viewerIsApplicant: true,
                               agencyName: group.agencyName,
-                            })?.text ?? null)
+                            })
                           : null;
                       const ambient = composeRecordAmbient({
                         scanned: base,
@@ -2186,7 +2186,7 @@ export function MyJoinRequestsClient() {
                           agencyName: group.agencyName,
                           applyAgainDate,
                           standing,
-                        })?.text ?? null,
+                        }),
                       });
                       return ambient != null ? (
                         <PairAmbientText text={ambient.text} tone={ambient.tone} size="sm" />

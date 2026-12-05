@@ -793,6 +793,23 @@ assert(
     viewerIsApplicant: true,
     stage: "agency_requested",
     agencyName: "Beta",
+    reactivationConsumed: true,
+  })?.tone === "danger" &&
+    resolvePairAmbient({
+      kind: "reactivation",
+      viewerIsApplicant: false,
+      stage: "agency_requested",
+      seekerName: "Zed",
+      reactivationConsumed: true,
+    })?.tone === "danger",
+  "consumed reactivation carries danger for both viewers",
+);
+assert(
+  resolvePairAmbient({
+    kind: "reactivation",
+    viewerIsApplicant: true,
+    stage: "agency_requested",
+    agencyName: "Beta",
   })?.text === "Beta has requested to reactivate your expired application." &&
     resolvePairAmbient({
       kind: "reactivation",
@@ -803,9 +820,9 @@ assert(
   "unconsumed agency_requested keeps its pending wording (control)",
 );
 assert(
-  resolvePairAmbient({ kind: "terminal", viewerIsApplicant: true })?.tone === "neutral" &&
-    resolvePairAmbient({ kind: "terminal", viewerIsApplicant: false })?.tone === "neutral",
-  "terminal ambient resolves for both viewers",
+  resolvePairAmbient({ kind: "terminal", viewerIsApplicant: true })?.tone === "danger" &&
+    resolvePairAmbient({ kind: "terminal", viewerIsApplicant: false })?.tone === "danger",
+  "terminal ambient resolves danger for both viewers",
 );
 assert(
   resolvePairAmbient({ kind: "cooldown", viewerIsApplicant: false, seekerName: "Zed" }) === null,

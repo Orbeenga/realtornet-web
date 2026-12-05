@@ -1415,7 +1415,7 @@ export function AgencyMembersClient() {
                             seekerName: member?.displayName ?? group.seekerName,
                             agencyName: dashboardAgencyName,
                             tabContent: cumulative.hasReturningAppealRejection
-                              ? (resolvePairAmbient({ kind: "terminal", viewerIsApplicant: false })?.text ?? null)
+                              ? resolvePairAmbient({ kind: "terminal", viewerIsApplicant: false })
                               : null,
                           });
                           return ambient != null ? (
@@ -1654,7 +1654,7 @@ export function AgencyMembersClient() {
                               seekerName: group.seekerName,
                               cooldownDate,
                               standing,
-                            })?.text ?? null,
+                            }),
                           });
                           return ambient != null ? (
                             <div className="mt-3 space-y-2">
@@ -1898,11 +1898,12 @@ export function AgencyMembersClient() {
                           </div>
                         ) : null}
                   {agent.pending_review_request_id ? (
-                            <div className="rounded-lg bg-amber-50 p-3 text-xs leading-5 text-amber-800 dark:bg-amber-950/40 dark:text-amber-200">
-                              <p className="font-medium">Review requested</p>
-                              {agent.pending_review_reason ? <p className="mt-1">{agent.pending_review_reason}</p> : null}
-                              {agent.pending_review_submitted_at ? <p className="mt-1">Submitted {formatOptionalDate(agent.pending_review_submitted_at)}</p> : null}
-                            </div>
+                            <PairAmbientText tone="caution" size="xs" title="Review requested">
+                              {agent.pending_review_reason ? <p className="text-xs">{agent.pending_review_reason}</p> : null}
+                              {agent.pending_review_submitted_at ? (
+                                <p className="text-xs">Submitted {formatOptionalDate(agent.pending_review_submitted_at)}</p>
+                              ) : null}
+                            </PairAmbientText>
                           ) : null}
                           {expandedApplicationUserId === agent.user_id ? (
                             (() => {

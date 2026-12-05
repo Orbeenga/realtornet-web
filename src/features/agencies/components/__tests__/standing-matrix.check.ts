@@ -121,7 +121,9 @@ assert(
 
 // 5. Record combiner: four slots in fixed order (scan, standing,
 // suggestion, tab content); every slot optional; all-quiet is
-// null; tones ride the scan.
+// null; tone is max severity across scan, standing-derived, and
+// tab-content tones (a terminal danger is never flattened by a
+// neutral sibling).
 assert(
   composeRecordAmbient({ scanned: null, standing: REVOKED, ...SEEKER })?.text ===
     "Your membership with Beta is currently revoked. You can request a review from the Revoked tab." &&
@@ -143,7 +145,29 @@ assert(
       standing: UNKNOWN_STANDING,
       ...SEEKER,
     })?.tone === "caution",
-  "all-quiet is null; tone rides the scan",
+  "all-quiet is null; lone scan tone survives",
+);
+assert(
+  composeRecordAmbient({
+    scanned: { text: "This application was resolved in Approved.", tone: "neutral" },
+    standing: REVOKED,
+    ...SEEKER,
+  })?.tone === "danger" &&
+    composeRecordAmbient({
+      scanned: { text: "Request is pending.", tone: "caution" },
+      standing: REVOKED,
+      ...SEEKER,
+    })?.tone === "danger" &&
+    composeRecordAmbient({ scanned: null, standing: SUSPENDED, ...SEEKER })?.tone === "caution" &&
+    composeRecordAmbient({ scanned: null, standing: BLOCKED, ...SEEKER })?.tone === "danger" &&
+    composeRecordAmbient({
+      scanned: null,
+      standing: UNKNOWN_STANDING,
+      ...SEEKER,
+      tabContent: { text: "Cooldown resets 12 Dec.", tone: "caution" },
+    })?.tone === "caution" &&
+    composeRecordAmbient({ scanned: null, standing: NONE, ...SEEKER })?.tone === "neutral",
+  "combiner tone is max severity across scan, standing, and tab content",
 );
 
 // 6. Funnel nullability: funnels resolve null only when every slot
