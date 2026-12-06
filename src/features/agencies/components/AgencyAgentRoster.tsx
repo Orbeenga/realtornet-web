@@ -2,20 +2,12 @@
 
 import Link from "next/link";
 import { Card, CardBody, EmptyState, Skeleton } from "@/components";
+import { TimelineHeader } from "@/features/agencies/components/MembershipHistoryList";
 import type { AgencyAgentRosterMember } from "@/types";
 
 interface AgencyAgentRosterProps {
   agents?: AgencyAgentRosterMember[];
   isLoading?: boolean;
-}
-
-function getInitials(name: string) {
-  return name
-    .split(/\s+/)
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((part) => part[0]?.toUpperCase() ?? "")
-    .join("");
 }
 
 export function AgencyAgentRoster({
@@ -55,38 +47,25 @@ export function AgencyAgentRoster({
               agent.display_name ||
               agent.company_name ||
               "Listing agent";
+            // Shared person header via the canonical contract. Contact lines
+            // ride qualifiers (plain text) rather than the email slot: the
+            // whole card links to the profile, so linked name/email slots
+            // would nest anchors. Role, status, and recency stay off this
+            // public surface (industry standard).
             const card = (
               <Card hoverable={Boolean(agent.profile_id)} className="h-full">
                 <CardBody className="space-y-4">
-                  <div className="flex items-center gap-4">
-                    {agent.profile_image_url ? (
-                      // eslint-disable-next-line @next/next/no-img-element
-                      <img
-                        src={agent.profile_image_url}
-                        alt=""
-                        className="h-12 w-12 rounded-full object-cover"
-                      />
-                    ) : (
-                      <div className="flex h-12 w-12 items-center justify-center rounded-full bg-blue-100 text-sm font-semibold text-blue-700 dark:bg-blue-950 dark:text-blue-200">
-                        {getInitials(name)}
-                      </div>
-                    )}
-                    <div className="min-w-0">
-                      <p className="truncate text-sm font-semibold text-gray-900 dark:text-white">
-                        {name}
-                      </p>
-                      <p className="truncate text-xs text-gray-500 dark:text-gray-400">
-                        {agent.specialization ?? "Real estate agent"}
-                      </p>
-                    </div>
-                  </div>
-                  <div className="space-y-1 text-xs text-gray-500 dark:text-gray-400">
-                    <p className="truncate">{agent.email}</p>
-                    {agent.phone_number ? <p className="truncate">{agent.phone_number}</p> : null}
-                    {agent.years_experience != null ? (
-                      <p>{agent.years_experience} years experience</p>
-                    ) : null}
-                  </div>
+                  <TimelineHeader
+                    entity="person"
+                    name={name}
+                    avatarUrl={agent.profile_image_url}
+                    qualifiers={[
+                      agent.specialization ?? "Real estate agent",
+                      agent.email,
+                      ...(agent.phone_number ? [agent.phone_number] : []),
+                      ...(agent.years_experience != null ? [`${agent.years_experience} years experience`] : []),
+                    ]}
+                  />
                 </CardBody>
               </Card>
             );

@@ -474,6 +474,53 @@ assert(
   "applicant-only record returns its empty lines",
 );
 
+// 13b. Directory header contract: /agents cards, the agent profile hero,
+//     and the agency-details roster render person identity through the
+//     shared TimelineHeader (no bespoke avatar/name blocks). Public
+//     surfaces omit role, status, and recency (industry standard: no
+//     relationship state or exact activity on public discovery); the hero
+//     keeps page scale plus the person verification badge via dedicated
+//     props, and the roster keeps whole-card navigation with contact
+//     lines as plain-text qualifiers (no nested anchors).
+const directoryCardSource = readFileSync(
+  join(process.cwd(), "src", "features", "agents", "components", "AgentDirectoryClient.tsx"),
+  "utf8",
+);
+const profileHeroSource = readFileSync(
+  join(process.cwd(), "src", "features", "agents", "components", "AgentProfileHeader.tsx"),
+  "utf8",
+);
+const agencyRosterSource = readFileSync(
+  join(process.cwd(), "src", "features", "agencies", "components", "AgencyAgentRoster.tsx"),
+  "utf8",
+);
+for (const [name, source] of [
+  ["directory card", directoryCardSource],
+  ["profile hero", profileHeroSource],
+  ["agency roster", agencyRosterSource],
+] as Array<[string, string]>) {
+  assert(
+    source.includes("<TimelineHeader") && source.includes('entity="person"'),
+    `${name} renders person identity through TimelineHeader`,
+  );
+  assert(
+    !source.includes("getInitials"),
+    `${name} carries no bespoke initials block (canonical avatar owns it)`,
+  );
+  assert(
+    !source.includes("lastSeen=") && !source.includes("role={") && !source.includes("status={"),
+    `${name} omits recency, role, and status (public surface)`,
+  );
+}
+assert(
+  profileHeroSource.includes('layout="hero"') && profileHeroSource.includes("personVerified={"),
+  "profile hero keeps page scale and the verification badge via dedicated props",
+);
+assert(
+  agencyRosterSource.includes("qualifiers={[") && !agencyRosterSource.includes("email={"),
+  "agency roster rides plain-text qualifiers (no nested anchors under whole-card navigation)",
+);
+
 // 14. Agency verification lookup (Rule 20): membership match returns its
 //     flag; missing agency or missing membership returns nothing (the
 //     header line stays off).

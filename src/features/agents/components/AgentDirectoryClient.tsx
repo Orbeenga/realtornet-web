@@ -6,6 +6,7 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { EmptyState, ErrorState, Skeleton } from "@/components";
 import { SearchInput } from "@/components/search/SearchInput";
 import { useAgencies } from "@/features/agencies/hooks";
+import { TimelineHeader, resolvePersonProfileHref } from "@/features/agencies/components/MembershipHistoryList";
 import {
   isPublicDisplayableAgentDirectory,
 } from "@/features/agents/lib/agentDirectoryCompleteness";
@@ -44,41 +45,33 @@ function AgentCard({
   reviewCount?: number | null;
 }) {
   const displayName = agent.display_name;
-  const initials = displayName
-    .split(/\s+/)
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((part) => part[0]?.toUpperCase() ?? "")
-    .join("");
 
   return (
     <article className="flex h-full flex-col rounded-lg border border-gray-200 bg-white p-5 dark:border-gray-800 dark:bg-gray-950">
-      <div className="flex items-start gap-4">
-        <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-full bg-blue-100 text-sm font-semibold text-blue-700 dark:bg-blue-950 dark:text-blue-200">
-          {initials || "A"}
-        </div>
-        <div className="min-w-0 flex-1">
-          <div className="flex flex-wrap items-center gap-2">
-            <h2 className="truncate text-lg font-semibold text-gray-950 dark:text-white">
-              {displayName}
-            </h2>
-          </div>
-          {typeof agent.agency_id === "number" && agent.agency_name ? (
-            <Link
-              href={`/agencies/${agent.agency_id}`}
-              prefetch={false}
-              className="mt-2 inline-flex rounded-full bg-emerald-50 px-3 py-1 text-sm font-semibold text-emerald-800 transition hover:bg-emerald-100 dark:bg-emerald-950 dark:text-emerald-200 dark:hover:bg-emerald-900"
-            >
-              {agent.agency_name}
-            </Link>
-          ) : null}
-          {agent.bio ? (
-            <p className="mt-2 line-clamp-2 text-sm text-gray-500 dark:text-gray-400">
-              {agent.bio}
-            </p>
-          ) : null}
-        </div>
-      </div>
+      {/* Shared person header: identity (avatar, name, profile link) renders
+          through the canonical contract. Role, status, and recency stay off
+          public directory cards (industry standard: no exact activity or
+          relationship state on public discovery). */}
+      <TimelineHeader
+        entity="person"
+        name={displayName}
+        avatarUrl={agent.profile_image_url}
+        href={resolvePersonProfileHref(agent.profile_id)}
+      />
+      {typeof agent.agency_id === "number" && agent.agency_name ? (
+        <Link
+          href={`/agencies/${agent.agency_id}`}
+          prefetch={false}
+          className="mt-2 inline-flex w-fit rounded-full bg-emerald-50 px-3 py-1 text-sm font-semibold text-emerald-800 transition hover:bg-emerald-100 dark:bg-emerald-950 dark:text-emerald-200 dark:hover:bg-emerald-900"
+        >
+          {agent.agency_name}
+        </Link>
+      ) : null}
+      {agent.bio ? (
+        <p className="mt-2 line-clamp-2 text-sm text-gray-500 dark:text-gray-400">
+          {agent.bio}
+        </p>
+      ) : null}
 
       <div className="mt-4 space-y-2 text-sm text-gray-600 dark:text-gray-300">
         {typeof listingCount === "number" ? (

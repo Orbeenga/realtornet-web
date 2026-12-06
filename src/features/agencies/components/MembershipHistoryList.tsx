@@ -387,6 +387,7 @@ export function TimelineHeader({
   role,
   status,
   verified,
+  personVerified,
   eventCount,
   lastSeen,
   applicationStatus,
@@ -394,12 +395,19 @@ export function TimelineHeader({
   avatarUrl,
   qualifiers,
   href,
+  layout = "card",
 }: {
   entity?: "person" | "agency";
   name: string;
   role?: string;
   status?: string;
+  /** Agency verification text slot (agency entities only — person-entity
+      callers must not read agency verification into a person badge). */
   verified?: boolean;
+  /** Person verification badge (person entities only, e.g. public
+      profiles). Renders nothing when false/undefined, so existing
+      person headers without it are untouched. */
+  personVerified?: boolean;
   /** Optional — member-card headers without a timeline render without a
       count; timeline tiers always pass the computed count. */
   eventCount?: number;
@@ -419,6 +427,9 @@ export function TimelineHeader({
       profile). Person names without one fall back to a mailto link when
       the header carries an email, else plain text. */
   href?: string;
+  /** Card (compact member headers) or hero (page-title identity block:
+      larger avatar, h1 name — public profile scale, same slots). */
+  layout?: "card" | "hero";
 }) {
   const initials = name
     .split(/\s+/)
@@ -458,9 +469,17 @@ export function TimelineHeader({
       {entity === "person" ? (
         avatarUrl ? (
           // eslint-disable-next-line @next/next/no-img-element
-          <img src={avatarUrl} alt="" className="h-12 w-12 shrink-0 rounded-full object-cover" />
+          <img
+            src={avatarUrl}
+            alt=""
+            className={`shrink-0 rounded-full object-cover ${layout === "hero" ? "h-20 w-20" : "h-12 w-12"}`}
+          />
         ) : (
-          <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-blue-100 text-sm font-semibold text-blue-700 dark:bg-blue-950 dark:text-blue-200">
+          <div
+            className={`flex shrink-0 items-center justify-center rounded-full bg-blue-100 font-semibold text-blue-700 dark:bg-blue-950 dark:text-blue-200 ${
+              layout === "hero" ? "h-20 w-20 text-2xl" : "h-12 w-12 text-sm"
+            }`}
+          >
             {initials}
           </div>
         )
@@ -468,7 +487,11 @@ export function TimelineHeader({
       <div className={`min-w-0 space-y-1 text-sm text-gray-600 dark:text-gray-400${applicationStatus ? " pr-24" : ""}`}>
         <div className="flex flex-wrap items-start gap-x-2 gap-y-1">
           <div className="flex flex-wrap items-center gap-x-2">
-            {href ? (
+            {layout === "hero" ? (
+              <h1 className="text-3xl font-bold tracking-tight text-gray-900 dark:text-white">
+                {name}
+              </h1>
+            ) : href ? (
               <Link href={href} className="font-medium text-gray-900 hover:underline dark:text-white">
                 {name}
               </Link>
@@ -479,6 +502,7 @@ export function TimelineHeader({
             ) : (
               <span className="font-medium text-gray-900 dark:text-white">{name}</span>
             )}
+            {entity === "person" && personVerified ? <Badge>Verified</Badge> : null}
             {entity === "person" && role ? (
               <span className="text-xs lowercase text-blue-700 dark:text-blue-300">{role}</span>
             ) : null}
