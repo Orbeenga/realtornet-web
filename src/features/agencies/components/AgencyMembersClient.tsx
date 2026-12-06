@@ -2281,6 +2281,7 @@ export function AgencyMembersClient() {
                       viewerIsApplicant: false,
                       seekerName: member?.displayName ?? group.inviteeName,
                       agencyName: dashboardAgencyName,
+                      membershipPath: "accepted-invitation",
                     });
                     return (
                     <div key={group.key} className="rounded-lg border border-border p-3 text-sm">
@@ -3068,6 +3069,11 @@ export function AgencyMembersClient() {
                 name:
                   invitations.find((i) => i.invitation_id === withdrawGate.seed)?.email ??
                   "this address",
+                target:
+                  invitations.find((i) => i.invitation_id === withdrawGate.seed)
+                    ?.invitee_display_name ??
+                  invitations.find((i) => i.invitation_id === withdrawGate.seed)?.email ??
+                  "The invitee",
               }
         }
       />

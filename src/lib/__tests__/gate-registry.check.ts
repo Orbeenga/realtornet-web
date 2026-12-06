@@ -498,8 +498,8 @@ assert(
 );
 assert(
   stepBody(GATE_REGISTRY.withdraw_invitation, "confirm") ===
-    "Invitations to {name} will not be possible anymore.",
-  "copy: withdraw final body verbatim (no-second-invitation locked)",
+    "Invitations to {name} will not be possible anymore. {target} can see their withdrawn invitation and can express interest.",
+  "copy: withdraw final body verbatim (no-second-invitation plus invitee return path, ruling e)",
 );
 
 // Operator-approved step copy (surgical tune-up): severe reason steps name

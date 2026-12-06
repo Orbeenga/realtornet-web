@@ -796,6 +796,11 @@ export function composeRecordAmbient(input: {
   agencyName?: string | null;
   seekerName?: string | null;
   tabContent?: string | { text: string; tone: AmbientTextTone } | null;
+  /* Accepted-card path (ruling c): invitation-Accepted cards pass
+     "accepted-invitation" so an active member sentence names its path.
+     Flows into standingSentenceFor via the shared viewer bag; every
+     other card leaves it unset. */
+  membershipPath?: "accepted-invitation" | null;
 }): { text: string; tone: AmbientTextTone } | null {
   const tabText = typeof input.tabContent === "string" ? input.tabContent : (input.tabContent?.text ?? null);
   const parts = [

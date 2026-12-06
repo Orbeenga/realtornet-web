@@ -129,7 +129,16 @@ export function resolveLiveStanding(input: {
     unloaded — never a guess, never none). */
 export function standingSentenceFor(
   standing: LiveStanding,
-  viewer: { viewerIsApplicant: boolean; agencyName?: string | null; seekerName?: string | null },
+  viewer: {
+    viewerIsApplicant: boolean;
+    agencyName?: string | null;
+    seekerName?: string | null;
+    /* Accepted-card path (ruling c): on invitation-Accepted cards the path
+       is known by definition, so the active member sentence carries it.
+       Every other caller leaves this unset (gates especially — a Gate-1
+       toast never names a card path). */
+    membershipPath?: "accepted-invitation" | null;
+  },
 ): string | null {
   const agency = viewer.agencyName ?? "the agency";
   const seeker = viewer.seekerName ?? "This seeker";
@@ -140,9 +149,10 @@ export function standingSentenceFor(
       : `${seeker} has no membership with ${agency}.`;
   }
   if (standing.standing === "active") {
+    const path = viewer.membershipPath === "accepted-invitation" ? " through the accepted invitation" : "";
     return viewer.viewerIsApplicant
-      ? `You are now a member of ${agency}.`
-      : `${seeker} is now a member.`;
+      ? `You are now a member of ${agency}${path}.`
+      : `${seeker} is now a member${path}.`;
   }
   if (standing.standing === "left") {
     return viewer.viewerIsApplicant

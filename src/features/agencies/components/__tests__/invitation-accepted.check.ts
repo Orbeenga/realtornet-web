@@ -96,6 +96,50 @@ assert(
   "accepted card all-quiet resolves null",
 );
 
+// 2b. Accepted-card path (ruling c): the path is known by definition, so
+//     the active member sentence carries it on Accepted cards — both
+//     viewers, win or no win. Non-active standings and unflagged cards
+//     never take it (§1/§2 flagless asserts are the negative controls).
+assert(
+  composeRecordAmbient({
+    scanned: resolvePairWinScan({ downstream: [], rowKind: "invitation" }),
+    standing: ACTIVE,
+    ...SEEKER,
+    membershipPath: "accepted-invitation",
+  })?.text === "You are now a member of Beta through the accepted invitation." &&
+    composeRecordAmbient({
+      scanned: resolvePairWinScan({ downstream: [], rowKind: "invitation" }),
+      standing: ACTIVE,
+      ...AGENCY,
+      membershipPath: "accepted-invitation",
+    })?.text === "Zed is now a member through the accepted invitation.",
+  "accepted card without downstream names the path on the member sentence",
+);
+assert(
+  composeRecordAmbient({
+    scanned: resolvePairWinScan({ downstream: joinedFeed, rowKind: "invitation" }),
+    standing: ACTIVE,
+    ...AGENCY,
+    membershipPath: "accepted-invitation",
+  })?.text ===
+    "This invitation was resolved in Accepted. Zed is now a member through the accepted invitation.",
+  "accepted card with a win keeps scan first, path on the member sentence",
+);
+assert(
+  composeRecordAmbient({
+    scanned: resolvePairWinScan({ downstream: [], rowKind: "invitation" }),
+    standing: REVOKED,
+    ...AGENCY,
+    membershipPath: "accepted-invitation",
+  })?.text === "Zed is currently revoked. They can request a review." &&
+    composeRecordAmbient({
+      scanned: resolvePairWinScan({ downstream: [], rowKind: "invitation" }),
+      standing: ACTIVE,
+      ...AGENCY,
+    })?.text === "Zed is now a member.",
+  "path applies to active member sentences on Accepted cards only",
+);
+
 // 3. Reinstatement downstream names restoration on the accept path.
 const reinstatedFeed = [
   auditEntry({ id: 204, action: "joined", invitation_id: 9, timestamp: "2026-09-07T10:00:00Z" }),

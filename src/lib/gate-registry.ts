@@ -542,13 +542,13 @@ export const GATE_REGISTRY: Record<GateActionKind, ActionGateSpec> = {
     gate1: [],
     steps: [
       intentStep(undefined, "Withdrawing invitations is permanent. Confirm you want to proceed"),
-      confirmStep("Withdraw", [], "Invitations to {name} will not be possible anymore."),
+      confirmStep("Withdraw", [], "Invitations to {name} will not be possible anymore. {target} can see their withdrawn invitation and can express interest."),
     ],
     dialog: true,
     destructive: true,
     confirmLabel: "Withdraw",
     migrated: true,
-    note: "No note field: endpoint takes no body. {name} resolves to the invitee email. Two-step permanent warning per the invitation contract (U-041 addendum); Cancel abandons from both steps.",
+    note: "No note field: endpoint takes no body. {name} resolves to the invitee email; {target} to their display name (email fallback). Two-step permanent warning per the invitation contract (U-041 addendum); Cancel abandons from both steps. Final body also states the invitee keeps a return path (ruling e).",
   },
   invitation_accept: {
     action: "invitation_accept",

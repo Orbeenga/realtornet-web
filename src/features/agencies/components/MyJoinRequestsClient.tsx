@@ -917,6 +917,7 @@ export function MyJoinRequestsClient() {
                     standing,
                     viewerIsApplicant: true,
                     agencyName: group.agencyName,
+                    membershipPath: "accepted-invitation",
                   });
                   return (
                   <Card key={group.agencyId}>
