@@ -28,6 +28,7 @@ import {
 } from "@/features/admin/hooks/useAdminUsers";
 import { useAdminRoleGate } from "@/hooks/useAdminRoleGate";
 import { notify } from "@/lib/toast";
+import { isDormant } from "@/lib/dormancy";
 import type { UserProfile } from "@/types";
 
 type UsersTab = "all" | "seekers" | "agents" | "agency_owners" | "inactive" | "deactivated";
@@ -67,23 +68,11 @@ function getActivityState(user: UserProfile): { label: string; variant: "success
     return { label: "Deactivated", variant: "outline" };
   }
 
-  const daysThreshold = 90;
-  const now = Date.now();
-
-  if (user.last_login) {
-    const lastLogin = new Date(user.last_login).getTime();
-    const daysSince = (now - lastLogin) / (1000 * 60 * 60 * 24);
-    if (daysSince <= daysThreshold) return { label: "Active", variant: "success" };
+  // Shared rule (user.created_at IS the account instant here — no interim
+  // feed needed on this surface). Labels stay local: admin vocabulary.
+  if (isDormant({ lastLogin: user.last_login, accountCreatedAt: user.created_at })) {
     return { label: "Inactive", variant: "warning" };
   }
-
-  if (user.created_at) {
-    const createdAt = new Date(user.created_at).getTime();
-    const daysSince = (now - createdAt) / (1000 * 60 * 60 * 24);
-    if (daysSince <= daysThreshold) return { label: "Active", variant: "success" };
-    return { label: "Inactive", variant: "warning" };
-  }
-
   return { label: "Active", variant: "success" };
 }
 

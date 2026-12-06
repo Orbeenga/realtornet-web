@@ -474,6 +474,53 @@ assert(
   "applicant-only record returns its empty lines",
 );
 
+// 13b. Directory header contract: /agents cards, the agent profile hero,
+//     and the agency-details roster render person identity through the
+//     shared TimelineHeader (no bespoke avatar/name blocks). Public
+//     surfaces omit role, status, and recency (industry standard: no
+//     relationship state or exact activity on public discovery); the hero
+//     keeps page scale plus the person verification badge via dedicated
+//     props, and the roster keeps whole-card navigation with contact
+//     lines as plain-text qualifiers (no nested anchors).
+const directoryCardSource = readFileSync(
+  join(process.cwd(), "src", "features", "agents", "components", "AgentDirectoryClient.tsx"),
+  "utf8",
+);
+const profileHeroSource = readFileSync(
+  join(process.cwd(), "src", "features", "agents", "components", "AgentProfileHeader.tsx"),
+  "utf8",
+);
+const agencyRosterSource = readFileSync(
+  join(process.cwd(), "src", "features", "agencies", "components", "AgencyAgentRoster.tsx"),
+  "utf8",
+);
+for (const [name, source] of [
+  ["directory card", directoryCardSource],
+  ["profile hero", profileHeroSource],
+  ["agency roster", agencyRosterSource],
+] as Array<[string, string]>) {
+  assert(
+    source.includes("<TimelineHeader") && source.includes('entity="person"'),
+    `${name} renders person identity through TimelineHeader`,
+  );
+  assert(
+    !source.includes("getInitials"),
+    `${name} carries no bespoke initials block (canonical avatar owns it)`,
+  );
+  assert(
+    !source.includes("lastSeen=") && !source.includes("role={") && !source.includes("status={"),
+    `${name} omits recency, role, and status (public surface)`,
+  );
+}
+assert(
+  profileHeroSource.includes('layout="hero"') && profileHeroSource.includes("personVerified={"),
+  "profile hero keeps page scale and the verification badge via dedicated props",
+);
+assert(
+  agencyRosterSource.includes("qualifiers={[") && !agencyRosterSource.includes("email={"),
+  "agency roster rides plain-text qualifiers (no nested anchors under whole-card navigation)",
+);
+
 // 14. Agency verification lookup (Rule 20): membership match returns its
 //     flag; missing agency or missing membership returns nothing (the
 //     header line stays off).
@@ -1541,6 +1588,42 @@ const freshVerdict = resolveInviteTargetVerdict({
 assert(
   freshVerdict.proceed === true && freshVerdict.refreshed === false,
   "unknown email proceeds fresh",
+);
+// Invite-path role guard (server order: identity outranks pair state).
+// Roster-known admins and owners refuse with the server-verbatim copy;
+// unknown emails carry no role and proceed to the server.
+const adminVerdict = resolveInviteTargetVerdict({
+  email: "root@example.com",
+  agencyName: "Beta",
+  roster: [{ email: "root@example.com", display_name: "Root", company_name: null, membership_status: "active", user_role: "admin" }],
+  invitations: [],
+});
+assert(
+  adminVerdict.proceed === false &&
+    adminVerdict.message === "Users with the admin role cannot be invited to agencies.",
+  "roster-known admin refuses invite with the server-verbatim copy",
+);
+const ownerVerdict = resolveInviteTargetVerdict({
+  email: "boss@example.com",
+  agencyName: "Beta",
+  roster: [{ email: "boss@example.com", display_name: "Boss", company_name: null, membership_status: "active", user_role: "agency_owner" }],
+  invitations: [],
+});
+assert(
+  ownerVerdict.proceed === false &&
+    ownerVerdict.message === "Agency owners cannot be invited to agencies.",
+  "roster-known owner refuses invite with the server-verbatim copy",
+);
+const roleBeatsStanding = resolveInviteTargetVerdict({
+  email: "sus@example.com",
+  agencyName: "Beta",
+  roster: [{ email: "sus@example.com", display_name: "Sus", company_name: null, membership_status: "suspended", user_role: "admin" }],
+  invitations: [],
+});
+assert(
+  roleBeatsStanding.proceed === false &&
+    roleBeatsStanding.message === "Users with the admin role cannot be invited to agencies.",
+  "role refuse wins over standing arms (identity outranks pair state)",
 );
 // Task B (new-cycle reactivation, U-001): "reactivated, then expired
 // again" is a new cycle — the stale marker blocks only when it postdates

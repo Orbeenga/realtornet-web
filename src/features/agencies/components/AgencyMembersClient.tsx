@@ -29,6 +29,7 @@ import { useAuth } from "@/features/auth/AuthContext";
 import { useAgentRoleGate } from "@/hooks/useAgentRoleGate";
 import { notify } from "@/lib/toast";
 import { ApiError } from "@/lib/api/client";
+import { isDormant } from "@/lib/dormancy";
 import {
   useAgencyAgents,
   useAgencyInvitations,
@@ -203,11 +204,13 @@ function fmtTimeAgo(dateStr: string): string {
   return `${Math.floor(days / 365)}y ago`;
 }
 
-function isAgentInactive(agent: AgencyAgentRosterMember): boolean {
+/* Agency dormancy adapter lives HERE ONLY (one feed). Status gate plus
+   the shared rule: actives only, instants into isDormant. The NULL arm
+   reads the ACCOUNT instant (user_created_at), never the membership
+   row's created_at — that was the divergence. */
+function isRosterDormant(agent: AgencyAgentRosterMember): boolean {
   if (agent.membership_status !== "active") return false;
-  const ninetyDaysAgo = Date.now() - 90 * 86_400_000;
-  if (agent.last_login) return new Date(agent.last_login).getTime() < ninetyDaysAgo;
-  return new Date(agent.created_at).getTime() < ninetyDaysAgo;
+  return isDormant({ lastLogin: agent.last_login, accountCreatedAt: agent.user_created_at });
 }
 
 function getMembershipDecisionLabel(action: MembershipDecisionAction) {
@@ -803,6 +806,7 @@ export function AgencyMembersClient() {
           ? null
           : (agents.find((a) => a.user_id === seed.userId)?.membership_status ?? null),
       counterpartyName: seed.requesterName,
+      actorRole: agents.find((a) => a.user_id === seed.userId)?.user_role ?? null,
     }),
     invoke: (seed, values) =>
       acceptReview.mutateAsync({
@@ -1121,6 +1125,11 @@ export function AgencyMembersClient() {
   const expiredCycleGroups = groupAgencyRequestCycles(joinRequests, "expired-history");
   const reviewRequests = reviewRequestsQuery.data ?? [];
   const reviewRequestGroups = groupAgencyReviewRequests(reviewRequests);
+  // Inactive tab's two meanings (labeled in the tab body): dormant actives
+  // (no login for 90+ days) plus status-inactive memberships (ended after
+  // unblock, with no other agency home). The badge counts the union.
+  const dormantAgents = agents.filter(isRosterDormant);
+  const endedAgents = agents.filter((a) => a.membership_status === "inactive");
   const tabCounts: Record<AgencyOwnerTab, number | undefined> = {
     // Broad badges count distinct entities (U-054 counters): pending
     // applicants in this surface (queue-routed rows live under Review
@@ -1129,7 +1138,7 @@ export function AgencyMembersClient() {
     joinRequests: countDistinctEntities(pendingJoinRows.map(r => r.user_id)),
     reviewRequests: reviewRequestGroups.length,
     agents: agentsQuery.isSuccess ? agents.filter(a => a.membership_status === "active").length : undefined,
-    inactive: agentsQuery.isSuccess ? agents.filter(isAgentInactive).length : undefined,
+    inactive: agentsQuery.isSuccess ? dormantAgents.length + endedAgents.length : undefined,
     invitations: withdrawnFeedsReady
       ? countDistinctEntities(
           [pendingInvitationGroups, acceptedInvitationGroups, rejectedInvitationGroups, expiredInvitationGroups, visibleWithdrawnInvitationGroups].flatMap((groups) =>
@@ -2044,7 +2053,7 @@ export function AgencyMembersClient() {
             <div>
               <h2 className="text-xl font-semibold text-gray-900 dark:text-white">Inactive agents</h2>
               <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">
-                Active members whose last login was more than 90 days ago.
+                Members with no recent activity, and memberships that ended after unblock.
               </p>
             </div>
             {agentsQuery.isLoading ? <AgencyOwnerRosterSkeleton /> : null}
@@ -2055,34 +2064,75 @@ export function AgencyMembersClient() {
               />
             ) : null}
             {!agentsQuery.isLoading && !agentsQuery.isError && tabCounts.inactive === 0 ? (
-              <EmptyState title="No inactive agents" description="All active agents have logged in within the last 90 days." />
+              <EmptyState title="No inactive members" description="No dormant members and no ended memberships." />
             ) : null}
-            {!agentsQuery.isLoading && tabCounts.inactive != null && tabCounts.inactive > 0 ? (
-              <div className="divide-y divide-border">
-                {agents.filter(isAgentInactive).map((agent) => (
-                  <div key={agent.membership_id} className="space-y-4 py-4">
-                    <div className="flex flex-col justify-between gap-4 xl:flex-row xl:items-start">
-                      <div className="min-w-0 flex-1">
-                        <TimelineHeader
-                          entity="person"
-                          avatarUrl={agent.profile_image_url}
-                          name={agent.display_name || agent.company_name || "Listing agent"}
-                          role={agent.user_role}
-                          email={agent.email}
-                          lastSeen={agent.last_login ? fmtTimeAgo(agent.last_login) : "Never logged in"}
-                          href={resolvePersonProfileHref(agent.profile_id)}
-                          qualifiers={[
-                            `${agent.listing_count} active listing${agent.listing_count !== 1 ? "s" : ""}.`,
-                          ]}
-                        />
+            {!agentsQuery.isLoading && dormantAgents.length > 0 ? (
+              <section aria-label="Dormant members" className="space-y-2">
+                <div>
+                  <h3 className="text-sm font-semibold text-gray-900 dark:text-white">Dormant</h3>
+                  <p className="text-xs text-gray-500 dark:text-gray-400">
+                    Active members whose last login was more than 90 days ago.
+                  </p>
+                </div>
+                <div className="divide-y divide-border">
+                  {dormantAgents.map((agent) => (
+                    <div key={agent.membership_id} className="space-y-4 py-4">
+                      <div className="flex flex-col justify-between gap-4 xl:flex-row xl:items-start">
+                        <div className="min-w-0 flex-1">
+                          <TimelineHeader
+                            entity="person"
+                            avatarUrl={agent.profile_image_url}
+                            name={agent.display_name || agent.company_name || "Listing agent"}
+                            role={agent.user_role}
+                            email={agent.email}
+                            lastSeen={agent.last_login ? fmtTimeAgo(agent.last_login) : "Never logged in"}
+                            href={resolvePersonProfileHref(agent.profile_id)}
+                            qualifiers={[
+                              `${agent.listing_count} active listing${agent.listing_count !== 1 ? "s" : ""}.`,
+                            ]}
+                          />
+                        </div>
                       </div>
                     </div>
-                  </div>
-                ))}
-              </div>
+                  ))}
+                </div>
+              </section>
+            ) : null}
+            {!agentsQuery.isLoading && endedAgents.length > 0 ? (
+              <section aria-label="Ended memberships" className="space-y-2">
+                <div>
+                  <h3 className="text-sm font-semibold text-gray-900 dark:text-white">Membership ended</h3>
+                  <p className="text-xs text-gray-500 dark:text-gray-400">
+                    Memberships that ended after unblock — visible here for awareness.
+                  </p>
+                </div>
+                <div className="divide-y divide-border">
+                  {endedAgents.map((agent) => (
+                    <div key={agent.membership_id} className="space-y-4 py-4">
+                      <div className="flex flex-col justify-between gap-4 xl:flex-row xl:items-start">
+                        <div className="min-w-0 flex-1">
+                          <TimelineHeader
+                            entity="person"
+                            avatarUrl={agent.profile_image_url}
+                            name={agent.display_name || agent.company_name || "Listing agent"}
+                            role={agent.user_role}
+                            status={formatMembershipStatus(agent.membership_status)}
+                            email={agent.email}
+                            lastSeen={agent.last_login ? fmtTimeAgo(agent.last_login) : "Never logged in"}
+                            href={resolvePersonProfileHref(agent.profile_id)}
+                            qualifiers={[
+                              `${agent.listing_count} active listing${agent.listing_count !== 1 ? "s" : ""}.`,
+                            ]}
+                          />
+                        </div>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </section>
             ) : null}
             <p className="text-xs text-gray-400 dark:text-gray-500">
-              This tab is for awareness only. Agent reactivation requires the agent to log in again.
+              This tab is for awareness only. Dormant agents return by logging in; ended memberships resolve through review requests.
             </p>
           </CardBody>
         </Card>
@@ -2230,6 +2280,7 @@ export function AgencyMembersClient() {
                       viewerIsApplicant: false,
                       seekerName: member?.displayName ?? group.inviteeName,
                       agencyName: dashboardAgencyName,
+                      membershipPath: "accepted-invitation",
                     });
                     return (
                     <div key={group.key} className="rounded-lg border border-border p-3 text-sm">
@@ -3017,6 +3068,11 @@ export function AgencyMembersClient() {
                 name:
                   invitations.find((i) => i.invitation_id === withdrawGate.seed)?.email ??
                   "this address",
+                target:
+                  invitations.find((i) => i.invitation_id === withdrawGate.seed)
+                    ?.invitee_display_name ??
+                  invitations.find((i) => i.invitation_id === withdrawGate.seed)?.email ??
+                  "The invitee",
               }
         }
       />

@@ -101,7 +101,8 @@ export function AgentProfileClient({ id }: AgentProfileClientProps) {
     listingsQuery.data?.length ??
     null;
   const averageRating = readStatValue(stats, ["average_rating", "avg_rating"]);
-  const inquiryCount = readStatValue(stats, ["inquiry_count", "total_inquiries"]);
+  const reviewCount = readStatValue(stats, ["review_count", "total_reviews"]);
+  const responseRate = readStatValue(stats, ["response_rate"]);
 
 
 
@@ -161,20 +162,20 @@ export function AgentProfileClient({ id }: AgentProfileClientProps) {
           <p className="mt-2 text-2xl font-semibold text-gray-950 dark:text-white">
             {statsQuery.isLoading
               ? "..."
-              : typeof averageRating === "number"
+              : typeof reviewCount === "number" && reviewCount > 0 && typeof averageRating === "number"
                 ? averageRating.toFixed(1)
-                : "0.0"}
+                : "No ratings yet"}
           </p>
         </div>
         <div className="rounded-lg border border-gray-200 bg-white p-4 dark:border-gray-800 dark:bg-gray-950">
           <p className="text-sm font-medium text-gray-600 dark:text-gray-400">
-            Inquiries
+            Response rate
           </p>
           <p className="mt-2 text-2xl font-semibold text-gray-950 dark:text-white">
             {statsQuery.isLoading
               ? "..."
-              : typeof inquiryCount === "number"
-                ? inquiryCount.toLocaleString()
+              : typeof responseRate === "number"
+                ? `${Math.round(responseRate)}%`
                 : "Not yet available"}
           </p>
         </div>

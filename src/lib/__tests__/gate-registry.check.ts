@@ -498,8 +498,8 @@ assert(
 );
 assert(
   stepBody(GATE_REGISTRY.withdraw_invitation, "confirm") ===
-    "Invitations to {name} will not be possible anymore.",
-  "copy: withdraw final body verbatim (no-second-invitation locked)",
+    "Invitations to {name} will not be possible anymore. {target} can see their withdrawn invitation and can express interest.",
+  "copy: withdraw final body verbatim (no-second-invitation plus invitee return path, ruling e)",
 );
 
 // Operator-approved step copy (surgical tune-up): severe reason steps name
@@ -1034,17 +1034,41 @@ assert(
     counterpartyName: "Acme",
     includeCooldownCheck: false,
   };
-  for (const action of [
-    "approve_join",
-    "accept_review",
-    "invitation_accept",
-    "invitation_reactivation_accept",
-  ] as GateActionKind[]) {
+  for (const action of ["approve_join"] as GateActionKind[]) {
     assert(
       GATE_REGISTRY[action].gate1.map((c) => c.id).join(",") === "resolve-standing",
       `${action} runs the resolve-standing Gate-1`,
     );
   }
+  for (const action of [
+    "accept_review",
+    "invitation_accept",
+    "invitation_reactivation_accept",
+  ] as GateActionKind[]) {
+    assert(
+      GATE_REGISTRY[action].gate1.map((c) => c.id).join(",") === "invite-role,resolve-standing",
+      `${action} runs invite-role before resolve-standing (server order: identity outranks pair state)`,
+    );
+  }
+  assert(
+    runGate1Checks(GATE_REGISTRY.invitation_accept, { ...seekerBase, actorRole: "admin" }) ===
+      "Administrators cannot accept agency invitations." &&
+      runGate1Checks(GATE_REGISTRY.invitation_accept, { ...seekerBase, actorRole: "agency_owner" }) ===
+        "Agency owners cannot accept agency invitations." &&
+      runGate1Checks(GATE_REGISTRY.accept_review, { ...agencyBase, actorRole: "admin" }) ===
+        "Cannot accept: the invitee is an administrator." &&
+      runGate1Checks(GATE_REGISTRY.accept_review, { ...agencyBase, actorRole: "agency_owner" }) ===
+        "Cannot accept: the invitee is an agency owner.",
+    "Gate 1: invite-role refuses admins and owners with the server-verbatim copy, both viewers",
+  );
+  assert(
+    runGate1Checks(GATE_REGISTRY.invitation_accept, { ...seekerBase, actorRole: "admin", membershipStatus: "blocked" }) ===
+      "Administrators cannot accept agency invitations." &&
+      runGate1Checks(GATE_REGISTRY.invitation_accept, seekerBase) === null &&
+      runGate1Checks(GATE_REGISTRY.invitation_accept, { ...seekerBase, actorRole: "agent" }) === null &&
+      runGate1Checks(GATE_REGISTRY.invitation_accept, { ...seekerBase, actorRole: null }) === null,
+    "Gate 1: invite-role wins over standing; unknown and non-governance roles pass to the server",
+  );
   const spec = GATE_REGISTRY.approve_join;
   assert(
     runGate1Checks(spec, { ...agencyBase, membershipStatus: "revoked" }) ===

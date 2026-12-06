@@ -13,3 +13,4 @@ export { AgencyJoinRequestForm } from "./AgencyJoinRequestForm";
 export { AgencyOwnerDashboardClient } from "./AgencyOwnerDashboardClient";
 export { MyJoinRequestsClient } from "./MyJoinRequestsClient";
 export { AgencyMembersClient } from "./AgencyMembersClient";
+export { AgencyBadge } from "./AgencyBadge";

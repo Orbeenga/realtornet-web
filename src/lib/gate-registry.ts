@@ -71,6 +71,10 @@ export interface Gate1Context {
   membershipStatus?: string | null;
   expectedMembershipStatus?: string | null;
   hasUnresolvedMembershipAppeal?: boolean;
+  /* Role of the person the action concerns (acceptor for accepts):
+     applicant specs pass the viewer's own role, agency specs the target's
+     roster role. Null/unknown passes — the server decides. */
+  actorRole?: string | null;
 }
 
 /* Empty context for actions without Gate-1 checks (profiles A/B/D).
@@ -293,6 +297,43 @@ const resolveStandingCheck: Gate1Check = {
    the locked sentence plus the backend's own unblock pointer per viewer
    (the suggestion table stays silent for blocked by design). Every
    other standing passes — only blocked is terminal here. */
+/* Invite-path role copy lives HERE ONLY (one resolver). Mirrors the
+   server's _refuse_invite_for_role verbatim across its six arms: admins
+   are platform governance, never agency members; owners hold one agency
+   by invariant. Identity outranks pair state, so role checks run before
+   standing checks everywhere they appear. Consumed by the invite-role
+   Gate-1 check (accept specs), the invite-target verdict (creation), and
+   the legacy token accept page. Unknown/other roles pass — the server
+   decides what the client cannot see (e.g. unknown invite emails). */
+export function resolveInviteRoleRefusalMessage(
+  role: string | null | undefined,
+  viewer: { viewerIsApplicant: boolean; action: "invite" | "accept" },
+): string | null {
+  if (role !== "admin" && role !== "agency_owner") return null;
+  if (viewer.viewerIsApplicant) {
+    return role === "admin"
+      ? "Administrators cannot accept agency invitations."
+      : "Agency owners cannot accept agency invitations.";
+  }
+  if (viewer.action === "invite") {
+    return role === "admin"
+      ? "Users with the admin role cannot be invited to agencies."
+      : "Agency owners cannot be invited to agencies.";
+  }
+  return role === "admin"
+    ? "Cannot accept: the invitee is an administrator."
+    : "Cannot accept: the invitee is an agency owner.";
+}
+
+const inviteRoleCheck: Gate1Check = {
+  id: "invite-role",
+  run: (ctx) =>
+    resolveInviteRoleRefusalMessage(ctx.actorRole, {
+      viewerIsApplicant: ctx.viewerIsApplicant,
+      action: "accept",
+    }),
+};
+
 const blockedTerminalCheck: Gate1Check = {
   id: "blocked-terminal",
   run: (ctx) => {
@@ -479,7 +520,7 @@ export const GATE_REGISTRY: Record<GateActionKind, ActionGateSpec> = {
     profile: "A",
     hooks: ["useAcceptAgencyReviewRequest"],
     endpoint: "PATCH /api/v1/agencies/{agencyId}/review-requests/{requestId}/accept",
-    gate1: [resolveStandingCheck],
+    gate1: [inviteRoleCheck, resolveStandingCheck],
     steps: [
       {
         id: "confirm",
@@ -501,20 +542,20 @@ export const GATE_REGISTRY: Record<GateActionKind, ActionGateSpec> = {
     gate1: [],
     steps: [
       intentStep(undefined, "Withdrawing invitations is permanent. Confirm you want to proceed"),
-      confirmStep("Withdraw", [], "Invitations to {name} will not be possible anymore."),
+      confirmStep("Withdraw", [], "Invitations to {name} will not be possible anymore. {target} can see their withdrawn invitation and can express interest."),
     ],
     dialog: true,
     destructive: true,
     confirmLabel: "Withdraw",
     migrated: true,
-    note: "No note field: endpoint takes no body. {name} resolves to the invitee email. Two-step permanent warning per the invitation contract (U-041 addendum); Cancel abandons from both steps.",
+    note: "No note field: endpoint takes no body. {name} resolves to the invitee email; {target} to their display name (email fallback). Two-step permanent warning per the invitation contract (U-041 addendum); Cancel abandons from both steps. Final body also states the invitee keeps a return path (ruling e).",
   },
   invitation_accept: {
     action: "invitation_accept",
     profile: "A",
     hooks: ["useAcceptAgencyInvitation"],
     endpoint: "PATCH /api/v1/agency-invitations/{invitationId}/accept/",
-    gate1: [resolveStandingCheck],
+    gate1: [inviteRoleCheck, resolveStandingCheck],
     steps: [confirmStep("Accept", [noteField], "Accept the invitation from {agency}?")],
     dialog: true,
     confirmLabel: "Accept",
@@ -553,7 +594,7 @@ export const GATE_REGISTRY: Record<GateActionKind, ActionGateSpec> = {
     profile: "A",
     hooks: ["useAcceptInvitationReactivation"],
     endpoint: "PATCH /api/v1/agency-invitations/{invitationId}/accept-reactivation/",
-    gate1: [resolveStandingCheck],
+    gate1: [inviteRoleCheck, resolveStandingCheck],
     steps: [confirmStep("Accept", [noteField], "Accept the reactivation request from {agency}?")],
     dialog: true,
     confirmLabel: "Accept",

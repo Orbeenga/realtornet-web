@@ -19,6 +19,7 @@ import type {
   MembershipTimelineEntry,
   MyAgencyJoinRequestResponse,
 } from "@/types";
+import { resolveInviteRoleRefusalMessage } from "@/lib/gate-registry";
 
 export function formatMembershipDate(value: string) {
   return new Intl.DateTimeFormat("en-NG", {
@@ -1924,6 +1925,7 @@ export interface InviteTargetRosterRow {
   display_name?: string | null;
   company_name?: string | null;
   membership_status?: string | null;
+  user_role?: string | null;
 }
 
 export interface InviteTargetInvitationRow {
@@ -1945,6 +1947,17 @@ export function resolveInviteTargetVerdict(input: {
   const key = normalizeInviteeEmail(input.email);
   const matches = input.roster.filter((row) => normalizeInviteeEmail(row.email) === key);
   const member = matches[0];
+  // Identity outranks pair state (server order): a roster-known admin or
+  // owner refuses before standing arms. Unknown emails carry no role —
+  // they proceed and the server decides.
+  const roleMatch = matches.find((row) => row.user_role === "admin" || row.user_role === "agency_owner");
+  if (roleMatch != null) {
+    const message = resolveInviteRoleRefusalMessage(roleMatch.user_role, {
+      viewerIsApplicant: false,
+      action: "invite",
+    });
+    if (message != null) return { proceed: false, message };
+  }
   if (matches.some((row) => row.membership_status === "active")) {
     const name = member?.display_name || member?.company_name || input.email;
     return { proceed: false, message: `${name} is already an active member with ${input.agencyName}.` };

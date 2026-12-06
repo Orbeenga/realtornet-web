@@ -4968,6 +4968,8 @@ export interface components {
             company_name?: string | null;
             /** Last Login */
             last_login?: string | null;
+            /** User Created At */
+            user_created_at?: string | null;
             /**
              * Listing Count
              * @default 0
@@ -5894,6 +5896,31 @@ export interface components {
             website?: string | null;
             /** Company Name */
             company_name?: string | null;
+        };
+        /**
+         * AgentPublicStatsResponse
+         * @description Public agent stats (profile page fourth card). response_rate is a
+         *     percentage like the personal endpoint, null when the agent has no
+         *     inquiries so clients render an honest empty state.
+         */
+        AgentPublicStatsResponse: {
+            /**
+             * Property Count
+             * @default 0
+             */
+            property_count: number;
+            /**
+             * Review Count
+             * @default 0
+             */
+            review_count: number;
+            /**
+             * Average Rating
+             * @default 0
+             */
+            average_rating: number;
+            /** Response Rate */
+            response_rate?: number | null;
         };
         /**
          * AgentReviewCreate
@@ -10941,7 +10968,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["AgentPublicStatsResponse"];
                 };
             };
             /** @description Validation Error */
