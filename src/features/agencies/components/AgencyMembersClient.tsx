@@ -205,13 +205,12 @@ function fmtTimeAgo(dateStr: string): string {
 }
 
 /* Agency dormancy adapter lives HERE ONLY (one feed). Status gate plus
-   the shared rule: actives only, instants into isDormant.
-   INTERIM (deferred: roster user_created_at): feeds the membership
-   instant until the account instant lands in production types — then this
-   line swaps to row.user_created_at and the NULL divergence closes. */
+   the shared rule: actives only, instants into isDormant. The NULL arm
+   reads the ACCOUNT instant (user_created_at), never the membership
+   row's created_at — that was the divergence. */
 function isRosterDormant(agent: AgencyAgentRosterMember): boolean {
   if (agent.membership_status !== "active") return false;
-  return isDormant({ lastLogin: agent.last_login, accountCreatedAt: agent.created_at });
+  return isDormant({ lastLogin: agent.last_login, accountCreatedAt: agent.user_created_at });
 }
 
 function getMembershipDecisionLabel(action: MembershipDecisionAction) {

@@ -64,9 +64,9 @@ const adminSource = readFileSync(
 );
 assert(
   agencySource.includes("isRosterDormant") &&
-    agencySource.includes("isDormant({ lastLogin: agent.last_login, accountCreatedAt: agent.created_at })") &&
+    agencySource.includes("isDormant({ lastLogin: agent.last_login, accountCreatedAt: agent.user_created_at })") &&
     !agencySource.includes("isAgentInactive"),
-  "agency roster feeds the shared rule through the interim adapter (local predicate deleted)",
+  "agency roster feeds the shared rule with the account instant (local predicate deleted, NULL divergence closed)",
 );
 assert(
   adminSource.includes("isDormant({ lastLogin: user.last_login, accountCreatedAt: user.created_at })") &&
