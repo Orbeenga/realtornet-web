@@ -102,6 +102,7 @@ export function AgentProfileClient({ id }: AgentProfileClientProps) {
     null;
   const averageRating = readStatValue(stats, ["average_rating", "avg_rating"]);
   const inquiryCount = readStatValue(stats, ["inquiry_count", "total_inquiries"]);
+  const responseRate = readStatValue(stats, ["response_rate"]);
 
 
 
@@ -140,7 +141,7 @@ export function AgentProfileClient({ id }: AgentProfileClientProps) {
 
       <section
         aria-label="Agent performance summary"
-        className="grid grid-cols-1 gap-3 sm:grid-cols-3"
+        className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4"
       >
         <div className="rounded-lg border border-gray-200 bg-white p-4 dark:border-gray-800 dark:bg-gray-950">
           <p className="text-sm font-medium text-gray-600 dark:text-gray-400">
@@ -175,6 +176,18 @@ export function AgentProfileClient({ id }: AgentProfileClientProps) {
               ? "..."
               : typeof inquiryCount === "number"
                 ? inquiryCount.toLocaleString()
+                : "Not yet available"}
+          </p>
+        </div>
+        <div className="rounded-lg border border-gray-200 bg-white p-4 dark:border-gray-800 dark:bg-gray-950">
+          <p className="text-sm font-medium text-gray-600 dark:text-gray-400">
+            Response rate
+          </p>
+          <p className="mt-2 text-2xl font-semibold text-gray-950 dark:text-white">
+            {statsQuery.isLoading
+              ? "..."
+              : typeof responseRate === "number"
+                ? `${Math.round(responseRate)}%`
                 : "Not yet available"}
           </p>
         </div>

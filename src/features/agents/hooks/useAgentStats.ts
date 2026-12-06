@@ -10,6 +10,10 @@ export interface AgentStats {
   inquiry_count?: number | null;
   total_inquiries?: number | null;
   review_count?: number | null;
+  /* Inquiry response rate as a percentage (0-100), same scale as the
+     personal AgentStatsResponse.response_rate. Served by the public
+     stats endpoint once the backend exposes it; absent until then. */
+  response_rate?: number | null;
   [key: string]: unknown;
 }
 
