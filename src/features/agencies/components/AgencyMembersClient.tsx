@@ -803,6 +803,7 @@ export function AgencyMembersClient() {
           ? null
           : (agents.find((a) => a.user_id === seed.userId)?.membership_status ?? null),
       counterpartyName: seed.requesterName,
+      actorRole: agents.find((a) => a.user_id === seed.userId)?.user_role ?? null,
     }),
     invoke: (seed, values) =>
       acceptReview.mutateAsync({

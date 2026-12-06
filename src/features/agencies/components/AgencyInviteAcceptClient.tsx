@@ -7,6 +7,7 @@ import { Button, Card, CardBody, ErrorState, LoadingState } from "@/components";
 import { useAuth } from "@/features/auth/AuthContext";
 import { useAcceptAgencyInvite } from "@/features/agencies/hooks";
 import { ApiError } from "@/lib/api/client";
+import { resolveInviteRoleRefusalMessage } from "@/lib/gate-registry";
 
 export function AgencyInviteAcceptClient() {
   const searchParams = useSearchParams();
@@ -14,15 +15,22 @@ export function AgencyInviteAcceptClient() {
   const { user, loading, signOut } = useAuth();
   const acceptInvite = useAcceptAgencyInvite();
   const hasSubmittedRef = useRef(false);
+  // Identity outranks pair state (server order): admins and owners refuse
+  // before the mutation fires — this page auto-submits, so the refusal
+  // replaces the submit rather than gating a button.
+  const roleRefusal = resolveInviteRoleRefusalMessage(user?.user_role, {
+    viewerIsApplicant: true,
+    action: "accept",
+  });
 
   useEffect(() => {
-    if (loading || !user || !token || hasSubmittedRef.current) {
+    if (loading || !user || !token || hasSubmittedRef.current || roleRefusal != null) {
       return;
     }
 
     hasSubmittedRef.current = true;
     void acceptInvite.mutateAsync({ invite_token: token });
-  }, [acceptInvite, loading, token, user]);
+  }, [acceptInvite, loading, token, user, roleRefusal]);
 
   if (!token) {
     return (
@@ -53,6 +61,31 @@ export function AgencyInviteAcceptClient() {
           >
             Sign in
           </Link>
+        </CardBody>
+      </Card>
+    );
+  }
+
+  if (roleRefusal != null) {
+    return (
+      <Card>
+        <CardBody className="space-y-5 p-8">
+          <div>
+            <h1 className="text-2xl font-semibold text-gray-900 dark:text-white">
+              Could not accept invite
+            </h1>
+            <p className="mt-2 text-sm leading-6 text-gray-600 dark:text-gray-300">
+              {roleRefusal}
+            </p>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <Link
+              href="/agencies"
+              className="inline-flex h-10 items-center justify-center rounded-lg bg-blue-600 px-4 text-sm font-semibold text-white transition-colors hover:bg-blue-700"
+            >
+              Request new invitation
+            </Link>
+          </div>
         </CardBody>
       </Card>
     );

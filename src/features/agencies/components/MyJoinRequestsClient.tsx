@@ -296,6 +296,7 @@ export function MyJoinRequestsClient() {
             ? null
             : (memberships.find((m) => m.agency_id === agencyId)?.status ?? null),
         counterpartyName: target?.agency_name ?? "the agency",
+        actorRole: user?.user_role ?? null,
       };
     },
     invoke: (invitationId, values) => {
@@ -339,6 +340,7 @@ export function MyJoinRequestsClient() {
             ? null
             : (memberships.find((m) => m.agency_id === agencyId)?.status ?? null),
         counterpartyName: target?.agency_name ?? "the agency",
+        actorRole: user?.user_role ?? null,
       };
     },
     invoke: (invitationId, values) => {

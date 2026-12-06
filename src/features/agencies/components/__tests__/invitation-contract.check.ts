@@ -1542,6 +1542,42 @@ assert(
   freshVerdict.proceed === true && freshVerdict.refreshed === false,
   "unknown email proceeds fresh",
 );
+// Invite-path role guard (server order: identity outranks pair state).
+// Roster-known admins and owners refuse with the server-verbatim copy;
+// unknown emails carry no role and proceed to the server.
+const adminVerdict = resolveInviteTargetVerdict({
+  email: "root@example.com",
+  agencyName: "Beta",
+  roster: [{ email: "root@example.com", display_name: "Root", company_name: null, membership_status: "active", user_role: "admin" }],
+  invitations: [],
+});
+assert(
+  adminVerdict.proceed === false &&
+    adminVerdict.message === "Users with the admin role cannot be invited to agencies.",
+  "roster-known admin refuses invite with the server-verbatim copy",
+);
+const ownerVerdict = resolveInviteTargetVerdict({
+  email: "boss@example.com",
+  agencyName: "Beta",
+  roster: [{ email: "boss@example.com", display_name: "Boss", company_name: null, membership_status: "active", user_role: "agency_owner" }],
+  invitations: [],
+});
+assert(
+  ownerVerdict.proceed === false &&
+    ownerVerdict.message === "Agency owners cannot be invited to agencies.",
+  "roster-known owner refuses invite with the server-verbatim copy",
+);
+const roleBeatsStanding = resolveInviteTargetVerdict({
+  email: "sus@example.com",
+  agencyName: "Beta",
+  roster: [{ email: "sus@example.com", display_name: "Sus", company_name: null, membership_status: "suspended", user_role: "admin" }],
+  invitations: [],
+});
+assert(
+  roleBeatsStanding.proceed === false &&
+    roleBeatsStanding.message === "Users with the admin role cannot be invited to agencies.",
+  "role refuse wins over standing arms (identity outranks pair state)",
+);
 // Task B (new-cycle reactivation, U-001): "reactivated, then expired
 // again" is a new cycle — the stale marker blocks only when it postdates
 // (or matches) the current expiry. Absent expiry fails closed.
