@@ -6,6 +6,7 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { EmptyState, ErrorState, Skeleton } from "@/components";
 import { SearchInput } from "@/components/search/SearchInput";
 import { useAgencies } from "@/features/agencies/hooks";
+import { AgencyBadge } from "@/features/agencies/components";
 import { TimelineHeader, resolvePersonProfileHref } from "@/features/agencies/components/MembershipHistoryList";
 import {
   isPublicDisplayableAgentDirectory,
@@ -59,13 +60,7 @@ function AgentCard({
         href={resolvePersonProfileHref(agent.profile_id)}
       />
       {typeof agent.agency_id === "number" && agent.agency_name ? (
-        <Link
-          href={`/agencies/${agent.agency_id}`}
-          prefetch={false}
-          className="mt-2 inline-flex w-fit rounded-full bg-emerald-50 px-3 py-1 text-sm font-semibold text-emerald-800 transition hover:bg-emerald-100 dark:bg-emerald-950 dark:text-emerald-200 dark:hover:bg-emerald-900"
-        >
-          {agent.agency_name}
-        </Link>
+        <AgencyBadge agencyId={agent.agency_id} name={agent.agency_name} className="mt-2 w-fit" />
       ) : null}
       {agent.bio ? (
         <p className="mt-2 line-clamp-2 text-sm text-gray-500 dark:text-gray-400">

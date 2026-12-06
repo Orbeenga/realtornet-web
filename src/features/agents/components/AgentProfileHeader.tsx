@@ -1,9 +1,9 @@
 "use client";
 
-import Link from "next/link";
 import type { Agent, UserProfile } from "@/types";
 import { Card, CardBody } from "@/components";
 import { useAgencyProfile } from "@/features/agencies/hooks";
+import { AgencyBadge } from "@/features/agencies/components";
 import { TimelineHeader } from "@/features/agencies/components/MembershipHistoryList";
 import { isVerifiedUserProfile } from "@/features/agents/lib/verification";
 
@@ -79,15 +79,18 @@ export function AgentProfileHeader({ agent, user }: AgentProfileHeaderProps) {
           ) : null}
         </div>
 
-        <div className="flex flex-wrap gap-3">
-          {agent.agency_id ? (
-            <Link
-              href={`/agencies/${agent.agency_id}`}
-              className="text-sm font-medium text-blue-600 hover:underline dark:text-blue-400"
-            >
-              {agencyQuery.data?.name ?? "View affiliated agency"}
-            </Link>
-          ) : null}
+        <div className="flex flex-wrap items-center gap-3">
+          {/* Active-agency badges (lead ruling: relationships, not role
+              words). Single-affiliation fallback until the profile
+              endpoint serves active memberships (backend question open):
+              then this maps the served list. */}
+          {agent.agency_id
+            ? [{ agency_id: agent.agency_id, name: agencyQuery.data?.name ?? "View affiliated agency" }].map(
+                (agency) => (
+                  <AgencyBadge key={agency.agency_id} agencyId={agency.agency_id} name={agency.name} />
+                ),
+              )
+            : null}
           {agent.website ? (
             <a
               href={agent.website}
