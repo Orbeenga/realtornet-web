@@ -170,10 +170,16 @@ export function resolveStatusBadge(status: string | null | undefined): StatusBad
       return { label: status, variant: "success" };
     case "rejected":
     case "revoked":
+    case "blocked":
+      return { label: status, variant: "danger" };
+    case "suspended":
+      return { label: status, variant: "warning" };
     case "cancelled":
     case "expired":
     case "withdrawn":
-      return { label: status, variant: "danger" };
+    case "inactive":
+    case "left":
+      return { label: status, variant: "outline" };
     default:
       return { label: status ?? "unknown", variant: "outline" };
   }
@@ -647,7 +653,7 @@ export function resolvePairAmbient(input: PairAmbientInput): { text: string; ton
       if (!input.viewerIsApplicant) return null;
       return {
         text: `Your reconsideration request is pending a decision from ${agency}. It's with ${agency} for a decision.`,
-        tone: "neutral",
+        tone: "caution",
       };
     case "reactivation": {
       if (input.stage == null || input.stage === "terminal") return null;
@@ -659,7 +665,7 @@ export function resolvePairAmbient(input: PairAmbientInput): { text: string; ton
       if (input.viewerIsApplicant) {
         switch (input.stage) {
           case "agency_accepted":
-            base = { text: "Request is pending. Find it in the Pending tab.", tone: "success" };
+            base = { text: "Request is pending. Find it in the Pending tab.", tone: "caution" };
             break;
           case "agency_requested":
             base = input.reactivationConsumed === true
@@ -667,19 +673,19 @@ export function resolvePairAmbient(input: PairAmbientInput): { text: string; ton
               : { text: `${agency} has requested to reactivate your expired application.`, tone: "caution" };
             break;
           case "seeker_requested":
-            base = { text: `Request is pending a response from ${input.agencyName ?? "the agency"}.`, tone: "neutral" };
+            base = { text: `Request is pending a response from ${input.agencyName ?? "the agency"}.`, tone: "caution" };
             break;
           default:
             base = {
               text: `This application has expired. You can request reactivation, or wait for ${agency} to reach out.`,
-              tone: "neutral",
+              tone: "caution",
             };
             break;
         }
       } else {
         switch (input.stage) {
           case "agency_accepted":
-            base = { text: "Request is pending. Approve in Review Requests.", tone: "success" };
+            base = { text: "Request is pending. Approve in Review Requests.", tone: "caution" };
             break;
           case "agency_requested":
             base = input.reactivationConsumed === true
@@ -692,7 +698,7 @@ export function resolvePairAmbient(input: PairAmbientInput): { text: string; ton
           default:
             base = {
               text: `Application from ${input.seekerName ?? "the applicant"} has expired. Request them to reactivate the application.`,
-              tone: "neutral",
+              tone: "caution",
             };
             break;
         }
@@ -729,7 +735,7 @@ export function resolvePairAmbient(input: PairAmbientInput): { text: string; ton
         }
       }
       if (base == null) return null;
-      return { text: base, tone: "neutral" };
+      return { text: base, tone: "caution" };
     }
     case "invitation-withdrawn": {
       if (input.decided || input.reactivatedAt) return null;
@@ -745,7 +751,7 @@ export function resolvePairAmbient(input: PairAmbientInput): { text: string; ton
       } else {
         const name = input.inviteeName ?? "the invitee";
         base = input.interestAt
-          ? { text: resolveInvitationWithdrawnInterestAgencyText({ name }), tone: "neutral" }
+          ? { text: resolveInvitationWithdrawnInterestAgencyText({ name }), tone: "caution" }
           : { text: resolveInvitationWithdrawnAgencyText({ name }), tone: "neutral" };
       }
       return base;

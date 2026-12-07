@@ -200,7 +200,7 @@ function SeekerPendingExpiredSection({
         <Button type="button" size="sm" loading={acceptLoading} onClick={onAccept}>
           Accept
         </Button>
-        <Button type="button" size="sm" variant="secondary" loading={rejectLoading} onClick={onReject}>
+        <Button type="button" size="sm" variant="destructive" loading={rejectLoading} onClick={onReject}>
           Reject
         </Button>
       </div>
@@ -873,7 +873,7 @@ export function MyJoinRequestsClient() {
                               <Button
                                 type="button"
                                 size="sm"
-                                variant="secondary"
+                                variant="destructive"
                                 loading={
                                   rejectInvitation.isPending &&
                                   rejectInvitation.variables?.invitationId === invitation.invitation_id
@@ -1786,13 +1786,13 @@ export function MyJoinRequestsClient() {
                       </div>
                     ) : null}
                     {reactivationStage === "agency_accepted" ? (
-                      <PairAmbientText text="Request is pending. Find it in the Pending tab." tone="success" size="sm" />
+                      <PairAmbientText text="Request is pending. Find it in the Pending tab." tone="caution" size="sm" />
                     ) : null}
                     <div className="pt-2">
                       <Button
                         type="button"
                         size="sm"
-                        variant="secondary"
+                        variant="destructive"
                         loading={cancelJoinRequest.isPending && cancelJoinRequest.variables?.requestId === request.join_request_id}
                         onClick={() => cancelGate.attempt(request.join_request_id)}
                       >
@@ -2135,7 +2135,7 @@ export function MyJoinRequestsClient() {
                             Accept Reactivation
                           </Button>
                           <Button
-                            type="button" size="sm" variant="ghost"
+                            type="button" size="sm" variant="destructive"
                             loading={rejectReactivation.isPending && rejectReactivation.variables?.requestId === resolved.row.request.join_request_id}
                             onClick={() => rejectJoinReactivationGate.attempt(resolved.row.request.join_request_id)}
                           >

@@ -809,8 +809,8 @@ assert(
     viewerIsApplicant: true,
     stage: "agency_accepted",
     agencyName: "Beta",
-  })?.tone === "success",
-  "accepted reactivation carries the success tone",
+  })?.tone === "caution",
+  "accepted reactivation carries the caution tone (pending-guidance text, not a celebration)",
 );
 assert(
   resolvePairAmbient({

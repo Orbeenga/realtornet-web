@@ -619,6 +619,7 @@ export const GATE_REGISTRY: Record<GateActionKind, ActionGateSpec> = {
     gate1: [],
     steps: [confirmStep("Reject", [], "The reactivation offer from {agency} will be rejected.")],
     dialog: true,
+    destructive: true,
     confirmLabel: "Reject",
     migrated: true,
     note: "Reason has a server default; Profile A confirm-only. Reverse of accept_reactivation (item 5 migration, was direct-fire).",

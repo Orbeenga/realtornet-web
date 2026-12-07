@@ -13,6 +13,7 @@
 import {
   composeRecordAmbient,
   resolvePairAmbient,
+  resolveStatusBadge,
 } from "@/lib/membership-lifecycle-messages";
 import {
   resolveLiveStanding,
@@ -272,6 +273,62 @@ assert(
 assert(
   agencySource.split("agencyName: dashboardAgencyName").length - 1 === 7,
   "all seven agency ambients name the agency",
+);
+
+// 9. Tone/color alignment (operator mapping): affirm green, destructive
+// red, pending/attention orange, settled grey. Badge variants and the
+// pending-family ambient tones pin here; any drift fails.
+assert(
+  resolveStatusBadge("approved").variant === "success" &&
+    resolveStatusBadge("accepted").variant === "success" &&
+    resolveStatusBadge("active").variant === "success",
+  "badges: affirm states are green",
+);
+assert(
+  resolveStatusBadge("pending").variant === "warning",
+  "badges: pending is orange",
+);
+assert(
+  resolveStatusBadge("rejected").variant === "danger" &&
+    resolveStatusBadge("revoked").variant === "danger" &&
+    resolveStatusBadge("blocked").variant === "danger",
+  "badges: destructive states are red",
+);
+assert(
+  resolveStatusBadge("suspended").variant === "warning",
+  "badges: suspended is orange (appealable attention, not terminal)",
+);
+assert(
+  resolveStatusBadge("cancelled").variant === "outline" &&
+    resolveStatusBadge("expired").variant === "outline" &&
+    resolveStatusBadge("withdrawn").variant === "outline" &&
+    resolveStatusBadge("inactive").variant === "outline" &&
+    resolveStatusBadge("left").variant === "outline",
+  "badges: settled states are grey",
+);
+assert(
+  resolvePairAmbient({ kind: "pending-awaiting", viewerIsApplicant: true, agencyName: "Beta" })?.tone ===
+    "caution",
+  "ambient: pending-awaiting is orange",
+);
+assert(
+  resolvePairAmbient({
+    kind: "reactivation",
+    viewerIsApplicant: true,
+    stage: "seeker_requested",
+    agencyName: "Beta",
+  })?.tone === "caution" &&
+    resolvePairAmbient({ kind: "reactivation", viewerIsApplicant: false, stage: "initial" })
+      ?.tone === "caution",
+  "ambient: pending/default reactivation arms are orange",
+);
+assert(
+  resolvePairAmbient({
+    kind: "invitation-expired",
+    viewerIsApplicant: true,
+    agencyName: "Beta",
+  })?.tone === "caution",
+  "ambient: invitation-expired is orange (pending or actionable in every arm)",
 );
 
 if (failures > 0) {

@@ -1868,7 +1868,7 @@ export function AgencyMembersClient() {
                             Accept
                           </Button>
                           {primaryRequest.actor_id !== user?.user_id ? (
-                            <Button type="button" size="sm" variant="secondary"
+                            <Button type="button" size="sm" variant="destructive"
                               loading={declineReview.isPending && declineReview.variables?.requestId === primaryRequest.id}
                               onClick={() => attemptReviewDecision("decline", primaryRequest, group.requesterName)}
                             >
@@ -1918,7 +1918,7 @@ export function AgencyMembersClient() {
                                       Accept
                                     </Button>
                                     {req.actor_id !== user?.user_id ? (
-                                      <Button type="button" size="sm" variant="secondary"
+                                      <Button type="button" size="sm" variant="destructive"
                                         loading={declineReview.isPending && declineReview.variables?.requestId === req.id}
                                         onClick={() => attemptReviewDecision("decline", req, group.requesterName)}
                                       >
@@ -2043,7 +2043,7 @@ export function AgencyMembersClient() {
                         {agent.is_agency_owner || agent.user_id === user?.user_id ? null : (
                           <>
                             {agent.membership_status === "active" ? (
-                              <Button type="button" size="sm" variant="secondary"
+                              <Button type="button" size="sm" variant="destructive"
                                 loading={suspendMembership.isPending && suspendMembership.variables?.membershipId === agent.membership_id}
                                 onClick={() =>
                                   suspendGate.attempt({
@@ -2056,7 +2056,7 @@ export function AgencyMembersClient() {
                               </Button>
                             ) : null}
                             {agent.membership_status === "active" ? (
-                              <Button type="button" size="sm" variant="secondary"
+                              <Button type="button" size="sm" variant="destructive"
                                 loading={revokeMembership.isPending && revokeMembership.variables?.membershipId === agent.membership_id}
                                 onClick={() =>
                                   revokeGate.attempt({
@@ -2278,7 +2278,7 @@ export function AgencyMembersClient() {
                             <Button
                               type="button"
                               size="sm"
-                              variant="secondary"
+                              variant="destructive"
                               loading={withdrawInvitation.isPending && withdrawInvitation.variables === invitation.invitation_id}
                               onClick={() => withdrawGate.attempt(invitation.invitation_id)}
                             >

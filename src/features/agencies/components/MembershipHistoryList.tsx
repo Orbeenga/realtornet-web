@@ -338,8 +338,8 @@ export function timelineActionBadgeVariant(entry: MembershipTimelineEntry) {
   const action = entry.action;
   if (!action) return "outline" as const;
   if (action === "joined" || action === "reinstated" || action === "approved") return "success" as const;
-  if (action === "revoked" || action === "suspended" || action === "blocked") return "danger" as const;
-  if (action === "left") return "warning" as const;
+  if (action === "revoked" || action === "blocked") return "danger" as const;
+  if (action === "suspended") return "warning" as const;
   return "outline" as const;
 }
 
