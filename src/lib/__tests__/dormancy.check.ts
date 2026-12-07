@@ -85,15 +85,27 @@ assert(
   "no hardcoded 90-day window survives outside the shared threshold",
 );
 
-// 6. Dormant qualifier (decision A): roster rows and history-member
-//    headers lead qualifiers with "Dormant" when the shared rule fires.
-//    Exactly two sites (the Inactive tab itself needs no marker —
-//    self-evident context; public surfaces never flag activity).
+// 6. Dormant flag (decision A + highlighted label): history-member
+//    headers keep the "Dormant" text qualifier (one site); the roster
+//    and Inactive-tab headers carry the highlighted warning-tone label
+//    prop instead (two sites, same shared rule). Public surfaces never
+//    flag activity.
 assert(
   agencySource.includes('...(isRosterDormant(a) ? ["Dormant"] : []),') &&
-    agencySource.includes('...(isRosterDormant(agent) ? ["Dormant"] : []),') &&
-    (agencySource.match(/\["Dormant"\]/g) ?? []).length === 2,
-  "roster and history-member headers flag dormant members, nowhere else",
+    (agencySource.match(/\["Dormant"\]/g) ?? []).length === 1,
+  "history-member headers keep the Dormant text qualifier, nowhere else",
+);
+assert(
+  (agencySource.match(/dormant=\{isRosterDormant\(agent\)\}/g) ?? []).length === 2,
+  "roster and Inactive-tab headers pass the shared rule to the Dormant label",
+);
+const headerSource = readFileSync(
+  join(process.cwd(), "src", "features", "agencies", "components", "MembershipHistoryList.tsx"),
+  "utf8",
+);
+assert(
+  headerSource.includes('{entity === "person" && dormant ? <Badge variant="warning">Dormant</Badge> : null}'),
+  "TimelineHeader renders the Dormant label as a warning-tone badge, person-only",
 );
 
 if (failures > 0) {

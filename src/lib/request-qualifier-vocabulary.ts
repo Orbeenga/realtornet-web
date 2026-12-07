@@ -189,9 +189,20 @@ export function standingSuggestionFor(
     agencyName?: string | null;
     seekerName?: string | null;
     openItem?: OpenPairItem | null;
+    /* The scan already narrates this live route (same-kind match in the
+       combiner): the guide yields so the card never restates the pending
+       state. Yielding drops the guide AND the apply-anytime defaults
+       (a live route exists, so they would be stale); review/appeal/
+       rejoin pointers still return below. */
+    guideYielded?: boolean;
+    /* Dual-live route (item 7): an undecided reactivation plus a live
+       application — the convergence guidance replaces the guide.
+       Direction and record drive the copy matrix. */
+    dual?: { direction: "request" | "offer"; record: "application" | "invitation" } | null;
   },
 ): string | null {
   const openItem = options?.openItem ?? null;
+  const guideYielded = options?.guideYielded === true;
   // Guide replaces the standing default only where a default exists
   // (none/inactive/revoked/left/suspended below) — active, blocked, and
   // unknown stay silent exactly as today.
@@ -202,7 +213,20 @@ export function standingSuggestionFor(
         standing.standing === "revoked" ||
         standing.standing === "left" ||
         standing.standing === "suspended"));
-  if (openItem != null && suggestsToday) {
+  if (openItem != null && suggestsToday && options?.dual != null) {
+    const dual = options.dual;
+    const agency = options?.agencyName ?? "the agency";
+    const seeker = options?.seekerName ?? "This seeker";
+    if (viewerIsApplicant) {
+      return dual.direction === "request"
+        ? `Your application and reactivation request are now both pending a response from ${agency}. Whichever resolves first closes the other.`
+        : `You have a pending application with ${agency} and a reactivation offer for your expired ${dual.record} awaiting your decision. Whichever resolves first closes the other.`;
+    }
+    return dual.direction === "request"
+      ? `${seeker} has requested to reactivate their expired ${dual.record}. ${seeker} also has a pending application. Whichever resolves first closes the other.`
+      : `The reactivation offer for ${seeker}'s expired ${dual.record} is pending a decision. ${seeker} also has a pending application. Whichever resolves first closes the other.`;
+  }
+  if (openItem != null && suggestsToday && !guideYielded) {
     const agency = options?.agencyName ?? "the agency";
     const seeker = options?.seekerName ?? "This seeker";
     const noun = openItem.record === "invitation" ? "invitation" : "application";
@@ -223,7 +247,13 @@ export function standingSuggestionFor(
     }
     return openItem.awaitingViewer
       ? `${seeker} reactivated their expired ${noun}. Find it in the Review Requests tab.`
-      : `Your reactivation offer is waiting for ${seeker}.`;
+      : `The reactivation offer is waiting for ${seeker}.`;
+  }
+  if (
+    guideYielded &&
+    (standing.kind === "none" || (standing.kind === "known" && standing.standing === "inactive"))
+  ) {
+    return null;
   }
   if (standing.kind !== "known") {
     if (standing.kind === "none") {

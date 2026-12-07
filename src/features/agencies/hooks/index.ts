@@ -17,6 +17,7 @@ export {
   useRevokeAgencyMembership,
   useSuspendAgencyMembership,
   useUnblockAgencyMembership,
+  useNudgeAgencyAgentMembership,
 } from "./useAgencyMembershipActions";
 export {
   getAgencyAgentCount,

@@ -42,6 +42,7 @@ import {
   resolveInvitationMultipathResolution,
   resolveJoinCardPairResolution,
   resolveJoinExpiredPairResolution,
+  resolveDualLiveRoute,
   resolveMembershipStandingAmbient,
   resolveOpenPairItem,
   resolvePairWinScan,
@@ -275,6 +276,7 @@ export function MyJoinRequestsClient() {
         counterpartyName: group?.agencyName ?? "the agency",
         includeCooldownCheck: true,
         membershipStatus: memberships.find((m) => m.agency_id === agencyId)?.status ?? null,
+        actorRole: user?.user_role ?? null,
       };
     },
     invoke: (agencyId, values) =>
@@ -688,6 +690,12 @@ export function MyJoinRequestsClient() {
       viewerIsApplicant: true,
     });
   };
+  const dualLiveForAgency = (agencyId: number) =>
+    resolveDualLiveRoute({
+      joinRequests: requests.filter((r) => r.agency_id === agencyId),
+      invitations: invitations.filter((i) => i.agency_id === agencyId),
+      userId: user?.user_id ?? null,
+    });
   const cancelledRequestGroups = groupMyJoinRequestCycles(requests);
   // Expired sub-tab entity groups (grouped by agency_id) — one cumulative card
   // per agency, mirroring the Cancelled tab (answer 4: grouping global).
@@ -2100,6 +2108,7 @@ export function MyJoinRequestsClient() {
                   viewerIsApplicant: true,
                   agencyName: group.agencyName,
                   openItem: openItemForAgency(group.agencyId),
+                  dualLiveRoute: dualLiveForAgency(group.agencyId),
                 });
                 return (
                   <Card key={group.agencyId}>

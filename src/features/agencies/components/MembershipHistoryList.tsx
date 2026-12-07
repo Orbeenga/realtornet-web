@@ -396,6 +396,7 @@ export function TimelineHeader({
   qualifiers,
   href,
   layout = "card",
+  dormant,
 }: {
   entity?: "person" | "agency";
   name: string;
@@ -430,6 +431,11 @@ export function TimelineHeader({
   /** Card (compact member headers) or hero (page-title identity block:
       larger avatar, h1 name — public profile scale, same slots). */
   layout?: "card" | "hero";
+  /** Dormant-activity label (person entities only): a highlighted
+      warning-tone badge in the status row, fed by the shared isDormant
+      rule — never a hand-rolled marker. Renders nothing when
+      false/undefined, so existing headers without it are untouched. */
+  dormant?: boolean;
 }) {
   const initials = name
     .split(/\s+/)
@@ -524,6 +530,7 @@ export function TimelineHeader({
           {entity === "person" && status ? (
             <span className={`lowercase ${statusTextClass(resolveStatusBadge(status).variant)}`}>{status}</span>
           ) : null}
+          {entity === "person" && dormant ? <Badge variant="warning">Dormant</Badge> : null}
           {eventCount != null ? (
             <span className="lowercase">{eventCount} event{eventCount === 1 ? "" : "s"}</span>
           ) : null}

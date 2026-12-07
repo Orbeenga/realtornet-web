@@ -63,7 +63,10 @@ export interface UseGatedActionOpts<Seed> {
   title: string;
   description?: string;
   cancelLabel?: string;
-  successToast: string | ((seed: Seed) => string);
+  /* Result-aware form (member_nudge terminal no-op): the second arg
+     carries the invoke result so 200-shaped no-ops toast honestly.
+     Existing single-arg fns ignore it — backward compatible. */
+  successToast: string | ((seed: Seed, result?: unknown) => string);
   /* Seed-dependent target: fn form must be seed-pure (see TDZ note).
      Rendered display ALSO needs the JSX-override from gate.seed
      (dialogProps passes "" for the fn form). */
@@ -196,7 +199,7 @@ export function useGatedAction<Seed>(
       .invoke(activeSeed, trimmed)
       .then((result: unknown) => {
         const toast = current.successToast;
-        notify.success(typeof toast === "function" ? toast(activeSeed) : toast);
+        notify.success(typeof toast === "function" ? toast(activeSeed, result) : toast);
         reset();
         current.onSuccess?.(activeSeed, result);
       })

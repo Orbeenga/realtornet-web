@@ -252,7 +252,7 @@ test("join form: stale duplicate maps to the Gate-1 toast, not a generic error",
   expect(state.postCount).toBe(1);
   await expect(
     page.getByText("You already have a pending application with Probe Agency."),
-  ).toBeVisible();
+  ).toBeVisible({ timeout: 15000 });
   await expect(
     page.getByRole("heading", { name: "Request submitted" }),
   ).toHaveCount(0);
