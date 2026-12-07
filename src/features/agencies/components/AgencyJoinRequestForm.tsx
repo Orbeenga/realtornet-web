@@ -171,6 +171,7 @@ export function AgencyJoinRequestForm({ agencyId }: AgencyJoinRequestFormProps) 
       counterpartyName: agencyQuery.data?.name ?? "the agency",
       includeCooldownCheck: false,
       membershipStatus,
+      actorRole: user?.user_role ?? null,
     });
     if (block !== null) {
       notify.error(block);

@@ -866,11 +866,6 @@ assert(
   migrated.length === 32,
   `exactly 32 migrated actions (found ${migrated.length}) — flip flags only at their migration step`,
 );
-assert(
-  GATE_REGISTRY.apply.migrated === true &&
-    GATE_REGISTRY.apply.gate1.map((c) => c.id).join(",") === "apply-cooler,apply-standing",
-  "apply runs cooler-then-standing pre-submit (server order; form-owned UI, no dialog)",
-);
 for (const spec of specs) {
   if (spec.profile === "C" && spec.dialog && spec.migrated) {
     assert(spec.gate1.length > 0, `${spec.action}: migrated Profile C runs Gate 1`);
@@ -1138,8 +1133,8 @@ assert(
     includeCooldownCheck: false,
   };
   assert(
-    spec.gate1.map((c) => c.id).join(",") === "reapply-standing,nudge-ordered:reapplication",
-    "Gate 1: reapply standing runs before the nudge unit",
+    spec.gate1.map((c) => c.id).join(",") === "reapply-role,reapply-standing,nudge-ordered:reapplication",
+    "Gate 1: reapply role runs before standing before the nudge unit",
   );
   assert(
     runGate1Checks(spec, { ...base, membershipStatus: "active" }) ===
@@ -1169,6 +1164,25 @@ assert(
     runGate1Checks(spec, { ...base, joinRequests: pendingReapply, membershipStatus: "revoked" }) ===
       "Your membership with Acme is currently revoked. You can request a review from the Revoked tab.",
     "Gate 1: standing wins over pending on reapply (server order)",
+  );
+  assert(
+    runGate1Checks(spec, { ...base, actorRole: "admin" }) ===
+      "Admins cannot reapply to agencies." &&
+      runGate1Checks(spec, { ...base, actorRole: "agency_owner" }) ===
+        "Agency owners cannot reapply to agencies.",
+    "Gate 1: reapply refuses admin/owner roles with gate-naming copy",
+  );
+  assert(
+    runGate1Checks(spec, { ...base, actorRole: "admin", membershipStatus: "revoked" }) ===
+      "Admins cannot reapply to agencies.",
+    "Gate 1: reapply role wins over standing (server order)",
+  );
+  assert(
+    runGate1Checks(spec, { ...base, actorRole: "seeker" }) === null &&
+      runGate1Checks(spec, { ...base, actorRole: "agent" }) === null &&
+      runGate1Checks(spec, { ...base, actorRole: null }) === null &&
+      runGate1Checks(spec, base) === null,
+    "Gate 1: reapply role passes seekers, agents, and unknown roles",
   );
 }
 /* Fresh-apply Gate-1 standing check: the create endpoint refuses ANY
@@ -1234,6 +1248,29 @@ assert(
     }) === null,
     "Gate 1: apply passes rows without a served unlock",
   );
+  assert(
+    runGate1Checks(spec, { ...base, actorRole: "admin" }) ===
+      "Admins cannot apply to join agencies." &&
+      runGate1Checks(spec, { ...base, actorRole: "agency_owner" }) ===
+        "Agency owners cannot apply to join agencies.",
+    "Gate 1: apply refuses admin/owner roles with gate-naming copy",
+  );
+  assert(
+    runGate1Checks(spec, { ...base, actorRole: "admin", membershipStatus: "revoked" }) ===
+      "Admins cannot apply to join agencies.",
+    "Gate 1: apply role wins over standing (server order)",
+  );
+  assert(
+    runGate1Checks(spec, { ...base, actorRole: "seeker" }) === null &&
+      runGate1Checks(spec, { ...base, actorRole: "agent" }) === null &&
+      runGate1Checks(spec, { ...base, actorRole: null }) === null,
+    "Gate 1: apply role passes seekers, agents, and unknown roles",
+  );
+  assert(
+    GATE_REGISTRY.apply.migrated === true &&
+      GATE_REGISTRY.apply.gate1.map((c) => c.id).join(",") === "apply-role,apply-cooler,apply-standing",
+    "apply runs role-then-cooler-then-standing pre-submit (server order; form-owned UI, no dialog)",
+  );
 }
 // Structural: the form actually runs the apply spec pre-submit.
 const applyFormSource = readFileSync(
@@ -1243,8 +1280,9 @@ const applyFormSource = readFileSync(
 assert(
   applyFormSource.includes('resolveActionSpec("apply")') &&
     applyFormSource.includes("runGate1Checks(") &&
-    applyFormSource.includes("useMyAgencyMemberships"),
-  "apply form runs the registry Gate-1 with live membership standing",
+    applyFormSource.includes("useMyAgencyMemberships") &&
+    applyFormSource.includes("actorRole: user?.user_role"),
+  "apply form runs the registry Gate-1 with live membership standing and the viewer role",
 );
 /* Resolve-time standing (item 4): approve/accept refuse revoked/suspended/
    blocked pairs pre-dialog, both viewers, with the locked sentence plus
@@ -1460,6 +1498,14 @@ assert(
       `${name} gate builds context with live pair standing`,
     );
   }
+  const reapplyStart = seekerSource.indexOf('"reapply", {');
+  const reapplyEnd = seekerSource.indexOf("useGatedAction", reapplyStart + 1);
+  assert(
+    reapplyStart !== -1 &&
+      reapplyEnd > reapplyStart &&
+      seekerSource.slice(reapplyStart, reapplyEnd).includes("actorRole:"),
+    "reapply gate builds context with the viewer role",
+  );
 }
 assert(
   resolveStaleViewToast(GATE_REGISTRY.cancel_join, "join_request", "Acme", true) === null,

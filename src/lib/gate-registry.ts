@@ -362,8 +362,31 @@ const blockedTerminalCheck: Gate1Check = {
   },
 };
 
+/* Submit-path Gate-1 role checks: both submit endpoints refuse
+   non-seeker/agent roles before anything else (create: before agency
+   lookup; reapply: before agency lookup) — admins govern, owners hold
+   one agency, neither applies. Unknown/null roles pass (the server
+   decides). Copy names the gate in plain words, never a status code. */
+const applyRoleCheck: Gate1Check = {
+  id: "apply-role",
+  run: (ctx) => {
+    if (ctx.actorRole === "admin") return "Admins cannot apply to join agencies.";
+    if (ctx.actorRole === "agency_owner") return "Agency owners cannot apply to join agencies.";
+    return null;
+  },
+};
+
+const reapplyRoleCheck: Gate1Check = {
+  id: "reapply-role",
+  run: (ctx) => {
+    if (ctx.actorRole === "admin") return "Admins cannot reapply to agencies.";
+    if (ctx.actorRole === "agency_owner") return "Agency owners cannot reapply to agencies.";
+    return null;
+  },
+};
+
 /* Reapply Gate-1 standing check: the pair's live membership standing
-   refuses before anything else (server order: standing, then cooldown,
+   refuses after role (server order: role, then standing, then cooldown,
    then row guards). Active/suspended/blocked/revoked members never reach
    the dialog; left/none/inactive pass (the return path); unknown or
    missing standing passes (no signal — the server decides). Copy composes
@@ -395,10 +418,10 @@ const reapplyStandingCheck: Gate1Check = {
 
 /* Fresh-apply Gate-1 cooler check: the create endpoint enforces the
    3-strike cooler right after agency lookup (same SSOT as reapply), so
-   cooler runs FIRST here — unlike reapply, where standing runs first.
-   Each endpoint's order is mirrored faithfully; do not "align" them.
-   Copy is the shared check-3 sentence, so both submit paths refuse
-   identically. Reads served unlocks off the agency's rows. */
+   cooler runs second here, after role — unlike reapply, where standing
+   runs second. Each endpoint's order is mirrored faithfully; do not
+   "align" them. Copy is the shared check-3 sentence, so both submit
+   paths refuse identically. Reads served unlocks off the agency's rows. */
 const applyCoolerCheck: Gate1Check = {
   id: "apply-cooler",
   run: (ctx) => resolveCoolerGateToast(ctx.joinRequests),
@@ -783,7 +806,7 @@ export const GATE_REGISTRY: Record<GateActionKind, ActionGateSpec> = {
     profile: "C",
     hooks: ["useCreateAgencyJoinRequest"],
     endpoint: "POST /api/v1/agencies/{agencyId}/join-request",
-    gate1: [applyCoolerCheck, applyStandingCheck],
+    gate1: [applyRoleCheck, applyCoolerCheck, applyStandingCheck],
     steps: [],
     dialog: false,
     confirmLabel: "Submit application",
@@ -795,7 +818,7 @@ export const GATE_REGISTRY: Record<GateActionKind, ActionGateSpec> = {
     profile: "C",
     hooks: ["useReapplyAgencyJoinRequest"],
     endpoint: "POST /api/v1/agencies/{agencyId}/join-requests/reapply/",
-    gate1: [reapplyStandingCheck],
+    gate1: [reapplyRoleCheck, reapplyStandingCheck],
     steps: [
       fieldsStep([messageField("Message", "Reapplication message (required)")]),
       reviewStep("Submit application", ["message"]),

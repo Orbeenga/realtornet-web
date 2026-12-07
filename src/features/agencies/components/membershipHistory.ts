@@ -1565,6 +1565,47 @@ export interface JoinCardVerdictRequest {
    near-impossible; when several qualify, the viewer's actionable
    reactivation wins, then fresh pendings, then waiting reactivations,
    then row order. */
+/* Dual-live route (item 7 allow-and-converge): the pair holds an
+   undecided reactivation AND a live pending application. The server
+   allows both (precedence: whichever resolves first closes the other),
+   so the Expired cards guide to the convergence instead of guarding.
+   Direction (seeker request vs agency offer) and record (application
+   vs invitation) drive the copy matrix; priority is request over offer,
+   application over invitation. Rejected rows flip status and accepted
+   rows flip pending — status plus markers decide without a downstream
+   read. Null initiator or viewer fails quiet (wrong voice is worse
+   than no sentence). */
+export interface DualLiveRoute {
+  direction: "request" | "offer";
+  record: "application" | "invitation";
+}
+
+export function resolveDualLiveRoute(input: {
+  joinRequests: OpenPairRow[];
+  invitations: OpenPairRow[];
+  userId: number | null;
+}): DualLiveRoute | null {
+  if (input.userId == null) return null;
+  const liveApplication = input.joinRequests.some(
+    (row) => row.status === "pending" && row.reactivation_accepted_at == null,
+  );
+  if (!liveApplication) return null;
+  const undecided = (row: OpenPairRow): boolean =>
+    row.status === "expired" &&
+    row.reactivation_requested_at != null &&
+    row.reactivation_accepted_at == null &&
+    row.reactivation_requested_by != null;
+  const requested = (rows: OpenPairRow[]): boolean =>
+    rows.some((row) => undecided(row) && row.reactivation_requested_by === input.userId);
+  const offered = (rows: OpenPairRow[]): boolean =>
+    rows.some((row) => undecided(row) && row.reactivation_requested_by !== input.userId);
+  if (requested(input.joinRequests)) return { direction: "request", record: "application" };
+  if (requested(input.invitations)) return { direction: "request", record: "invitation" };
+  if (offered(input.joinRequests)) return { direction: "offer", record: "application" };
+  if (offered(input.invitations)) return { direction: "offer", record: "invitation" };
+  return null;
+}
+
 export interface OpenPairRow {
   status?: string | null;
   reactivation_requested_at?: string | null;

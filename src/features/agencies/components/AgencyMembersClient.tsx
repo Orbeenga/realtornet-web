@@ -105,6 +105,7 @@ import {
   resolveJoinCardPairResolution,
   resolveJoinExpiredPairResolution,
   resolveMembershipDecisionToast,
+  resolveDualLiveRoute,
   resolveMembershipStandingAmbient,
   resolveOpenPairItem,
   resolvePairWinScan,
@@ -1099,6 +1100,14 @@ export function AgencyMembersClient() {
       viewerIsApplicant: false,
     });
   };
+  const dualLiveForUser = (userId: number | null) => {
+    if (userId == null) return null;
+    return resolveDualLiveRoute({
+      joinRequests: joinRequests.filter((r) => r.user_id === userId),
+      invitations: invitations.filter((i) => i.invited_user_id === userId),
+      userId,
+    });
+  };
   // Dashboard agency name for ambient sentences (one derivation, every
   // pair card): person-entity headers never show it, so none/left
   // standings would otherwise read the generic "the agency". Falls back
@@ -1131,8 +1140,10 @@ export function AgencyMembersClient() {
           // an acceptance/restore carries a message, not a "Decision reason".
           // Phone and specialization stay out: roster-only lines (the roster
           // tab builds its own headers with them). Dormant leads: the one
-          // activity flag, so dormant members read dormant on every card
-          // (decision A; the Inactive tab itself needs no marker).
+          // activity flag, so dormant members read dormant on history and
+          // invitation cards via this text line (decision A). The roster
+          // and Inactive-tab headers carry the highlighted Dormant label
+          // prop instead — same rule, highlighted slot.
           ...(isRosterDormant(a) ? ["Dormant"] : []),
           ...(a.years_experience != null ? [`${a.years_experience} years experience`] : []),
           ...(a.license_number ? [`License ${a.license_number}`] : []),
@@ -1612,6 +1623,7 @@ export function AgencyMembersClient() {
                         seekerName: member?.displayName ?? group.seekerName,
                         agencyName: dashboardAgencyName,
                         openItem: openItemForUser(group.userId),
+                        dualLiveRoute: dualLiveForUser(group.userId),
                       });
                       return (
                       <div key={group.userId} className="rounded-lg border border-border p-4">
@@ -1977,8 +1989,8 @@ export function AgencyMembersClient() {
                           email={agent.phone_number ? `${agent.email} - ${agent.phone_number}` : agent.email}
                           lastSeen={agent.last_login ? fmtTimeAgo(agent.last_login) : "Never logged in"}
                           href={resolvePersonProfileHref(agent.profile_id)}
+                          dormant={isRosterDormant(agent)}
                           qualifiers={[
-                            ...(isRosterDormant(agent) ? ["Dormant"] : []),
                             ...(agent.specialization ? [agent.specialization] : []),
                             ...(agent.years_experience != null ? [`${agent.years_experience} years experience`] : []),
                             ...(agent.license_number ? [`License ${agent.license_number}`] : []),
@@ -2179,6 +2191,7 @@ export function AgencyMembersClient() {
                           email={agent.email}
                           lastSeen={agent.last_login ? fmtTimeAgo(agent.last_login) : "Never logged in"}
                           href={resolvePersonProfileHref(agent.profile_id)}
+                          dormant={isRosterDormant(agent)}
                           qualifiers={[
                             `${agent.listing_count} active listing${agent.listing_count !== 1 ? "s" : ""}.`,
                           ]}

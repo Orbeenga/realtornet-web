@@ -626,7 +626,18 @@ export function resolvePairAmbientForRecords<T>(
   return null;
 }
 
-export function resolvePairAmbient(input: PairAmbientInput): { text: string; tone: AmbientTextTone } | null {
+/* Live-route kind a scan narrates (subset of OpenPairItem kinds): set
+   only where the scan text names a pending route, so the combiner can
+   yield the same-kind guide instead of restating it. */
+export type PairAmbientRouteKind = "invitation" | "application" | "reactivation";
+
+export interface PairAmbientResult {
+  text: string;
+  tone: AmbientTextTone;
+  routeKind?: PairAmbientRouteKind;
+}
+
+export function resolvePairAmbient(input: PairAmbientInput): PairAmbientResult | null {
   const agency = input.agencyName ?? "The agency";
   const seeker = input.seekerName ?? "Seeker";
   switch (input.kind) {
@@ -661,7 +672,7 @@ export function resolvePairAmbient(input: PairAmbientInput): { text: string; ton
       // CTA-coupled ("you can request..."), while pending arms
       // describe state and render regardless.
       if (input.actionable === false && input.stage === "initial") return null;
-      let base: { text: string; tone: AmbientTextTone } | null = null;
+      let base: PairAmbientResult | null = null;
       if (input.viewerIsApplicant) {
         switch (input.stage) {
           case "agency_accepted":
@@ -704,7 +715,7 @@ export function resolvePairAmbient(input: PairAmbientInput): { text: string; ton
         }
       }
       if (base == null) return null;
-      return base;
+      return { ...base, routeKind: "reactivation" as const };
     }
     case "invitation-expired": {
       if (input.decided || isReactivationMarkerBlocking(input.reactivatedAt, input.expiresAt)) return null;
@@ -735,7 +746,7 @@ export function resolvePairAmbient(input: PairAmbientInput): { text: string; ton
         }
       }
       if (base == null) return null;
-      return { text: base, tone: "caution" };
+      return { text: base, tone: "caution", routeKind: "invitation" as const };
     }
     case "invitation-withdrawn": {
       if (input.decided || input.reactivatedAt) return null;
@@ -743,15 +754,23 @@ export function resolvePairAmbient(input: PairAmbientInput): { text: string; ton
       // interest): the interest arm describes state and renders
       // regardless.
       if (input.actionable === false && input.interestAt == null) return null;
-      let base: { text: string; tone: AmbientTextTone } | null = null;
+      let base: PairAmbientResult | null = null;
       if (input.viewerIsApplicant) {
         base = input.interestAt
-          ? { text: resolveInvitationWithdrawnInterestSeekerText({ agencyName: input.agencyName }), tone: "caution" }
+          ? {
+              text: resolveInvitationWithdrawnInterestSeekerText({ agencyName: input.agencyName }),
+              tone: "caution",
+              routeKind: "invitation" as const,
+            }
           : { text: resolveInvitationWithdrawnSeekerText({ agencyName: input.agencyName }), tone: "neutral" };
       } else {
         const name = input.inviteeName ?? "the invitee";
         base = input.interestAt
-          ? { text: resolveInvitationWithdrawnInterestAgencyText({ name }), tone: "caution" }
+          ? {
+              text: resolveInvitationWithdrawnInterestAgencyText({ name }),
+              tone: "caution",
+              routeKind: "invitation" as const,
+            }
           : { text: resolveInvitationWithdrawnAgencyText({ name }), tone: "neutral" };
       }
       return base;
@@ -808,7 +827,7 @@ function standingToneFor(standing: LiveStanding): AmbientTextTone | null {
 }
 
 export function composeRecordAmbient(input: {
-  scanned: { text: string; tone: AmbientTextTone } | null;
+  scanned: PairAmbientResult | null;
   standing: LiveStanding;
   viewerIsApplicant: boolean;
   agencyName?: string | null;
@@ -823,8 +842,17 @@ export function composeRecordAmbient(input: {
      guides to it instead of the standing default. Resolved per card by
      resolveOpenPairItem; gates leave it unset (no pair context). */
   openItem?: OpenPairItem | null;
+  /* Dual-live route (item 7): convergence guidance replaces the
+     guide. Computed per card by resolveDualLiveRoute; unset
+     everywhere else. */
+  dualLiveRoute?: { direction: "request" | "offer"; record: "application" | "invitation" } | null;
 }): { text: string; tone: AmbientTextTone } | null {
   const tabText = typeof input.tabContent === "string" ? input.tabContent : (input.tabContent?.text ?? null);
+  /* Same-kind yield: when the scan already narrates the pair's live
+     route, the guide stands down instead of restating the pending
+     state (the card's own record needs no pointer to itself). */
+  const guideYielded =
+    input.scanned?.routeKind != null && input.scanned.routeKind === input.openItem?.kind;
   const parts = [
     input.scanned?.text ?? null,
     standingSentenceFor(input.standing, input),
@@ -832,6 +860,8 @@ export function composeRecordAmbient(input: {
       agencyName: input.agencyName,
       seekerName: input.seekerName,
       openItem: input.openItem ?? null,
+      guideYielded,
+      dual: input.dualLiveRoute ?? null,
     }),
     tabText,
   ].filter((part): part is string => part != null);

@@ -28,6 +28,7 @@ import { join } from "node:path";
 import {
   resolveActivePairAmbient,
   resolveAgencyStandingRow,
+  resolveDualLiveRoute,
   resolveMembershipStandingAmbient,
 } from "../membershipHistory";
 
@@ -127,7 +128,7 @@ const GUIDE_CASES: Array<[OpenPairItem, string, string]> = [
   [
     { kind: "reactivation", record: "application", awaitingViewer: false },
     "Your reactivation request is waiting for Beta.",
-    "Your reactivation offer is waiting for Zed.",
+    "The reactivation offer is waiting for Zed.",
   ],
 ];
 for (const [openItem, seeker, agency] of GUIDE_CASES) {
@@ -329,6 +330,168 @@ assert(
     agencyName: "Beta",
   })?.tone === "caution",
   "ambient: invitation-expired is orange (pending or actionable in every arm)",
+);
+
+// 10. Same-kind yield: a scan narrating the live route stands the guide
+// down (no restated pending state); review pointers survive the yield.
+const YIELD_SCAN = resolvePairAmbient({
+  kind: "reactivation",
+  viewerIsApplicant: false,
+  stage: "agency_requested",
+  seekerName: "Zed",
+  agencyName: "Beta",
+});
+assert(
+  YIELD_SCAN?.routeKind === "reactivation",
+  "yield: reactivation scans carry their route kind",
+);
+const YIELDED = composeRecordAmbient({
+  scanned: YIELD_SCAN,
+  standing: NONE,
+  viewerIsApplicant: false,
+  agencyName: "Beta",
+  seekerName: "Zed",
+  openItem: { kind: "reactivation", record: "application", awaitingViewer: false },
+});
+assert(
+  YIELDED?.text ===
+    "Request is pending a response from Zed. Zed has no membership with Beta.",
+  "yield: agency offer card renders scan plus standing only (no third line)",
+);
+const YIELDED_REVOKED = composeRecordAmbient({
+  scanned: YIELD_SCAN,
+  standing: REVOKED,
+  viewerIsApplicant: false,
+  agencyName: "Beta",
+  seekerName: "Zed",
+  openItem: { kind: "reactivation", record: "application", awaitingViewer: false },
+});
+assert(
+  YIELDED_REVOKED?.text?.endsWith("They can request a review.") === true,
+  "yield: revoked review pointer survives the guide yield",
+);
+const UNYIELDED = composeRecordAmbient({
+  scanned: YIELD_SCAN,
+  standing: NONE,
+  viewerIsApplicant: false,
+  agencyName: "Beta",
+  seekerName: "Zed",
+  openItem: { kind: "invitation", record: "invitation", awaitingViewer: false },
+});
+assert(
+  UNYIELDED?.text?.endsWith("Zed has a pending invitation awaiting your decision.") === true,
+  "yield: cross-kind guides still fire (different live route)",
+);
+
+// 11. Dual-live convergence guidance (item 7 allow-and-converge): an
+// undecided reactivation plus a live application renders the
+// convergence sentence instead of the guide. Direction (seeker request
+// vs agency offer) times record (application vs invitation), both
+// viewers, verbatim.
+const DUAL_REQ_APP = {
+  status: "expired",
+  reactivation_requested_at: "2026-11-20T10:00:00Z",
+  reactivation_requested_by: 7,
+  reactivation_accepted_at: null,
+};
+const DUAL_REQ_INV = { ...DUAL_REQ_APP };
+const DUAL_FRESH = { status: "pending", reactivation_accepted_at: null };
+const dualOf = (found: { direction: string; record: string } | null): string =>
+  found == null ? "null" : `${found.direction}/${found.record}`;
+assert(
+  dualOf(resolveDualLiveRoute({ joinRequests: [DUAL_REQ_APP, DUAL_FRESH], invitations: [], userId: 7 })) ===
+    "request/application" &&
+    dualOf(
+      resolveDualLiveRoute({ joinRequests: [DUAL_FRESH], invitations: [DUAL_REQ_INV], userId: 7 }),
+    ) === "request/invitation",
+  "dual: seeker-requested rows resolve with their record",
+);
+assert(
+  dualOf(
+    resolveDualLiveRoute({
+      joinRequests: [{ ...DUAL_REQ_APP, reactivation_requested_by: 3 }, DUAL_FRESH],
+      invitations: [],
+      userId: 7,
+    }),
+  ) === "offer/application",
+  "dual: foreign-initiated rows resolve as offers",
+);
+assert(
+  dualOf(
+    resolveDualLiveRoute({
+      joinRequests: [
+        { ...DUAL_REQ_APP, reactivation_requested_by: 3 },
+        { ...DUAL_REQ_APP },
+        DUAL_FRESH,
+      ],
+      invitations: [],
+      userId: 7,
+    }),
+  ) === "request/application",
+  "dual: requests win over offers",
+);
+assert(
+  resolveDualLiveRoute({ joinRequests: [DUAL_REQ_APP], invitations: [], userId: 7 }) === null &&
+    resolveDualLiveRoute({ joinRequests: [DUAL_FRESH], invitations: [], userId: 7 }) === null &&
+    resolveDualLiveRoute({ joinRequests: [DUAL_REQ_APP, DUAL_FRESH], invitations: [], userId: null }) ===
+      null &&
+    resolveDualLiveRoute({
+      joinRequests: [{ ...DUAL_REQ_APP, reactivation_accepted_at: "2026-11-21T10:00:00Z" }, DUAL_FRESH],
+      invitations: [],
+      userId: 7,
+    }) === null &&
+    resolveDualLiveRoute({
+      joinRequests: [{ ...DUAL_REQ_APP, status: "rejected" }, DUAL_FRESH],
+      invitations: [],
+      userId: 7,
+    }) === null &&
+    resolveDualLiveRoute({
+      joinRequests: [{ ...DUAL_REQ_APP, reactivation_requested_by: null }, DUAL_FRESH],
+      invitations: [],
+      userId: 7,
+    }) === null,
+  "dual: single routes, unknown parties, and decided rows read null",
+);
+const DUAL_ITEM = { kind: "reactivation", record: "application", awaitingViewer: false } as const;
+const dualCopy = (
+  viewerIsApplicant: boolean,
+  dual: { direction: "request" | "offer"; record: "application" | "invitation" },
+): string | null =>
+  standingSuggestionFor(NONE, viewerIsApplicant, { ...GUIDE_SUBJECT, openItem: DUAL_ITEM, dual });
+assert(
+  dualCopy(true, { direction: "request", record: "application" }) ===
+    "Your application and reactivation request are now both pending a response from Beta. Whichever resolves first closes the other.",
+  "dual: seeker request line verbatim",
+);
+assert(
+  dualCopy(true, { direction: "offer", record: "invitation" }) ===
+    "You have a pending application with Beta and a reactivation offer for your expired invitation awaiting your decision. Whichever resolves first closes the other.",
+  "dual: seeker offer line verbatim",
+);
+assert(
+  dualCopy(false, { direction: "request", record: "application" }) ===
+    "Zed has requested to reactivate their expired application. Zed also has a pending application. Whichever resolves first closes the other.",
+  "dual: agency request line verbatim",
+);
+assert(
+  dualCopy(false, { direction: "offer", record: "invitation" }) ===
+    "The reactivation offer for Zed's expired invitation is pending a decision. Zed also has a pending application. Whichever resolves first closes the other.",
+  "dual: agency offer line verbatim",
+);
+const DUAL_COMBINED = composeRecordAmbient({
+  scanned: YIELD_SCAN,
+  standing: NONE,
+  viewerIsApplicant: true,
+  agencyName: "Beta",
+  seekerName: "Zed",
+  openItem: { kind: "reactivation", record: "application", awaitingViewer: false },
+  dualLiveRoute: { direction: "request", record: "application" },
+});
+assert(
+  DUAL_COMBINED?.text?.endsWith(
+    "Your application and reactivation request are now both pending a response from Beta. Whichever resolves first closes the other.",
+  ) === true,
+  "dual: yielded guides yield to the convergence sentence",
 );
 
 if (failures > 0) {
