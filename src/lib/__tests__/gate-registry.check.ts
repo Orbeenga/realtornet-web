@@ -482,7 +482,7 @@ assert(
 /* ------------------------------------------------------------------ */
 
 const specs = Object.values(GATE_REGISTRY);
-assert(specs.length === 32, `registry holds 32 actions (found ${specs.length})`);
+assert(specs.length === 33, `registry holds 33 actions (found ${specs.length})`);
 
 const stepIds = (spec: (typeof specs)[number]) => spec.steps.map((s) => s.id).join(",");
 const SEVERE = new Set(["block_membership", "revoke_membership", "suspend_membership"]);
@@ -726,6 +726,49 @@ assert(
     GATE_REGISTRY.saved_search_delete.destructive === true,
   "copy: saved search delete body+primary verbatim (destructive)",
 );
+assert(
+  stepBody(GATE_REGISTRY.member_nudge) === "{name} will receive a reminder to log back in." &&
+    GATE_REGISTRY.member_nudge.confirmLabel === "Send nudge" &&
+    GATE_REGISTRY.member_nudge.destructive !== true &&
+    GATE_REGISTRY.member_nudge.endpoint ===
+      "POST /api/v1/agencies/{agencyId}/agents/{membershipId}/nudge/",
+  "copy: member nudge body+primary verbatim (blue final — a bell ping, not destructive)",
+);
+// Nudge surface: the button renders on dormant roster rows with budget
+// (hidden at terminal), the Inactive tab lists the dormant union
+// ever-nudged transcript with per-row nudge counts, and the bell routes
+// member_nudge rows to the membership home.
+{
+  const agencyNudgeSource = readFileSync(
+    join(process.cwd(), "src", "features", "agencies", "components", "AgencyMembersClient.tsx"),
+    "utf8",
+  );
+  const bellSource = readFileSync(
+    join(process.cwd(), "src", "features", "notifications", "components", "NotificationBell.tsx"),
+    "utf8",
+  );
+  assert(
+    agencyNudgeSource.includes('useGatedAction<number>("member_nudge"') &&
+      agencyNudgeSource.includes("nudgeGate.attempt(agent.membership_id)") &&
+      agencyNudgeSource.includes("(agent.nudges_remaining ?? 0) > 0"),
+    "nudge button fires through the registry gate on budget-holding dormant rows",
+  );
+  assert(
+    agencyNudgeSource.includes(
+      '(a) => a.membership_status === "active" && (isRosterDormant(a) || (a.nudges_total ?? 0) > 0)',
+    ) && agencyNudgeSource.includes("inactiveTranscriptAgents.map((agent) => ("),
+    "Inactive tab lists the dormant union ever-nudged transcript",
+  );
+  assert(
+    agencyNudgeSource.includes("Nudged ${agent.nudges_total} time"),
+    "transcript rows carry their lifetime nudge count",
+  );
+  assert(
+    bellSource.includes('item.event_type === "member_nudge"') &&
+      bellSource.includes('return "/account/join-requests";'),
+    "bell routes member_nudge rows to the membership home",
+  );
+}
 
 // Operator-approved step copy (surgical tune-up): severe reason steps name
 // the action; block final states the technical outcome; decline is
@@ -859,12 +902,13 @@ for (const action of [
   "property_agency_approve",
   "property_image_delete",
   "saved_search_delete",
+  "member_nudge",
 ] as GateActionKind[]) {
   assert(migrated.includes(action), `migrated: ${action}`);
 }
 assert(
-  migrated.length === 32,
-  `exactly 32 migrated actions (found ${migrated.length}) — flip flags only at their migration step`,
+  migrated.length === 33,
+  `exactly 33 migrated actions (found ${migrated.length}) — flip flags only at their migration step`,
 );
 for (const spec of specs) {
   if (spec.profile === "C" && spec.dialog && spec.migrated) {

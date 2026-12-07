@@ -186,7 +186,8 @@ export type GateActionKind =
   | "property_recall_from_admin"
   | "property_agency_approve"
   | "property_image_delete"
-  | "saved_search_delete";
+  | "saved_search_delete"
+  | "member_nudge";
 
 export interface ActionGateSpec {
   action: GateActionKind;
@@ -1023,6 +1024,18 @@ export const GATE_REGISTRY: Record<GateActionKind, ActionGateSpec> = {
     confirmLabel: "Delete",
     migrated: true,
     note: "No note field: endpoint takes no body. Item 5 migration (was direct-fire).",
+  },
+  member_nudge: {
+    action: "member_nudge",
+    profile: "A",
+    hooks: ["useNudgeAgencyAgentMembership"],
+    endpoint: "POST /api/v1/agencies/{agencyId}/agents/{membershipId}/nudge/",
+    gate1: [],
+    steps: [confirmStep("Send nudge", [], "{name} will receive a reminder to log back in.")],
+    dialog: true,
+    confirmLabel: "Send nudge",
+    migrated: true,
+    note: "No note field: endpoint takes no body. Budget-gated by visibility (dormant rows with nudges_remaining); the terminal no-op returns 200 nudged=false and the caller toasts it honestly. Not destructive: a bell ping, blue final.",
   },
 };
 

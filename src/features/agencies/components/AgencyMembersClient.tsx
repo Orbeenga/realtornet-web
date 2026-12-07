@@ -43,6 +43,7 @@ import {
   useDeclineAgencyReviewRequest,
   useInvitationEventsBatch,
   useInviteAgencyAgent,
+  useNudgeAgencyAgentMembership,
   useReactivateInvitation,
   useRejectAgencyJoinRequest,
   useRequestJoinRequestReactivation,
@@ -124,6 +125,7 @@ import {
 import type {
   AgencyAgentRosterMember,
   AgencyReviewRequestResponse,
+  MemberNudgeResponse,
 } from "@/types";
 import {
   AgencyOwnerRosterSkeleton,
@@ -782,6 +784,7 @@ export function AgencyMembersClient() {
   const inviteAgent = useInviteAgencyAgent(agencyId);
   const withdrawInvitation = useWithdrawAgencyInvitation(agencyId);
   const reactivateInvitation = useReactivateInvitation();
+  const nudgeMember = useNudgeAgencyAgentMembership(agencyId);
   const requestJoinRequestReactivation = useRequestJoinRequestReactivation(agencyId);
 
   // Registry Profile A (U-052 step 4): withdraw gains a confirm-only dialog
@@ -979,6 +982,21 @@ export function AgencyMembersClient() {
     title: "Reactivate invitation",
     successToast: "Reactivation requested — awaiting invitee response.",
     errorFallback: "Could not reactivate invitation.",
+  });
+
+  // Dormant-member nudge (bell ping, twice per episode): confirm-only
+  // dialog, then POST. Visibility is the budget gate (dormant rows with
+  // remaining budget); the terminal 200 no-op toasts honestly via the
+  // result-aware success form instead of a false "sent".
+  const nudgeGate = useGatedAction<number>("member_nudge", {
+    buildContext: () => emptyGate1Context(user?.user_id ?? null),
+    invoke: (membershipId) => nudgeMember.mutateAsync({ membershipId }),
+    title: "Send nudge",
+    successToast: (_membershipId, result) =>
+      (result as MemberNudgeResponse | undefined)?.nudged === false
+        ? "Nudge budget already spent for this episode."
+        : "Nudge sent.",
+    errorFallback: "Could not send nudge.",
   });
 
   // Registry Profile C, confirm-only variant (U-050): Expired reactivation
@@ -1179,10 +1197,16 @@ export function AgencyMembersClient() {
   const expiredCycleGroups = groupAgencyRequestCycles(joinRequests, "expired-history");
   const reviewRequests = reviewRequestsQuery.data ?? [];
   const reviewRequestGroups = groupAgencyReviewRequests(reviewRequests);
-  // Dormant actives (no login for 90+ days) render on the Inactive tab;
-  // status-inactive memberships (ended after unblock) render on their own
-  // Unblocked tab (decision A: separate tabs, separate meanings).
-  const dormantAgents = agents.filter(isRosterDormant);
+  // Inactive-tab transcript: currently-dormant actives (no login for
+  // 90+ days) union ever-nudged actives (nudges_total > 0), so nudged
+  // members stay visible after they log back in. Status-inactive
+  // memberships (ended after unblock) render on their own Unblocked tab
+  // (decision A: separate tabs, separate meanings). Known limit:
+  // never-nudged members who leave dormancy on their own leave no
+  // trace — nothing recorded them.
+  const inactiveTranscriptAgents = agents.filter(
+    (a) => a.membership_status === "active" && (isRosterDormant(a) || (a.nudges_total ?? 0) > 0),
+  );
   const endedAgents = agents.filter((a) => a.membership_status === "inactive");
   const tabCounts: Record<AgencyOwnerTab, number | undefined> = {
     // Broad badges count distinct entities (U-054 counters): pending
@@ -1192,7 +1216,7 @@ export function AgencyMembersClient() {
     joinRequests: countDistinctEntities(pendingJoinRows.map(r => r.user_id)),
     reviewRequests: reviewRequestGroups.length,
     agents: agentsQuery.isSuccess ? agents.filter(a => a.membership_status === "active").length : undefined,
-    inactive: agentsQuery.isSuccess ? dormantAgents.length : undefined,
+    inactive: agentsQuery.isSuccess ? inactiveTranscriptAgents.length : undefined,
     unblocked: agentsQuery.isSuccess ? endedAgents.length : undefined,
     invitations: withdrawnFeedsReady
       ? countDistinctEntities(
@@ -2054,6 +2078,16 @@ export function AgencyMembersClient() {
                         ) : null}
                         {agent.is_agency_owner || agent.user_id === user?.user_id ? null : (
                           <>
+                            {agent.membership_status === "active" &&
+                            isRosterDormant(agent) &&
+                            (agent.nudges_remaining ?? 0) > 0 ? (
+                              <Button type="button" size="sm"
+                                loading={nudgeMember.isPending && nudgeMember.variables?.membershipId === agent.membership_id}
+                                onClick={() => nudgeGate.attempt(agent.membership_id)}
+                              >
+                                Nudge
+                              </Button>
+                            ) : null}
                             {agent.membership_status === "active" ? (
                               <Button type="button" size="sm" variant="destructive"
                                 loading={suspendMembership.isPending && suspendMembership.variables?.membershipId === agent.membership_id}
@@ -2114,7 +2148,7 @@ export function AgencyMembersClient() {
             <div>
               <h2 className="text-xl font-semibold text-gray-900 dark:text-white">Inactive agents</h2>
               <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">
-                Active members whose last login was more than 90 days ago.
+                Active members who are dormant, plus members nudged back recently.
               </p>
             </div>
             {agentsQuery.isLoading ? <AgencyOwnerRosterSkeleton /> : null}
@@ -2125,11 +2159,11 @@ export function AgencyMembersClient() {
               />
             ) : null}
             {!agentsQuery.isLoading && !agentsQuery.isError && tabCounts.inactive === 0 ? (
-              <EmptyState title="No inactive agents" description="All active agents have logged in within the last 90 days." />
+              <EmptyState title="No inactive agents" description="No dormant members right now, and no nudges on record." />
             ) : null}
             {!agentsQuery.isLoading && tabCounts.inactive != null && tabCounts.inactive > 0 ? (
               <div className="divide-y divide-border">
-                {dormantAgents.map((agent) => (
+                {inactiveTranscriptAgents.map((agent) => (
                   <div key={agent.membership_id} className="space-y-4 py-4">
                     <div className="flex flex-col justify-between gap-4 xl:flex-row xl:items-start">
                       <div className="min-w-0 flex-1">
@@ -2141,7 +2175,13 @@ export function AgencyMembersClient() {
                           email={agent.email}
                           lastSeen={agent.last_login ? fmtTimeAgo(agent.last_login) : "Never logged in"}
                           href={resolvePersonProfileHref(agent.profile_id)}
+                          dormant={isRosterDormant(agent)}
                           qualifiers={[
+                            ...((agent.nudges_total ?? 0) > 0
+                              ? [
+                                  `Nudged ${agent.nudges_total} time${agent.nudges_total === 1 ? "" : "s"}.`,
+                                ]
+                              : []),
                             `${agent.listing_count} active listing${agent.listing_count !== 1 ? "s" : ""}.`,
                           ]}
                         />
@@ -2191,7 +2231,6 @@ export function AgencyMembersClient() {
                           email={agent.email}
                           lastSeen={agent.last_login ? fmtTimeAgo(agent.last_login) : "Never logged in"}
                           href={resolvePersonProfileHref(agent.profile_id)}
-                          dormant={isRosterDormant(agent)}
                           qualifiers={[
                             `${agent.listing_count} active listing${agent.listing_count !== 1 ? "s" : ""}.`,
                           ]}
@@ -3146,6 +3185,19 @@ export function AgencyMembersClient() {
                   invitations.find((i) => i.invitation_id === offerInvitationReactivationGate.seed)
                     ?.email ??
                   "this invitee",
+              }
+        }
+      />
+      <ConfirmDestructiveDialog
+        {...nudgeGate.dialogProps}
+        tokens={
+          nudgeGate.seed === null
+            ? {}
+            : {
+                name:
+                  agents.find((a) => a.membership_id === nudgeGate.seed)?.display_name ??
+                  agents.find((a) => a.membership_id === nudgeGate.seed)?.company_name ??
+                  "this member",
               }
         }
       />

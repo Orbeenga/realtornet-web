@@ -1115,6 +1115,30 @@ export interface paths {
         patch: operations["unblock_agency_agent_membership_api_v1_agencies__agency_id__agents__membership_id__unblock__patch"];
         trace?: never;
     };
+    "/api/v1/agencies/{agency_id}/agents/{membership_id}/nudge/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Nudge Agency Agent Membership
+         * @description Nudge a dormant active member back (bell notification, max twice per dormant episode).
+         *
+         *     Terminal no-op once the episode budget is spent (200 with nudged=false) — the pair
+         *     then waits on organic login, which resets the episode automatically. Email dispatch
+         *     is intentionally absent until domain verification; the notification row is the record.
+         */
+        post: operations["nudge_agency_agent_membership_api_v1_agencies__agency_id__agents__membership_id__nudge__post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/agencies/{agency_id}/agents/{membership_id}/restore/": {
         parameters: {
             query?: never;
@@ -4996,6 +5020,16 @@ export interface components {
              * Format: date-time
              */
             updated_at: string;
+            /**
+             * Nudges Remaining
+             * @default 0
+             */
+            nudges_remaining: number;
+            /**
+             * Nudges Total
+             * @default 0
+             */
+            nudges_total: number;
         };
         /**
          * AgencyApplicationCreate
@@ -6569,6 +6603,22 @@ export interface components {
             latitude?: number | null;
             /** Longitude */
             longitude?: number | null;
+        };
+        /**
+         * MemberNudgeResponse
+         * @description Nudge send result. Terminal no-op returns nudged=False with
+         *     nudges_remaining 0 (200, not an error — the pair exhausted its
+         *     per-episode nudges and waits on organic login).
+         */
+        MemberNudgeResponse: {
+            /** Membership Id */
+            membership_id: number;
+            /** Nudged */
+            nudged: boolean;
+            /** Nudges Remaining */
+            nudges_remaining: number;
+            /** Notification Id */
+            notification_id?: number | null;
         };
         /**
          * MembershipTimelineEntry
@@ -9566,6 +9616,38 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AgencyAgentMembershipResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    nudge_agency_agent_membership_api_v1_agencies__agency_id__agents__membership_id__nudge__post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                agency_id: number;
+                membership_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MemberNudgeResponse"];
                 };
             };
             /** @description Validation Error */

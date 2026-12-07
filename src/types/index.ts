@@ -29,6 +29,7 @@ export type AgencyReviewRequestCreate = components["schemas"]["AgencyReviewReque
 export type AgencyReviewRequestResponse = components["schemas"]["AgencyReviewRequestResponse"];
 export type AgentMembershipRestrictionStatus = components["schemas"]["AgentMembershipRestrictionStatus"];
 export type AgencyMembershipHistory = components["schemas"]["MembershipTimelineEntry"];
+export type MemberNudgeResponse = components["schemas"]["MemberNudgeResponse"];
 export type MembershipTimelineEntry = components["schemas"]["MembershipTimelineEntry"];
 export type MembershipTimelinePage = components["schemas"]["MembershipTimelinePage"];
 export type AgencyReviewRequestAcceptRequest = components["schemas"]["AgencyReviewRequestAcceptRequest"];

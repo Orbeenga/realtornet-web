@@ -5,6 +5,7 @@ import type {
   AgencyAgentMembershipResponse,
   AgencyAgentRosterMember,
   AgencyMembershipReviewRequestResponse,
+  MemberNudgeResponse,
   AgencyReviewRequestCreate,
   AgencyReviewRequestAcceptRequest,
   AgencyReviewRequestDeclineRequest,
@@ -73,6 +74,21 @@ export function useBlockAgencyMembership(agencyId?: string | number | null) {
 
 export function useUnblockAgencyMembership(agencyId?: string | number | null) {
   return useAgencyMembershipAction(agencyId, "unblock");
+}
+
+export function useNudgeAgencyAgentMembership(agencyId?: string | number | null) {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: ({ membershipId }: { membershipId: number }) =>
+      apiClient<MemberNudgeResponse>(
+        `/api/v1/agencies/${agencyId}/agents/${membershipId}/nudge/`,
+        { method: "POST" },
+      ),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: ["agencyAgents", agencyId] });
+    },
+  });
 }
 
 interface ReviewRequestVariables {

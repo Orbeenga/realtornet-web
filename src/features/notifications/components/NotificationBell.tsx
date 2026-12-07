@@ -18,6 +18,9 @@ import {
 } from "@/features/notifications/hooks/useNotifications";
 
 function notificationLink(item: NotificationItem): string {
+  if (item.event_type === "member_nudge") {
+    return "/account/join-requests";
+  }
   if (item.listing_id) {
     return `/account/properties`;
   }
