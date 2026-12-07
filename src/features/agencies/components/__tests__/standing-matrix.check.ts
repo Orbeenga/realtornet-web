@@ -20,6 +20,7 @@ import {
   standingSuggestionFor,
   UNKNOWN_STANDING,
   type LiveStanding,
+  type OpenPairItem,
 } from "@/lib/request-qualifier-vocabulary";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -100,6 +101,56 @@ for (const [standing, seeker, agency] of SUGGESTIONS) {
     `suggestion gated by standing (${standing.kind === "known" ? (standing as { standing: string }).standing : standing.kind})`,
   );
 }
+
+// 3b. Live-route guide (item 3): an open item replaces the standing
+//     default with guide-with-truth copy — both viewers, both lifecycles,
+//     both directions. Active, blocked, and unknown stay silent even
+//     with an item (nothing to replace); gates omit the item entirely.
+const GUIDE_SUBJECT = { agencyName: "Beta", seekerName: "Zed" };
+const GUIDE_CASES: Array<[OpenPairItem, string, string]> = [
+  [
+    { kind: "invitation", record: "invitation", awaitingViewer: true },
+    "You have a pending invitation from Beta. Find it in the Pending tab.",
+    "Zed has a pending invitation awaiting your decision.",
+  ],
+  [
+    { kind: "application", record: "application", awaitingViewer: true },
+    "You have a pending application with Beta. Find it in the Pending tab.",
+    "Zed has a pending application awaiting your decision.",
+  ],
+  [
+    { kind: "reactivation", record: "invitation", awaitingViewer: true },
+    "You have a pending reactivation from Beta. Find it in the Pending tab.",
+    "Zed reactivated their expired invitation. Find it in the Review Requests tab.",
+  ],
+  [
+    { kind: "reactivation", record: "application", awaitingViewer: false },
+    "Your reactivation request is waiting for Beta.",
+    "Your reactivation offer is waiting for Zed.",
+  ],
+];
+for (const [openItem, seeker, agency] of GUIDE_CASES) {
+  assert(
+    standingSuggestionFor(NONE, true, { ...GUIDE_SUBJECT, openItem }) === seeker &&
+      standingSuggestionFor(NONE, false, { ...GUIDE_SUBJECT, openItem }) === agency,
+    `guide names the live route (${openItem.kind}/${openItem.record}/${openItem.awaitingViewer ? "awaiting" : "waiting"})`,
+  );
+}
+assert(
+  standingSuggestionFor(ACTIVE, true, {
+    ...GUIDE_SUBJECT,
+    openItem: { kind: "invitation", record: "invitation", awaitingViewer: true },
+  }) === null &&
+    standingSuggestionFor(BLOCKED, false, {
+      ...GUIDE_SUBJECT,
+      openItem: { kind: "reactivation", record: "invitation", awaitingViewer: true },
+    }) === null &&
+    standingSuggestionFor(UNKNOWN_STANDING, true, {
+      ...GUIDE_SUBJECT,
+      openItem: { kind: "invitation", record: "invitation", awaitingViewer: true },
+    }) === null,
+  "active, blocked, and unknown stay silent even with a live route",
+);
 
 // 4. Dispatcher kinds resolve the path alone; the combiner owns
 // standing and suggestion. Standing passed to a win kind is

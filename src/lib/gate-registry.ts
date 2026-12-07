@@ -163,6 +163,8 @@ export type GateActionKind =
   | "invitation_reject"
   | "invitation_reactivation_accept"
   | "invitation_reactivation_reject"
+  | "invitation_reactivation_offer"
+  | "join_reactivation_reject"
   | "reject_join"
   | "decline_review"
   | "cancel_join"
@@ -176,7 +178,15 @@ export type GateActionKind =
   | "invitation_reactivation_request"
   | "membership_review_request"
   | "block_membership"
-  | "unblock_membership";
+  | "unblock_membership"
+  | "property_submit_for_review"
+  | "property_submit_to_admin"
+  | "property_withdraw_from_review"
+  | "property_resubmit"
+  | "property_recall_from_admin"
+  | "property_agency_approve"
+  | "property_image_delete"
+  | "saved_search_delete";
 
 export interface ActionGateSpec {
   action: GateActionKind;
@@ -589,6 +599,30 @@ export const GATE_REGISTRY: Record<GateActionKind, ActionGateSpec> = {
     migrated: true,
     note: "Invitee-only inbox decision, terminal per U-041. Plain-B mirror of invitation_reactivation_reject: optional reason on step 1 (blank sends no body), echo plus consequence line on step 2. Caller title carries (no titleTemplate).",
   },
+  invitation_reactivation_offer: {
+    action: "invitation_reactivation_offer",
+    profile: "A",
+    hooks: ["useReactivateInvitation"],
+    endpoint: "PATCH /api/v1/agency-invitations/{invitationId}/reactivate/",
+    gate1: [],
+    steps: [confirmStep("Reactivate", [], "Your invitation to {name} will be reactivated.")],
+    dialog: true,
+    confirmLabel: "Reactivate",
+    migrated: true,
+    note: "No note field: endpoint takes no body. Agency offer direction (item 5 migration, was direct-fire).",
+  },
+  join_reactivation_reject: {
+    action: "join_reactivation_reject",
+    profile: "A",
+    hooks: ["useRejectJoinRequestReactivation"],
+    endpoint: "PATCH /api/v1/join-requests/{requestId}/reject-reactivation/",
+    gate1: [],
+    steps: [confirmStep("Reject", [], "The reactivation offer from {agency} will be rejected.")],
+    dialog: true,
+    confirmLabel: "Reject",
+    migrated: true,
+    note: "Reason has a server default; Profile A confirm-only. Reverse of accept_reactivation (item 5 migration, was direct-fire).",
+  },
   invitation_reactivation_accept: {
     action: "invitation_reactivation_accept",
     profile: "A",
@@ -867,6 +901,104 @@ export const GATE_REGISTRY: Record<GateActionKind, ActionGateSpec> = {
     confirmLabel: "Unblock",
     migrated: true,
     note: "Restorative plain-B mirror of reject_join (no intent, no typename): reason stays required per the bespoke predecessor. Caller title carries (no titleTemplate).",
+  },
+  property_submit_for_review: {
+    action: "property_submit_for_review",
+    profile: "A",
+    hooks: ["useSubmitPropertyForReview"],
+    endpoint: "PATCH /api/v1/properties/{propertyId}/submit-for-review",
+    gate1: [],
+    steps: [confirmStep("Submit", [], "{name} will be submitted for agency review.")],
+    dialog: true,
+    confirmLabel: "Submit",
+    migrated: true,
+    note: "No note field: endpoint takes no body. Item 5 migration (was direct-fire).",
+  },
+  property_submit_to_admin: {
+    action: "property_submit_to_admin",
+    profile: "A",
+    hooks: ["useSubmitPropertyToAdmin"],
+    endpoint: "PATCH /api/v1/properties/{propertyId}/submit-to-admin",
+    gate1: [],
+    steps: [confirmStep("Submit", [], "{name} will be submitted to admin review.")],
+    dialog: true,
+    confirmLabel: "Submit",
+    migrated: true,
+    note: "No note field: endpoint takes no body. Item 5 migration (was direct-fire).",
+  },
+  property_withdraw_from_review: {
+    action: "property_withdraw_from_review",
+    profile: "A",
+    hooks: ["useWithdrawPropertyFromReview"],
+    endpoint: "PATCH /api/v1/properties/{propertyId}/withdraw",
+    gate1: [],
+    steps: [confirmStep("Withdraw", [], "{name} will be withdrawn to draft.")],
+    dialog: true,
+    confirmLabel: "Withdraw",
+    migrated: true,
+    note: "No note field: endpoint takes no body. Item 5 migration (was direct-fire).",
+  },
+  property_resubmit: {
+    action: "property_resubmit",
+    profile: "A",
+    hooks: ["useResubmitProperty"],
+    endpoint: "PATCH /api/v1/properties/{propertyId}/resubmit",
+    gate1: [],
+    steps: [confirmStep("Resubmit", [], "{name} will be resubmitted for agency review.")],
+    dialog: true,
+    confirmLabel: "Resubmit",
+    migrated: true,
+    note: "No note field: endpoint takes no body. Item 5 migration (was direct-fire).",
+  },
+  property_recall_from_admin: {
+    action: "property_recall_from_admin",
+    profile: "A",
+    hooks: ["useRecallPropertyFromAdminReview"],
+    endpoint: "PATCH /api/v1/properties/{propertyId}/recall",
+    gate1: [],
+    steps: [confirmStep("Recall", [], "{name} will be recalled to agency review.")],
+    dialog: true,
+    confirmLabel: "Recall",
+    migrated: true,
+    note: "No note field: endpoint takes no body. Item 5 migration (was direct-fire).",
+  },
+  property_agency_approve: {
+    action: "property_agency_approve",
+    profile: "A",
+    hooks: ["useAgencyApproveProperty"],
+    endpoint: "PATCH /api/v1/properties/{propertyId}/agency-approve",
+    gate1: [],
+    steps: [confirmStep("Approve", [], "{name} will be approved and sent to admin.")],
+    dialog: true,
+    confirmLabel: "Approve",
+    migrated: true,
+    note: "No note field: endpoint takes no body. Item 5 migration (was direct-fire). Reverse of the reason-dialog agency reject.",
+  },
+  property_image_delete: {
+    action: "property_image_delete",
+    profile: "A",
+    hooks: ["useDeletePropertyImage"],
+    endpoint: "DELETE /api/v1/property-images/{imageId}",
+    gate1: [],
+    steps: [confirmStep("Delete", [], "This image will be permanently deleted.")],
+    dialog: true,
+    destructive: true,
+    confirmLabel: "Delete",
+    migrated: true,
+    note: "No note field: endpoint takes no body. Item 5 migration (was direct-fire).",
+  },
+  saved_search_delete: {
+    action: "saved_search_delete",
+    profile: "A",
+    hooks: ["useDeleteSavedSearch"],
+    endpoint: "DELETE /api/v1/saved-searches/{searchId}",
+    gate1: [],
+    steps: [confirmStep("Delete", [], "{name} will be permanently deleted.")],
+    dialog: true,
+    destructive: true,
+    confirmLabel: "Delete",
+    migrated: true,
+    note: "No note field: endpoint takes no body. Item 5 migration (was direct-fire).",
   },
 };
 

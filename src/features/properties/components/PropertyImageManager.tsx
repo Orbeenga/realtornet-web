@@ -4,6 +4,9 @@ import { useRef, useState } from "react";
 import { ApiError } from "@/lib/api/client";
 import { notify } from "@/lib/toast";
 import { Button, Card, CardBody, CardHeader } from "@/components";
+import { ConfirmDestructiveDialog } from "@/components/ui/ConfirmDestructiveDialog";
+import { useGatedAction } from "@/hooks/useGatedAction";
+import { emptyGate1Context } from "@/lib/gate-registry";
 import {
   useDeletePropertyImage,
   usePropertyImages,
@@ -72,18 +75,18 @@ export function PropertyImageManager({
     }
   };
 
-  const handleDelete = async (imageId: number) => {
-    try {
-      await deleteMutation.mutateAsync(imageId);
-      notify.success("Image deleted");
-    } catch (error) {
-      if (error instanceof ApiError && typeof error.detail === "string") {
-        notify.error(error.detail);
-        return;
-      }
+  // Image deletes run through a registry Profile-A gate (item 5
+  // migration, was direct-fire): confirm-only dialog, then DELETE.
+  const deleteImageGate = useGatedAction<number>("property_image_delete", {
+    buildContext: () => emptyGate1Context(),
+    invoke: (imageId) => deleteMutation.mutateAsync(imageId),
+    title: "Delete image",
+    successToast: "Image deleted",
+    errorFallback: "Could not delete image",
+  });
 
-      notify.error("Could not delete image");
-    }
+  const handleDelete = (imageId: number) => {
+    deleteImageGate.attempt(imageId);
   };
 
   const handleSetPrimary = async (imageId: number) => {
@@ -270,6 +273,7 @@ export function PropertyImageManager({
               </p>
             </div>
           )}
+          <ConfirmDestructiveDialog {...deleteImageGate.dialogProps} tokens={{}} />
         </div>
       </div>
     </div>

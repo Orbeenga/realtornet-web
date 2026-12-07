@@ -11,6 +11,7 @@ import {
 import {
   membershipCloseWording,
   type LiveStanding,
+  type OpenPairItem,
   type RequestCloseWording,
 } from "@/lib/request-qualifier-vocabulary";
 import type {
@@ -154,6 +155,7 @@ export function resolveActivePairAmbient(input: {
   agencyName?: string | null;
   seekerName?: string | null;
   pairResolution?: MultipathResolution | null;
+  openItem?: OpenPairItem | null;
 }): { text: string; tone: AmbientTextTone } | null {
   return composeRecordAmbient({
     scanned: resolvePairWinScan({ downstream: input.downstream, pairResolution: input.pairResolution }),
@@ -161,6 +163,7 @@ export function resolveActivePairAmbient(input: {
     viewerIsApplicant: input.viewerIsApplicant,
     agencyName: input.agencyName,
     seekerName: input.seekerName,
+    openItem: input.openItem ?? null,
   });
 }
 
@@ -1550,6 +1553,93 @@ export interface JoinCardVerdictRequest {
   decided_at?: string | null;
   submitted_at?: string | null;
   created_at?: string | null;
+}
+
+/* Open-pair-item resolver lives HERE ONLY (one liveness rule, item 3).
+   Scans a pair's invitation and join rows for a live route: a fresh
+   pending row, or a reactivation that was requested, never accepted,
+   and never rejected after the request. Rejection is audit-only (no
+   row marker), so callers pass the card's own downstream window — the
+   same window the card's verdict reads, which bounds attribution to
+   this pair. Single-shot markers make concurrent same-pair opens
+   near-impossible; when several qualify, the viewer's actionable
+   reactivation wins, then fresh pendings, then waiting reactivations,
+   then row order. */
+export interface OpenPairRow {
+  status?: string | null;
+  reactivation_requested_at?: string | null;
+  reactivation_requested_by?: number | null;
+  reactivation_accepted_at?: string | null;
+  invited_user_id?: number | null;
+  user_id?: number | null;
+  invitation_id?: number | null;
+  join_request_id?: number | null;
+}
+
+export function resolveOpenPairItem(input: {
+  invitations: OpenPairRow[];
+  joinRequests: OpenPairRow[];
+  downstream: MembershipTimelineEntry[];
+  viewerIsApplicant: boolean;
+}): OpenPairItem | null {
+  const rejectedAfter = (row: OpenPairRow, requestedAt: string, idKey: "invitation_id" | "join_request_id"): boolean => {
+    const requestedMs = new Date(requestedAt).getTime();
+    const rowId = row[idKey];
+    return input.downstream.some(
+      (entry) =>
+        entry.action === "reactivation_rejected" &&
+        (entry[idKey] == null || (rowId != null && entry[idKey] === rowId)) &&
+        new Date(entry.timestamp).getTime() > requestedMs,
+    );
+  };
+  const scored: Array<{ item: OpenPairItem; score: number }> = [];
+  for (const invitation of input.invitations) {
+    if (invitation.status === "pending") {
+      scored.push({
+        item: { kind: "invitation", record: "invitation", awaitingViewer: true },
+        score: 1,
+      });
+      continue;
+    }
+    if (
+      invitation.status === "accepted" ||
+      invitation.status === "withdrawn" ||
+      invitation.reactivation_requested_at == null ||
+      invitation.reactivation_accepted_at != null
+    ) {
+      continue;
+    }
+    if (rejectedAfter(invitation, invitation.reactivation_requested_at, "invitation_id")) continue;
+    const seekerInitiated =
+      invitation.reactivation_requested_by != null &&
+      invitation.reactivation_requested_by === invitation.invited_user_id;
+    const awaitingViewer = input.viewerIsApplicant ? !seekerInitiated : seekerInitiated;
+    scored.push({
+      item: { kind: "reactivation", record: "invitation", awaitingViewer },
+      score: awaitingViewer ? 0 : 2,
+    });
+  }
+  for (const request of input.joinRequests) {
+    if (request.status === "pending") {
+      scored.push({
+        item: { kind: "application", record: "application", awaitingViewer: true },
+        score: 1,
+      });
+      continue;
+    }
+    if (request.reactivation_requested_at == null || request.reactivation_accepted_at != null) continue;
+    if (rejectedAfter(request, request.reactivation_requested_at, "join_request_id")) continue;
+    const seekerInitiated =
+      request.reactivation_requested_by != null && request.reactivation_requested_by === request.user_id;
+    const awaitingViewer = input.viewerIsApplicant ? !seekerInitiated : seekerInitiated;
+    scored.push({
+      item: { kind: "reactivation", record: "application", awaitingViewer },
+      score: awaitingViewer ? 0 : 2,
+    });
+  }
+  if (scored.length === 0) return null;
+  scored.sort((a, b) => a.score - b.score);
+  return scored[0]?.item ?? null;
 }
 
 export function resolveJoinCardPairResolution(input: {

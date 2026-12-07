@@ -6,6 +6,7 @@ import { EmptyState, ErrorState, Skeleton } from "@/components";
 import { useAgentListings, useAgentProfile, useAgentStats } from "@/features/agents/hooks";
 import { AgentListingsGrid } from "@/features/agents/components/AgentListingsGrid";
 import { AgentProfileHeader } from "@/features/agents/components/AgentProfileHeader";
+import { resolveAgentDisplayName } from "@/features/agents/lib/agentDisplayName";
 import { ApiError } from "@/lib/api/client";
 
 interface AgentProfileClientProps {
@@ -92,9 +93,7 @@ export function AgentProfileClient({ id }: AgentProfileClientProps) {
     );
   }
 
-  const fullName =
-    agentQuery.data.company_name ||
-    "This agent";
+  const fullName = resolveAgentDisplayName(agentQuery.data);
   const stats = statsQuery.data;
   const totalListings =
     readStatValue(stats, ["total_listings", "listing_count", "active_listings", "property_count"]) ??

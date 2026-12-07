@@ -182,83 +182,83 @@ assert(
 /* Allowlist: mutation hooks with no registry entry, each with a reason */
 /* ------------------------------------------------------------------ */
 
-/* Ungated allowlist. Every entry needs a reason; entries are stale-checked
-   (an allowlisted name that no longer mutates fails). Shrink this list at
-   each migration step — never grow it without a lead ruling. */
+/* Outside-gate tiers (item 5 enforcement). Every mutation hook is either
+   registry-gated or carries one tier tag below; anything else fails. Tiers
+   are a closed vocabulary — [operator], [own-confirm], [form], [micro] —
+   each entry audited this turn:
+   - [operator]: admin/operator console actions. Audited, audit-logged,
+     reversible via reverse actions, inline reasons where destructive.
+     Operator consoles fire directly industry-wide; migrating them is a
+     lead-ordered follow-up, not this turn.
+   - [own-confirm]: end-user action with a verified bespoke confirm
+     (native confirm, own dialog, token pre-check, join-form dialog).
+     Verified present at every call site this turn.
+   - [form]: dedicated validated form; explicit submit IS the confirm.
+   - [micro]: toggles, flags, syncs, probes, uploads, navigation runs —
+     direct manipulation no confirm could sanely gate.
+   Shrink this list at each migration step — never grow it without a
+   lead ruling. */
 const UNGATED_ALLOWLIST: Record<string, string> = {
-  // Admin console (profile unassigned in U-052, which profiles membership actions).
-  useUpdateAdminUserRole: "admin role assignment; classify when registry widens beyond membership",
-  useAssignAgentAgency: "admin agency assignment; classify when registry widens beyond membership",
-  useDeactivateAdminUser: "Tier-1 lifecycle per original DEF; U-052 profiles membership actions only — classify at type-the-name step",
-  useActivateAdminUser: "restorative admin action; Profile A candidate",
-  // Agency-application moderation surface (profile unassigned in U-052).
-  useApplyForAgency: "agency-application create; profile unassigned in U-052",
-  useApproveAgencyApplication: "agency-application decision; profile unassigned in U-052",
-  useRejectAgencyApplication: "agency-application decision; profile unassigned in U-052",
-  useRevokeAgencyApproval: "agency-application decision; profile unassigned in U-052",
-  useSuspendAgency: "agency-application decision; profile unassigned in U-052",
-  // Invitations.
-  useInviteAgencyAgent: "invite create form, not a gated dialog",
-  useAcceptAgencyInvite: "legacy token-page accept path; the inbox accept migrated as invitation_accept",
-  useReactivateInvitation: "decision-side of invitation reactivation; profile unassigned in U-052",
-  // Membership consent + restorative (profiles unassigned in U-052).
-  useRejectJoinRequestReactivation: "seeker consent reject carries no reason ({requestId} only); profile unassigned in U-052",
-  // Dedicated forms owning their own validation (not gate dialogs).
-  useUpdateAgencyProfile: "settings form CRUD, ungated",
-  useTransferOwnership: "dedicated multi-field form (new owner + reason + demote flag); owns its validation",
-  // Favorites / inquiries / notifications / profile: product CRUD, ungated.
-  useAddFavorite: "product CRUD, ungated",
-  useRemoveFavorite: "product CRUD, ungated",
-  useFavoriteToggle: "delegates to favorite primitives, ungated",
-  useEditReply: "inquiry CRUD, ungated",
-  useUpdateInquiryStatus: "inquiry workflow flag, ungated",
-  useMarkInquiryViewed: "inquiry workflow flag, ungated",
-  useReplyToInquiry: "inquiry composer form, ungated",
-  useSubmitInquiry: "inquiry create form, ungated",
-  useMarkNotificationRead: "notification flag, ungated",
-  useMarkAllNotificationsRead: "notification flag, ungated",
-  useUpsertMyProfile: "settings form CRUD, ungated",
-  useUpdateUserMe: "B3 profile-page CRUD (own names/phone), ungated",
-  useUpdateAgentProfile: "B3 profile-page CRUD (own company/specialization), ungated",
-  useUploadMyAvatar: "settings CRUD, ungated",
-  useDeleteMyAvatar: "settings-scoped delete with own confirm; classify if registry widens to settings",
-  // Properties domain (U-052 profiles membership actions only).
-  useAgencyApproveProperty: "property moderation decision; classify when registry widens to properties",
-  useAgencyRejectProperty: "property moderation decision; classify when registry widens to properties",
-  useSyncPropertyAmenities: "property form sync, ungated",
-  useCreateProperty: "listing create form, ungated",
-  useDeleteProperty: "destructive property delete with own confirm; classify when registry widens to properties",
-  useInstructAgent: "agent instruction composer; classify when registry widens to properties",
-  useUploadPropertyImage: "image manager CRUD, ungated",
-  useDeletePropertyImage: "image manager CRUD, ungated",
-  useSetPrimaryImage: "image manager CRUD, ungated",
-  useReorderPropertyImages: "image manager CRUD, ungated",
-  useUpdateImageMetadata: "image manager CRUD, ungated",
-  useRejectPermanent: "property moderation decision; classify when registry widens to properties",
-  useCreateSavedSearch: "saved-search CRUD, ungated",
-  useUpdateSavedSearch: "saved-search CRUD, ungated",
-  useDeleteSavedSearch: "saved-search CRUD, ungated",
-  useExecuteSavedSearch: "saved-search run, ungated",
-  useUpdateProperty: "listing edit form, ungated",
-  useVerifyProperty: "property moderation decision; classify when registry widens to properties",
-  useSubmitPropertyForReview: "property moderation lifecycle; classify when registry widens to properties",
-  useSubmitPropertyToAdmin: "property moderation lifecycle; classify when registry widens to properties",
-  useWithdrawPropertyFromReview: "property moderation lifecycle; classify when registry widens to properties",
-  useResubmitProperty: "property moderation lifecycle; classify when registry widens to properties",
-  useRecallPropertyFromAdminReview: "property moderation lifecycle; classify when registry widens to properties",
-  useAdminApproveProperty: "property moderation lifecycle; classify when registry widens to properties",
-  useAdminRejectProperty: "property moderation lifecycle; classify when registry widens to properties",
-  useReinstateProperty: "property moderation lifecycle; classify when registry widens to properties",
-  useRevokeProperty: "property moderation lifecycle; classify when registry widens to properties",
-  useRestoreProperty: "property moderation lifecycle; classify when registry widens to properties",
-  // Reviews domain.
-  useCreatePropertyReview: "review form CRUD, ungated",
-  useUpdatePropertyReview: "review form CRUD, ungated",
-  useDeletePropertyReview: "U-052 open: delete-review referent unconfirmed — register when lead confirms",
-  useCreateAgentReview: "review form CRUD, ungated",
-  useUpdateAgentReview: "review form CRUD, ungated",
-  useDeleteAgentReview: "U-052 open: delete-review referent unconfirmed — register when lead confirms",
-  useCreateAgencyReview: "review form CRUD, ungated",
+  // Admin console (operator tier).
+  useUpdateAdminUserRole: "[operator] admin role assignment; audited, reversible",
+  useAssignAgentAgency: "[operator] admin agency assignment; audited, reversible",
+  useDeactivateAdminUser: "[operator] reason dialog verified; audited, reversible via activate",
+  useActivateAdminUser: "[operator] dialog-driven restore; audited",
+  useApproveAgencyApplication: "[operator] inline-reason decision; audited, reversible",
+  useRejectAgencyApplication: "[operator] inline-reason decision; audited, reversible",
+  useRevokeAgencyApproval: "[operator] inline-reason decision; audited, reversible",
+  useSuspendAgency: "[operator] inline-reason decision; audited, reversible",
+  useAdminApproveProperty: "[operator] inline-reason decision; audited, reversible",
+  useAdminRejectProperty: "[operator] inline-reason decision; audited, reversible",
+  useReinstateProperty: "[operator] operator restore; audited, reversible",
+  useRevokeProperty: "[operator] inline-reason decision; audited, reversible",
+  useRestoreProperty: "[operator] operator restore; audited, reversible",
+  useVerifyProperty: "[operator] operator moderation flag; audited, reversible",
+  useRejectPermanent: "[operator] dedicated permanent-reject dialog verified; audited",
+  // Own-confirm tier (verified bespoke confirms, all call sites audited).
+  useInviteAgencyAgent: "[own-confirm] invite form with verdict Gate-1 plus native confirm",
+  useAcceptAgencyInvite: "[own-confirm] token page auto-submit with role pre-check (no dialog possible on landing)",
+  useCreateAgencyJoinRequest: "[own-confirm] join form with Gate-1 plus own confirm dialog (Task A, e2e-pinned); registry migration would rewrite the form flow",
+  useAgencyRejectProperty: "[own-confirm] reason dialog on both surfaces verified",
+  useDeleteProperty: "[own-confirm] native confirm verified",
+  useInstructAgent: "[own-confirm] composer dialog verified",
+  useTransferOwnership: "[own-confirm] multi-step high-consequence dialog verified",
+  useDeletePropertyReview: "[own-confirm] native confirm verified",
+  useDeleteAgentReview: "[own-confirm] native confirm verified",
+  // Form tier (dedicated validated forms; submit is the confirm).
+  useApplyForAgency: "[form] agency-application create form",
+  useUpdateAgencyProfile: "[form] settings form",
+  useCreateProperty: "[form] listing create form",
+  useUpdateProperty: "[form] listing edit form",
+  useCreateSavedSearch: "[form] save flow with name input",
+  useUpdateSavedSearch: "[form] inline edit form",
+  useCreatePropertyReview: "[form] review composer",
+  useUpdatePropertyReview: "[form] review edit",
+  useCreateAgentReview: "[form] review composer",
+  useUpdateAgentReview: "[form] review edit",
+  useCreateAgencyReview: "[form] review composer",
+  useEditReply: "[form] reply edit",
+  useReplyToInquiry: "[form] reply composer",
+  useSubmitInquiry: "[form] inquiry create form",
+  useUpsertMyProfile: "[form] settings form",
+  useUpdateUserMe: "[form] B3 profile-page CRUD",
+  useUpdateAgentProfile: "[form] B3 profile-page CRUD",
+  useUploadMyAvatar: "[form] avatar picker inside profile save",
+  useDeleteMyAvatar: "[form] remove-photo flag inside profile save",
+  useUploadPropertyImage: "[form] image manager upload flow",
+  useSetPrimaryImage: "[form] image manager selection",
+  useReorderPropertyImages: "[form] image manager drag-drop",
+  useUpdateImageMetadata: "[form] image manager metadata",
+  useSyncPropertyAmenities: "[form] amenity checkbox sync",
+  // Micro tier (no confirm sane).
+  useAddFavorite: "[micro] favorite toggle",
+  useRemoveFavorite: "[micro] favorite toggle",
+  useFavoriteToggle: "[micro] delegates to favorite primitives",
+  useUpdateInquiryStatus: "[micro] inquiry workflow flag",
+  useMarkInquiryViewed: "[micro] inquiry workflow flag",
+  useMarkNotificationRead: "[micro] notification flag",
+  useMarkAllNotificationsRead: "[micro] notification flag",
+  useExecuteSavedSearch: "[micro] navigation run, no state change",
 };
 
 /* ------------------------------------------------------------------ */
@@ -314,13 +314,175 @@ for (const name of Object.keys(UNGATED_ALLOWLIST)) {
 for (const name of REGISTRY_HOOK_NAMES) {
   assert(foundHooks.has(name), `registry hook still exists: ${name}`);
 }
+// Fail-closed both ways (item 5): a hook behind a registry DIALOG must
+// leave the allowlist on migration. Overlap is allowed only for
+// dialog-less specs, where the registry contributes Gate-1 checks while
+// the owner keeps its own UI (apply: the join form owns the dialog and
+// runs the spec's Gate-1 pre-submit).
+const allSpecs = Object.values(GATE_REGISTRY);
+const specByHook = new Map<string, (typeof allSpecs)[number][]>();
+for (const spec of allSpecs) {
+  for (const hook of spec.hooks) {
+    const list = specByHook.get(hook) ?? [];
+    list.push(spec);
+    specByHook.set(hook, list);
+  }
+}
+const bothWays = Object.keys(UNGATED_ALLOWLIST).filter((name) =>
+  (specByHook.get(name) ?? []).some((spec) => spec.dialog),
+);
+assert(
+  bothWays.length === 0,
+  bothWays.length === 0
+    ? "no dialog-gated hook stays allowlisted"
+    : `dialog-gated hooks left in allowlist: ${bothWays.join(", ")}`,
+);
+const untagged = Object.entries(UNGATED_ALLOWLIST).filter(
+  ([, reason]) => !/^\[(operator|own-confirm|form|micro)\] /.test(reason),
+);
+assert(
+  untagged.length === 0,
+  untagged.length === 0
+    ? "every allowlist reason carries a tier tag"
+    : `untagged allowlist reasons: ${untagged.map(([name]) => name).join(", ")}`,
+);
+
+/* Gate routing (item 5): every fire of a registered hook resolves
+   inside a useGatedAction call span or an invoke-referenced helper
+   span. Spans come from brace matching over literal-stripped source
+   (newline-preserving, so offsets map back to real lines); strings
+   and comments can never shift a span. */
+function stripForSpans(source: string): string {
+  const keepLines = (m: string) => m.replace(/[^\n]/g, "");
+  return source
+    .replace(/\/\*[\s\S]*?\*\//g, keepLines)
+    .replace(/(^|[^:"'A-Za-z0-9_])\/\/.*$/gm, "$1")
+    .replace(/"(?:[^"\\\n]|\\.)*"/g, `""`)
+    .replace(/'(?:[^'\\\n]|\\.)*'/g, `''`)
+    .replace(/`(?:[^`\\]|\\.)*`/g, keepLines);
+}
+function matchForward(source: string, open: number, openCh: string, closeCh: string): number {
+  let depth = 0;
+  for (let i = open; i < source.length; i += 1) {
+    if (source[i] === openCh) depth += 1;
+    else if (source[i] === closeCh) {
+      depth -= 1;
+      if (depth === 0) return i;
+    }
+  }
+  return -1;
+}
+interface FireSite {
+  file: string;
+  line: number;
+  callee: string;
+  hook: string | null;
+  gated: boolean;
+}
+function gatedSpans(stripped: string): Array<[number, number]> {
+  const spans: Array<[number, number]> = [];
+  const gateRe = /useGatedAction\s*(<[^()]*>)?\s*\(/g;
+  let m: RegExpExecArray | null;
+  while ((m = gateRe.exec(stripped)) !== null) {
+    const end = matchForward(stripped, m.index + m[0].length - 1, "(", ")");
+    if (end !== -1) spans.push([m.index, end]);
+  }
+  const helperNames = new Set<string>();
+  const invokeRefRe = /invoke:\s*([A-Za-z0-9_]+)\s*,/g;
+  while ((m = invokeRefRe.exec(stripped)) !== null) helperNames.add(m[1]);
+  for (const name of helperNames) {
+    const decl = new RegExp(`const\\s+${name}\\s*=(?!=|>)`).exec(stripped);
+    if (!decl) continue;
+    const arrow = stripped.indexOf("=>", decl.index);
+    if (arrow === -1) continue;
+    const bodyStart = stripped.slice(arrow + 2).search(/\S/);
+    if (bodyStart === -1) continue;
+    const first = arrow + 2 + bodyStart;
+    const ch = stripped[first];
+    if (ch === "{") {
+      const end = matchForward(stripped, first, "{", "}");
+      if (end !== -1) spans.push([decl.index, end]);
+    } else if (ch === "(") {
+      const end = matchForward(stripped, first, "(", ")");
+      if (end !== -1) spans.push([decl.index, end]);
+    } else {
+      const semi = stripped.indexOf(";", first);
+      if (semi !== -1) spans.push([decl.index, semi]);
+    }
+  }
+  return spans;
+}
+const SRC_ROOT = join(process.cwd(), "src");
+const routedFiles = walkHookFiles(SRC_ROOT);
+assert(routedFiles.length > 50, `routing scan covers src (found ${routedFiles.length} files)`);
+const fireSites: FireSite[] = [];
+const lineOf = (source: string, offset: number) => source.slice(0, offset).split("\n").length;
+for (const file of routedFiles) {
+  const source = readFileSync(file, "utf8");
+  const stripped = stripForSpans(source);
+  const binding = new Map<string, string>();
+  const bindRe = /const\s+([A-Za-z0-9_]+)\s*=\s*(use[A-Z][A-Za-z0-9_]*)\s*\(/g;
+  let b: RegExpExecArray | null;
+  while ((b = bindRe.exec(stripped)) !== null) binding.set(b[1], b[2]);
+  const spans = gatedSpans(stripped);
+  const fireRe = /([A-Za-z0-9_]+)\.mutate(Async)?\(/g;
+  let f: RegExpExecArray | null;
+  while ((f = fireRe.exec(stripped)) !== null) {
+    const callee = f[1];
+    const hook = binding.get(callee) ?? null;
+    const gated = spans.some(([start, end]) => f!.index >= start && f!.index <= end);
+    fireSites.push({ file, line: lineOf(source, f.index), callee, hook, gated });
+  }
+}
+/* Dialog-less specs (apply: the form owns the dialog) contribute
+   Gate-1 only, so their hooks never appear inside a gate span — the
+   bothWays rule above already pins that overlap shape. */
+const dialogGatedHooks = new Set<string>();
+for (const [hook, list] of specByHook) {
+  if (list.some((spec) => spec.dialog)) dialogGatedHooks.add(hook);
+}
+const ungatedFires = fireSites.filter(
+  (s) => s.hook != null && dialogGatedHooks.has(s.hook) && !s.gated,
+);
+assert(
+  ungatedFires.length === 0,
+  ungatedFires.length === 0
+    ? `all ${fireSites.filter((s) => s.hook != null && dialogGatedHooks.has(s.hook)).length} dialog-gated fires route through a gate`
+    : `fires outside a gate: ${ungatedFires.map((s) => `${s.hook} (${s.file}:${s.line})`).join("; ")}`,
+);
+const unresolvedFires = fireSites.filter(
+  (s) => s.hook == null || (!REGISTRY_HOOK_NAMES.has(s.hook) && !(s.hook in UNGATED_ALLOWLIST)),
+);
+assert(
+  unresolvedFires.length === 0,
+  unresolvedFires.length === 0
+    ? `all ${fireSites.length} fire sites resolve to a classified hook`
+    : `unresolved fire sites: ${unresolvedFires.map((s) => `${s.callee} (${s.file}:${s.line})`).join("; ")}`,
+);
+/* Every dialog spec is wired: at least one useGatedAction call site
+   names the action, so no spec lands without a caller. */
+const wiredActions = new Set<string>();
+const wireRe = /useGatedAction\s*(<[^()]*>)?\s*\(\s*"([a-z_0-9]+)"/g;
+for (const file of routedFiles) {
+  /* Comment-stripped only: the action names live in string literals. */
+  const code = stripComments(readFileSync(file, "utf8"));
+  let w: RegExpExecArray | null;
+  while ((w = wireRe.exec(code)) !== null) wiredActions.add(w[2]);
+}
+const unwired = allSpecs.filter((spec) => spec.dialog && !wiredActions.has(spec.action));
+assert(
+  unwired.length === 0,
+  unwired.length === 0
+    ? `all ${allSpecs.filter((spec) => spec.dialog).length} dialog specs have a call site`
+    : `dialog specs without a call site: ${unwired.map((s) => s.action).join(", ")}`,
+);
 
 /* ------------------------------------------------------------------ */
 /* Registry conformance                                                */
 /* ------------------------------------------------------------------ */
 
 const specs = Object.values(GATE_REGISTRY);
-assert(specs.length === 22, `registry holds 22 actions (found ${specs.length})`);
+assert(specs.length === 32, `registry holds 32 actions (found ${specs.length})`);
 
 const stepIds = (spec: (typeof specs)[number]) => spec.steps.map((s) => s.id).join(",");
 const SEVERE = new Set(["block_membership", "revoke_membership", "suspend_membership"]);
@@ -501,6 +663,69 @@ assert(
     "Invitations to {name} will not be possible anymore. {target} can see their withdrawn invitation and can express interest.",
   "copy: withdraw final body verbatim (no-second-invitation plus invitee return path, ruling e)",
 );
+// Item 5 new-spec copy (Profile A confirm-only): body names the
+// consequence, primary names the verb. Any drift fails.
+assert(
+  stepBody(GATE_REGISTRY.invitation_reactivation_offer) ===
+    "Your invitation to {name} will be reactivated." &&
+    GATE_REGISTRY.invitation_reactivation_offer.confirmLabel === "Reactivate",
+  "copy: invitation reactivation offer body+primary verbatim",
+);
+assert(
+  stepBody(GATE_REGISTRY.join_reactivation_reject) ===
+    "The reactivation offer from {agency} will be rejected." &&
+    GATE_REGISTRY.join_reactivation_reject.confirmLabel === "Reject",
+  "copy: join reactivation reject body+primary verbatim",
+);
+assert(
+  stepBody(GATE_REGISTRY.property_submit_for_review) ===
+    "{name} will be submitted for agency review." &&
+    GATE_REGISTRY.property_submit_for_review.confirmLabel === "Submit",
+  "copy: property submit-for-review body+primary verbatim",
+);
+assert(
+  stepBody(GATE_REGISTRY.property_submit_to_admin) ===
+    "{name} will be submitted to admin review." &&
+    GATE_REGISTRY.property_submit_to_admin.confirmLabel === "Submit",
+  "copy: property submit-to-admin body+primary verbatim",
+);
+assert(
+  stepBody(GATE_REGISTRY.property_withdraw_from_review) ===
+    "{name} will be withdrawn to draft." &&
+    GATE_REGISTRY.property_withdraw_from_review.confirmLabel === "Withdraw",
+  "copy: property withdraw-from-review body+primary verbatim",
+);
+assert(
+  stepBody(GATE_REGISTRY.property_resubmit) ===
+    "{name} will be resubmitted for agency review." &&
+    GATE_REGISTRY.property_resubmit.confirmLabel === "Resubmit",
+  "copy: property resubmit body+primary verbatim",
+);
+assert(
+  stepBody(GATE_REGISTRY.property_recall_from_admin) ===
+    "{name} will be recalled to agency review." &&
+    GATE_REGISTRY.property_recall_from_admin.confirmLabel === "Recall",
+  "copy: property recall-from-admin body+primary verbatim",
+);
+assert(
+  stepBody(GATE_REGISTRY.property_agency_approve) ===
+    "{name} will be approved and sent to admin." &&
+    GATE_REGISTRY.property_agency_approve.confirmLabel === "Approve",
+  "copy: property agency-approve body+primary verbatim",
+);
+assert(
+  stepBody(GATE_REGISTRY.property_image_delete) ===
+    "This image will be permanently deleted." &&
+    GATE_REGISTRY.property_image_delete.confirmLabel === "Delete" &&
+    GATE_REGISTRY.property_image_delete.destructive === true,
+  "copy: property image delete body+primary verbatim (destructive)",
+);
+assert(
+  stepBody(GATE_REGISTRY.saved_search_delete) === "{name} will be permanently deleted." &&
+    GATE_REGISTRY.saved_search_delete.confirmLabel === "Delete" &&
+    GATE_REGISTRY.saved_search_delete.destructive === true,
+  "copy: saved search delete body+primary verbatim (destructive)",
+);
 
 // Operator-approved step copy (surgical tune-up): severe reason steps name
 // the action; block final states the technical outcome; decline is
@@ -624,12 +849,22 @@ for (const action of [
   "membership_review_request",
   "apply",
   "unblock_membership",
+  "invitation_reactivation_offer",
+  "join_reactivation_reject",
+  "property_submit_for_review",
+  "property_submit_to_admin",
+  "property_withdraw_from_review",
+  "property_resubmit",
+  "property_recall_from_admin",
+  "property_agency_approve",
+  "property_image_delete",
+  "saved_search_delete",
 ] as GateActionKind[]) {
   assert(migrated.includes(action), `migrated: ${action}`);
 }
 assert(
-  migrated.length === 22,
-  `exactly 22 migrated actions (found ${migrated.length}) — flip flags only at their migration step`,
+  migrated.length === 32,
+  `exactly 32 migrated actions (found ${migrated.length}) — flip flags only at their migration step`,
 );
 assert(
   GATE_REGISTRY.apply.migrated === true &&

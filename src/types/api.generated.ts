@@ -5832,6 +5832,18 @@ export interface components {
             company_name?: string | null;
         };
         /**
+         * AgentProfileMembershipItem
+         * @description One active membership for hero agency badges (Rule 14 source).
+         */
+        AgentProfileMembershipItem: {
+            /** Membership Id */
+            membership_id: number;
+            /** Agency Id */
+            agency_id: number;
+            /** Agency Name */
+            agency_name: string;
+        };
+        /**
          * AgentProfileResponse
          * @description Schema for agent profile responses (includes DB-generated fields)
          */
@@ -5856,6 +5868,15 @@ export interface components {
             profile_complete: boolean;
             /** Profile Missing Fields */
             profile_missing_fields: string[];
+            /** Display Name */
+            display_name?: string | null;
+            /** Profile Image Url */
+            profile_image_url?: string | null;
+            /**
+             * Active Memberships
+             * @default []
+             */
+            active_memberships: components["schemas"]["AgentProfileMembershipItem"][];
             /** Profile Id */
             profile_id: number;
             /**

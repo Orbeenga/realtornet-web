@@ -20,6 +20,7 @@ import {
   resolveInvitationExpiredSeekerText,
   resolveInvitationPendingAgencyText,
   resolveInvitationPendingSeekerText,
+  resolveReactivatedPendingSeekerText,
   resolveMultipathResolvedPath,
   resolveCancelledApplicationAmbient,
   resolveInvitationWithdrawnAgencyText,
@@ -61,6 +62,7 @@ import {
   resolveJoinExpiredPairResolution,
   resolveJoinPairResolution,
   resolveMultipathResolution,
+  resolveOpenPairItem,
   resolveRowAmbientResolution,
 } from "../membershipHistory";
 import type { AgencyInvitationResponse, MembershipTimelineEntry } from "@/types";
@@ -111,6 +113,22 @@ assert(
   resolveInvitationPendingSeekerText({ agencyName: "Apine Real Estate" }) ===
     "Apine Real Estate has invited you to join their agency.",
   "pending seeker description is verbatim",
+);
+// Rule 21: merged reactivated rows on seeker Pending read as pending —
+// the "Reactivation requested" canonical row lives on Expired only.
+assert(
+  resolveReactivatedPendingSeekerText({ agencyName: "Apine Real Estate" }) ===
+    "Apine Real Estate has reactivated your expired invitation.",
+  "reactivated pending description is verbatim",
+);
+const pendingSectionSource = readFileSync(
+  join(process.cwd(), "src", "features", "agencies", "components", "MyJoinRequestsClient.tsx"),
+  "utf8",
+);
+assert(
+  pendingSectionSource.includes("resolveReactivatedPendingSeekerText({ agencyName: invitation.agency_name })") &&
+    !pendingSectionSource.includes("Reactivation requested\n"),
+  "seeker Pending expired section renders the pending description, never the history label",
 );
 
 // 2. Withdrawn seeker ambient, verbatim.
@@ -1692,6 +1710,64 @@ assert(
 assert(
   contractLibSource.includes("isReactivationMarkerBlocking(input.reactivatedAt, input.expiresAt)"),
   "invitation-expired dispatcher consumes the shared marker predicate",
+);
+// Open-pair guide (item 3): fresh pendings surface immediately;
+// reactivations surface when requested, never accepted, and never
+// rejected after the request. Direction follows requested_by; the
+// viewer holding the decision wins, then fresh pendings, then waits.
+const openInvite = invitation({ invitation_id: 91, status: "pending", invited_user_id: 5 });
+const openOffer = invitation({
+  invitation_id: 92,
+  status: "expired",
+  invited_user_id: 5,
+  reactivation_requested_at: "2026-11-20T10:00:00Z",
+  reactivation_requested_by: 2,
+});
+const openRequest = invitation({
+  invitation_id: 93,
+  status: "expired",
+  invited_user_id: 5,
+  reactivation_requested_at: "2026-11-20T10:00:00Z",
+  reactivation_requested_by: 5,
+});
+const decidedOffer = invitation({
+  invitation_id: 94,
+  status: "expired",
+  invited_user_id: 5,
+  reactivation_requested_at: "2026-11-20T10:00:00Z",
+  reactivation_requested_by: 2,
+});
+const rejectedFeed = [
+  feedEntry({ id: 95, action: "reactivation_rejected", invitation_id: 94, timestamp: "2026-11-21T10:00:00Z" }),
+];
+assert(
+  JSON.stringify(resolveOpenPairItem({ invitations: [openInvite], joinRequests: [], downstream: [], viewerIsApplicant: true })) ===
+    JSON.stringify({ kind: "invitation", record: "invitation", awaitingViewer: true }),
+  "fresh pending invitation surfaces for the seeker",
+);
+assert(
+  JSON.stringify(resolveOpenPairItem({ invitations: [openOffer], joinRequests: [], downstream: [], viewerIsApplicant: true })) ===
+    JSON.stringify({ kind: "reactivation", record: "invitation", awaitingViewer: true }) &&
+    JSON.stringify(resolveOpenPairItem({ invitations: [openRequest], joinRequests: [], downstream: [], viewerIsApplicant: false })) ===
+      JSON.stringify({ kind: "reactivation", record: "invitation", awaitingViewer: true }),
+  "undecided reactivation surfaces awaiting the decider, both directions",
+);
+assert(
+  resolveOpenPairItem({ invitations: [decidedOffer], joinRequests: [], downstream: rejectedFeed, viewerIsApplicant: true }) === null &&
+    resolveOpenPairItem({
+      invitations: [{ ...openOffer, reactivation_accepted_at: "2026-11-22T10:00:00Z" }],
+      joinRequests: [],
+      downstream: [],
+      viewerIsApplicant: true,
+    }) === null &&
+    resolveOpenPairItem({ invitations: [], joinRequests: [], downstream: [], viewerIsApplicant: true }) === null,
+  "decided, accepted, and empty pairs resolve quiet",
+);
+assert(
+  JSON.stringify(
+    resolveOpenPairItem({ invitations: [openOffer, openInvite], joinRequests: [], downstream: [], viewerIsApplicant: true }),
+  ) === JSON.stringify({ kind: "reactivation", record: "invitation", awaitingViewer: true }),
+  "actionable reactivation outranks a fresh pending",
 );
 if (failures > 0) {
   console.error(`\n${failures} assertion(s) failed`);

@@ -43,6 +43,7 @@ import {
   resolveJoinCardPairResolution,
   resolveJoinExpiredPairResolution,
   resolveMembershipStandingAmbient,
+  resolveOpenPairItem,
   resolvePairWinScan,
   resolveRowAmbientResolution,
   type ApprovalOriginRow,
@@ -73,6 +74,7 @@ import {
   isReactivationMarkerBlocking,
   resolveInvitationPendingSeekerText,
   resolveJoinRequestReactivationStage,
+  resolveReactivatedPendingSeekerText,
   resolvePairAmbient,
   resolvePairAmbientForRecords,
 } from "@/lib/membership-lifecycle-messages";
@@ -167,10 +169,12 @@ function SeekerAgencyHistoryGroup({
 
 /* Merged agency-requested expired row on seeker Pending (contract): the
    invitee decides here — Accept creates membership at once, Reject is
-   terminal. Event line plus CTAs only (action-tab purity, no ambient).
-   Decided rows vanish here (the audit feed is the only decided signal);
-   the row keeps living on Expired with its result row. Pure section of
-   the U-054 pair card: visibility is decided by the caller. */
+   terminal. Pending state plus CTAs only (action-tab purity, no ambient,
+   no history): the row reads as pending, mirroring fresh rows, while the
+   "Reactivation requested" canonical row lives on Expired. Decided rows
+   vanish here (the audit feed is the only decided signal); the row keeps
+   living on Expired with its result row. Pure section of the U-054 pair
+   card: visibility is decided by the caller. */
 function SeekerPendingExpiredSection({
   invitation,
   acceptLoading,
@@ -187,10 +191,10 @@ function SeekerPendingExpiredSection({
   return (
     <>
       <p className="text-sm text-gray-500 dark:text-gray-400">
-        Reactivation requested
-        {invitation.reactivation_requested_at
-          ? ` ${formatDate(invitation.reactivation_requested_at)}`
-          : null}
+        Reactivated {formatDate(invitation.reactivation_requested_at ?? invitation.created_at)}
+      </p>
+      <p className="text-sm text-gray-500 dark:text-gray-400">
+        {resolveReactivatedPendingSeekerText({ agencyName: invitation.agency_name })}
       </p>
       <div className="flex flex-wrap gap-2">
         <Button type="button" size="sm" loading={acceptLoading} onClick={onAccept}>
@@ -405,6 +409,15 @@ export function MyJoinRequestsClient() {
     errorFallback: "Could not accept reactivation",
   });
 
+  // Reverse of accept_reactivation (item 5): confirm-only dialog (was direct-fire).
+  const rejectJoinReactivationGate = useGatedAction<number>("join_reactivation_reject", {
+    buildContext: () => emptyGate1Context(user?.user_id ?? null, true),
+    invoke: (requestId) => rejectReactivation.mutateAsync({ requestId }),
+    title: "Reject reactivation",
+    successToast: "Reactivation request rejected.",
+    errorFallback: "Could not reject reactivation",
+  });
+
   /* Reapply runs through reapplyGate (registry Profile C): Gate-1 standing
      check first, then the ordered checks (pending 1-2 + cooldown 3 with
      date) pre-dialog, message Gate 2 in-dialog, pending_exists stale-view
@@ -546,16 +559,6 @@ export function MyJoinRequestsClient() {
     mapError: mapMembershipReviewError,
   });
 
-  const handleRejectReactivation = async (requestId: number) => {
-    try {
-      await rejectReactivation.mutateAsync({ requestId });
-      notify.success("Reactivation request rejected.");
-    } catch (error) {
-      const detail = error instanceof ApiError ? error.detail : null;
-      notify.error(typeof detail === "string" ? detail : "Could not reject reactivation");
-    }
-  };
-
   const invitations = invitationsQuery.data ?? [];
   // U-054: one card per agency per invitation tab (pair groups); tab
   // counters read groups, never rows. The pending anchor merges
@@ -665,6 +668,26 @@ export function MyJoinRequestsClient() {
   }
 
   const requests = requestsQuery.data ?? [];
+  /* Open-pair guide lives HERE ONLY (one derivation, item 3): for an
+     agency, the pair's live route (fresh pending or undecided
+     reactivation) or null. Full member history plus the invitation
+     event batches bound rejection attribution to this pair; cards pass
+     the result into the combiner, whose suggestion slot guides to it. */
+  const openItemForAgency = (agencyId: number) => {
+    const pairInvitations = invitations.filter((i) => i.agency_id === agencyId);
+    return resolveOpenPairItem({
+      invitations: pairInvitations,
+      joinRequests: requests.filter((r) => r.agency_id === agencyId),
+      downstream: [
+        ...(historyQuery.data ?? []).filter((e) => e.agency_id == null || e.agency_id === agencyId),
+        ...pairInvitations.flatMap((i) => [
+          ...(expiredInvitationEventsById.get(i.invitation_id) ?? []),
+          ...(withdrawnInvitationEventsById.get(i.invitation_id) ?? []),
+        ]),
+      ],
+      viewerIsApplicant: true,
+    });
+  };
   const cancelledRequestGroups = groupMyJoinRequestCycles(requests);
   // Expired sub-tab entity groups (grouped by agency_id) — one cumulative card
   // per agency, mirroring the Cancelled tab (answer 4: grouping global).
@@ -918,6 +941,7 @@ export function MyJoinRequestsClient() {
                     viewerIsApplicant: true,
                     agencyName: group.agencyName,
                     membershipPath: "accepted-invitation",
+                    openItem: openItemForAgency(group.agencyId),
                   });
                   return (
                   <Card key={group.agencyId}>
@@ -1002,6 +1026,7 @@ export function MyJoinRequestsClient() {
                     standing,
                     viewerIsApplicant: true,
                     agencyName: group.agencyName,
+                    openItem: openItemForAgency(group.agencyId),
                   });
                   return (
                     <Card key={group.agencyId}>
@@ -1117,6 +1142,7 @@ export function MyJoinRequestsClient() {
                     standing,
                     viewerIsApplicant: true,
                     agencyName: group.agencyName,
+                    openItem: openItemForAgency(group.agencyId),
                   });
                   return (
                   <Card key={group.agencyId}>
@@ -1251,6 +1277,7 @@ export function MyJoinRequestsClient() {
                     standing,
                     viewerIsApplicant: true,
                     agencyName: group.agencyName,
+                    openItem: openItemForAgency(group.agencyId),
                   });
                   return (
                   <Card key={group.agencyId}>
@@ -1831,6 +1858,7 @@ export function MyJoinRequestsClient() {
                             }),
                             viewerIsApplicant: true,
                             agencyName: group.agencyName,
+                            openItem: openItemForAgency(group.agencyId),
                           });
                           return ambientHistoryPending ? (
                             <PairAmbientSkeleton size="sm" />
@@ -1959,6 +1987,7 @@ export function MyJoinRequestsClient() {
                         viewerIsApplicant: true,
                         agencyName: group.agencyName,
                         tabContent,
+                        openItem: openItemForAgency(group.agencyId),
                       });
                       return ambientHistoryPending ? (
                         <PairAmbientSkeleton size="sm" />
@@ -2070,6 +2099,7 @@ export function MyJoinRequestsClient() {
                   standing,
                   viewerIsApplicant: true,
                   agencyName: group.agencyName,
+                  openItem: openItemForAgency(group.agencyId),
                 });
                 return (
                   <Card key={group.agencyId}>
@@ -2107,7 +2137,7 @@ export function MyJoinRequestsClient() {
                           <Button
                             type="button" size="sm" variant="ghost"
                             loading={rejectReactivation.isPending && rejectReactivation.variables?.requestId === resolved.row.request.join_request_id}
-                            onClick={() => void handleRejectReactivation(resolved.row.request.join_request_id)}
+                            onClick={() => rejectJoinReactivationGate.attempt(resolved.row.request.join_request_id)}
                           >
                             Reject
                           </Button>
@@ -2198,6 +2228,7 @@ export function MyJoinRequestsClient() {
                           applyAgainDate,
                           standing,
                         }),
+                        openItem: openItemForAgency(group.agencyId),
                       });
                       return ambientHistoryPending ? (
                         <PairAmbientSkeleton size="sm" />
@@ -2299,6 +2330,18 @@ export function MyJoinRequestsClient() {
             : {
                 name:
                   requests.find((r) => r.join_request_id === acceptReactivationGate.seed)
+                    ?.agency_name ?? "the agency",
+              }
+        }
+      />
+      <ConfirmDestructiveDialog
+        {...rejectJoinReactivationGate.dialogProps}
+        tokens={
+          rejectJoinReactivationGate.seed === null
+            ? {}
+            : {
+                agency:
+                  requests.find((r) => r.join_request_id === rejectJoinReactivationGate.seed)
                     ?.agency_name ?? "the agency",
               }
         }

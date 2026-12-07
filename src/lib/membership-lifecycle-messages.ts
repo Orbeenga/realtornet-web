@@ -3,6 +3,7 @@ import {
   standingSentenceFor,
   standingSuggestionFor,
   type LiveStanding,
+  type OpenPairItem,
 } from "./request-qualifier-vocabulary";
 
 function fmtAmbientDate(value: string) {
@@ -211,6 +212,17 @@ export function resolveInvitationPendingSeekerText(params: {
 }): string {
   const agency = params.agencyName ?? "The agency";
   return `${agency} has invited you to join their agency.`;
+}
+
+/* Seeker Pending description for reactivated rows (Rule 21): the pending
+   state restated — the agency reactivated, the invitee decides here with
+   the row CTAs. The "Reactivation requested" history row lives on Expired
+   only; this text never echoes it. Text derives here only. */
+export function resolveReactivatedPendingSeekerText(params: {
+  agencyName?: string | null;
+}): string {
+  const agency = params.agencyName ?? "The agency";
+  return `${agency} has reactivated your expired invitation.`;
 }
 
 export function resolveInvitationWithdrawnSeekerText(params: {
@@ -801,12 +813,20 @@ export function composeRecordAmbient(input: {
      Flows into standingSentenceFor via the shared viewer bag; every
      other card leaves it unset. */
   membershipPath?: "accepted-invitation" | null;
+  /* Live route for the pair (item 3): when set, the suggestion slot
+     guides to it instead of the standing default. Resolved per card by
+     resolveOpenPairItem; gates leave it unset (no pair context). */
+  openItem?: OpenPairItem | null;
 }): { text: string; tone: AmbientTextTone } | null {
   const tabText = typeof input.tabContent === "string" ? input.tabContent : (input.tabContent?.text ?? null);
   const parts = [
     input.scanned?.text ?? null,
     standingSentenceFor(input.standing, input),
-    standingSuggestionFor(input.standing, input.viewerIsApplicant),
+    standingSuggestionFor(input.standing, input.viewerIsApplicant, {
+      agencyName: input.agencyName,
+      seekerName: input.seekerName,
+      openItem: input.openItem ?? null,
+    }),
     tabText,
   ].filter((part): part is string => part != null);
   if (parts.length === 0) return null;

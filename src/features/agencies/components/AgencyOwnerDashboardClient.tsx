@@ -64,6 +64,9 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { ConfirmDestructiveDialog } from "@/components/ui/ConfirmDestructiveDialog";
+import { useGatedAction } from "@/hooks/useGatedAction";
+import { emptyGate1Context } from "@/lib/gate-registry";
 import { isVerifiedAgency } from "@/features/agencies/lib/verification";
 import { AgencyOwnerDashboardSkeleton } from "./AgencyOwnerDashboardSkeleton";
 const CLICKABLE_CARD_CLASS =
@@ -171,13 +174,26 @@ export function AgencyOwnerDashboardClient() {
     }
   };
 
-  const handleRecallListing = async (propertyId: number) => {
-    try {
-      await recallListing.mutateAsync(propertyId);
-      notify.success("Listing recalled from admin review.");
-    } catch {
-      notify.error("Could not recall listing.");
-    }
+  // Queue approve + recall run through registry Profile-A gates (item 5
+  // migration, was direct-fire): confirm-only dialog, then POST.
+  const approveListingGate = useGatedAction<number>("property_agency_approve", {
+    buildContext: () => emptyGate1Context(user?.user_id ?? null),
+    invoke: (propertyId) => approveListing.mutateAsync(propertyId),
+    title: "Approve listing",
+    successToast: "Listing approved and sent to admin",
+    errorFallback: "Could not approve listing",
+  });
+
+  const recallListingGate = useGatedAction<number>("property_recall_from_admin", {
+    buildContext: () => emptyGate1Context(user?.user_id ?? null),
+    invoke: (propertyId) => recallListing.mutateAsync(propertyId),
+    title: "Recall from admin",
+    successToast: "Listing recalled from admin review.",
+    errorFallback: "Could not recall listing.",
+  });
+
+  const handleRecallListing = (propertyId: number) => {
+    recallListingGate.attempt(propertyId);
   };
 
   const handleTransferOwnership = async () => {
@@ -552,7 +568,7 @@ export function AgencyOwnerDashboardClient() {
                     <Button
                       type="button" size="sm"
                       loading={approveListing.isPending && approveListing.variables === listing.property_id}
-                      onClick={() => { void approveListing.mutateAsync(listing.property_id); }}
+                      onClick={() => approveListingGate.attempt(listing.property_id)}
                     >
                       Approve
                     </Button>
@@ -891,6 +907,31 @@ export function AgencyOwnerDashboardClient() {
         </DialogContent>
       </Dialog>
 
+      {/* Registry-driven lifecycle confirms (item 5). */}
+      <ConfirmDestructiveDialog
+        {...approveListingGate.dialogProps}
+        tokens={
+          approveListingGate.seed === null
+            ? {}
+            : {
+                name:
+                  agencyQueueQuery.data?.find((p) => p.property_id === approveListingGate.seed)
+                    ?.title ?? "this listing",
+              }
+        }
+      />
+      <ConfirmDestructiveDialog
+        {...recallListingGate.dialogProps}
+        tokens={
+          recallListingGate.seed === null
+            ? {}
+            : {
+                name:
+                  pendingAdminQuery.data?.find((p) => p.property_id === recallListingGate.seed)
+                    ?.title ?? "this listing",
+              }
+        }
+      />
     </div>
   );
 }

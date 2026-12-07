@@ -85,6 +85,17 @@ assert(
   "no hardcoded 90-day window survives outside the shared threshold",
 );
 
+// 6. Dormant qualifier (decision A): roster rows and history-member
+//    headers lead qualifiers with "Dormant" when the shared rule fires.
+//    Exactly two sites (the Inactive tab itself needs no marker —
+//    self-evident context; public surfaces never flag activity).
+assert(
+  agencySource.includes('...(isRosterDormant(a) ? ["Dormant"] : []),') &&
+    agencySource.includes('...(isRosterDormant(agent) ? ["Dormant"] : []),') &&
+    (agencySource.match(/\["Dormant"\]/g) ?? []).length === 2,
+  "roster and history-member headers flag dormant members, nowhere else",
+);
+
 if (failures > 0) {
   console.error(`\n${failures} dormancy assertion(s) failed.`);
   process.exit(1);

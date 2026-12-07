@@ -22,6 +22,9 @@ import {
 } from "@/components";
 import { useAuth } from "@/features/auth/AuthContext";
 import { useAgentRoleGate } from "@/hooks/useAgentRoleGate";
+import { useGatedAction } from "@/hooks/useGatedAction";
+import { emptyGate1Context } from "@/lib/gate-registry";
+import { ConfirmDestructiveDialog } from "@/components/ui/ConfirmDestructiveDialog";
 import { useUserProfile } from "@/hooks/useUserProfile";
 import {
   useAgencyInventory,
@@ -172,6 +175,59 @@ export function AgentListingsManagerClient() {
   const instructAgent = useInstructAgent();
   const gate = useAgentRoleGate();
   const { user } = useAuth();
+
+  // Listing lifecycle transitions run through registry Profile-A gates
+  // (item 5 migration, was direct-fire): confirm-only dialog, then POST.
+  // No Gate-1 checks apply (status preconditions render the buttons; the
+  // server stays authoritative with verbatim errors). Declared with the
+  // other hooks, above the loading/error early returns.
+  const submitForReviewGate = useGatedAction<number>("property_submit_for_review", {
+    buildContext: () => emptyGate1Context(user?.user_id ?? null),
+    invoke: (propertyId) => submitForReview.mutateAsync(propertyId),
+    title: "Submit for review",
+    successToast: "Listing submitted for agency review",
+    errorFallback: "Could not submit listing for review",
+  });
+
+  const submitToAdminGate = useGatedAction<number>("property_submit_to_admin", {
+    buildContext: () => emptyGate1Context(user?.user_id ?? null),
+    invoke: (propertyId) => submitToAdmin.mutateAsync(propertyId),
+    title: "Submit to admin",
+    successToast: "Listing submitted to admin",
+    errorFallback: "Could not submit listing to admin",
+  });
+
+  const withdrawFromReviewGate = useGatedAction<number>("property_withdraw_from_review", {
+    buildContext: () => emptyGate1Context(user?.user_id ?? null),
+    invoke: (propertyId) => withdrawFromReview.mutateAsync(propertyId),
+    title: "Withdraw from review",
+    successToast: "Listing withdrawn to draft",
+    errorFallback: "Could not withdraw listing",
+  });
+
+  const resubmitPropertyGate = useGatedAction<number>("property_resubmit", {
+    buildContext: () => emptyGate1Context(user?.user_id ?? null),
+    invoke: (propertyId) => resubmitProperty.mutateAsync(propertyId),
+    title: "Resubmit listing",
+    successToast: "Listing resubmitted",
+    errorFallback: "Could not resubmit listing",
+  });
+
+  const recallFromAdminGate = useGatedAction<number>("property_recall_from_admin", {
+    buildContext: () => emptyGate1Context(user?.user_id ?? null),
+    invoke: (propertyId) => recallFromAdmin.mutateAsync(propertyId),
+    title: "Recall from admin",
+    successToast: "Listing recalled to agency review",
+    errorFallback: "Could not recall listing",
+  });
+
+  const agencyApproveGate = useGatedAction<number>("property_agency_approve", {
+    buildContext: () => emptyGate1Context(user?.user_id ?? null),
+    invoke: (propertyId) => agencyApproveProperty.mutateAsync(propertyId),
+    title: "Approve listing",
+    successToast: "Listing approved and sent to admin",
+    errorFallback: "Could not approve listing",
+  });
   const isAgencyOwner = gate.isAgencyOwner;
   const [agentTab, setAgentTab] = useState<AgentListingTab>("drafts");
   const [agencyOwnerTab, setAgencyOwnerTab] = useState<AgencyOwnerListingTab>("agencyQueue");
@@ -292,74 +348,28 @@ export function AgentListingsManagerClient() {
     }
   };
 
-  const runLifecycleAction = async (
-    action: () => Promise<Property>,
-    successMessage: string,
-    errorMessage: string,
-  ) => {
-    try {
-      await action();
-      notify.success(successMessage);
-    } catch (error) {
-      const detail =
-        typeof error === "object" &&
-        error !== null &&
-        "detail" in error &&
-        typeof error.detail === "string"
-          ? error.detail
-          : null;
-
-      notify.error(detail ?? errorMessage);
-    }
-  };
-
   const handleSubmitForReview = (propertyId: number) => {
-    void runLifecycleAction(
-      () => submitForReview.mutateAsync(propertyId),
-      "Listing submitted for agency review",
-      "Could not submit listing for review",
-    );
+    submitForReviewGate.attempt(propertyId);
   };
 
   const handleSubmitToAdmin = (propertyId: number) => {
-    void runLifecycleAction(
-      () => submitToAdmin.mutateAsync(propertyId),
-      "Listing submitted to admin",
-      "Could not submit listing to admin",
-    );
+    submitToAdminGate.attempt(propertyId);
   };
 
   const handleWithdraw = (propertyId: number) => {
-    void runLifecycleAction(
-      () => withdrawFromReview.mutateAsync(propertyId),
-      "Listing withdrawn to draft",
-      "Could not withdraw listing",
-    );
+    withdrawFromReviewGate.attempt(propertyId);
   };
 
   const handleResubmit = (propertyId: number) => {
-    void runLifecycleAction(
-      () => resubmitProperty.mutateAsync(propertyId),
-      "Listing resubmitted",
-      "Could not resubmit listing",
-    );
+    resubmitPropertyGate.attempt(propertyId);
   };
 
   const handleRecall = (propertyId: number) => {
-    void runLifecycleAction(
-      () => recallFromAdmin.mutateAsync(propertyId),
-      "Listing recalled to agency review",
-      "Could not recall listing",
-    );
+    recallFromAdminGate.attempt(propertyId);
   };
 
-  const handleAgencyApprove = async (propertyId: number) => {
-    try {
-      await agencyApproveProperty.mutateAsync(propertyId);
-      notify.success("Listing approved and sent to admin");
-    } catch {
-      notify.error("Could not approve listing");
-    }
+  const handleAgencyApprove = (propertyId: number) => {
+    agencyApproveGate.attempt(propertyId);
   };
 
   const handleAgencyReject = (propertyId: number) => {
@@ -815,6 +825,80 @@ export function AgentListingsManagerClient() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+      {/* Registry-driven lifecycle confirms (item 5). Seed-dependent
+          listing names resolve beside JSX from gate.seed. */}
+      <ConfirmDestructiveDialog
+        {...submitForReviewGate.dialogProps}
+        tokens={
+          submitForReviewGate.seed === null
+            ? {}
+            : {
+                name:
+                  visibleListings.find((p) => p.property_id === submitForReviewGate.seed)?.title ??
+                  "this listing",
+              }
+        }
+      />
+      <ConfirmDestructiveDialog
+        {...submitToAdminGate.dialogProps}
+        tokens={
+          submitToAdminGate.seed === null
+            ? {}
+            : {
+                name:
+                  visibleListings.find((p) => p.property_id === submitToAdminGate.seed)?.title ??
+                  "this listing",
+              }
+        }
+      />
+      <ConfirmDestructiveDialog
+        {...withdrawFromReviewGate.dialogProps}
+        tokens={
+          withdrawFromReviewGate.seed === null
+            ? {}
+            : {
+                name:
+                  visibleListings.find((p) => p.property_id === withdrawFromReviewGate.seed)?.title ??
+                  "this listing",
+              }
+        }
+      />
+      <ConfirmDestructiveDialog
+        {...resubmitPropertyGate.dialogProps}
+        tokens={
+          resubmitPropertyGate.seed === null
+            ? {}
+            : {
+                name:
+                  visibleListings.find((p) => p.property_id === resubmitPropertyGate.seed)?.title ??
+                  "this listing",
+              }
+        }
+      />
+      <ConfirmDestructiveDialog
+        {...recallFromAdminGate.dialogProps}
+        tokens={
+          recallFromAdminGate.seed === null
+            ? {}
+            : {
+                name:
+                  visibleListings.find((p) => p.property_id === recallFromAdminGate.seed)?.title ??
+                  "this listing",
+              }
+        }
+      />
+      <ConfirmDestructiveDialog
+        {...agencyApproveGate.dialogProps}
+        tokens={
+          agencyApproveGate.seed === null
+            ? {}
+            : {
+                name:
+                  visibleListings.find((p) => p.property_id === agencyApproveGate.seed)?.title ??
+                  "this listing",
+              }
+        }
+      />
     </div>
   );
 }

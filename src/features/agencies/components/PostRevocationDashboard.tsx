@@ -4,28 +4,61 @@ import { useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { useState } from "react";
 import { Button, Card, CardBody, LoadingState } from "@/components";
+import { ConfirmDestructiveDialog } from "@/components/ui/ConfirmDestructiveDialog";
 import {
   useCreateAgencyReviewRequest,
   useMembershipHistory,
+  useMyAgencyMemberships,
 } from "@/features/agencies/hooks";
+import { useGatedAction } from "@/hooks/useGatedAction";
+import { emptyGate1Context } from "@/lib/gate-registry";
 import {
   formatMembershipDate,
   getLatestRevocation,
 } from "@/features/agencies/components/membershipHistory";
 import { PairAmbientText } from "@/features/agencies/components/MembershipHistoryList";
 import { useAuth } from "@/features/auth/AuthContext";
-import { notify } from "@/lib/toast";
 import { ApiError } from "@/lib/api/client";
 
 export function PostRevocationDashboard() {
   const { user } = useAuth();
   const searchParams = useSearchParams();
-  const [message, setMessage] = useState("");
   const [submittedAgencyIds, setSubmittedAgencyIds] = useState<Set<number>>(
     () => new Set(),
   );
   const historyQuery = useMembershipHistory(Boolean(user));
+  const membershipsQuery = useMyAgencyMemberships(Boolean(user));
   const createReviewRequest = useCreateAgencyReviewRequest();
+  // Revoked-seeker review requests run through the registry
+  // (reconsideration_request, Profile C): Gate 1, then message dialog,
+  // then POST (item 5 migration, was direct-fire). Message now required
+  // per the shared spec (was an optional inline note); same endpoint,
+  // no origin linkage (unchanged payload shape).
+  const reviewGate = useGatedAction<number>("reconsideration_request", {
+    buildContext: (agencyId) => ({
+      ...emptyGate1Context(user?.user_id ?? null, true),
+      membershipStatus:
+        membershipsQuery.data?.find((m) => m.agency_id === agencyId)?.status ?? null,
+    }),
+    invoke: (agencyId, values) =>
+      createReviewRequest.mutateAsync({ agencyId, payload: { message: values.message } }),
+    title: "Request Review",
+    successToast: "Your request has been submitted.",
+    errorFallback: "Could not submit review request.",
+    onSuccess: (agencyId) => setSubmittedAgencyIds((current) => new Set(current).add(agencyId)),
+    mapError: (error) => {
+      const detail = error instanceof ApiError ? error.detail : null;
+      const text = typeof detail === "string" ? detail.toLowerCase() : "";
+      if (
+        error instanceof ApiError &&
+        error.status === 409 &&
+        (text.includes("pending") || text.includes("already"))
+      ) {
+        return "Review request already submitted - waiting for agency response.";
+      }
+      return null;
+    },
+  });
 
   if (user?.user_role !== "seeker") {
     return null;
@@ -51,34 +84,8 @@ export function PostRevocationDashboard() {
     !hasPendingReview &&
     !createReviewRequest.isPending;
 
-  const handleRequestReview = async () => {
-    try {
-      await createReviewRequest.mutateAsync({
-        agencyId: agencyId,
-        payload: { message: message.trim() || null },
-      });
-      notify.success("Your request has been submitted.");
-      setSubmittedAgencyIds((current) => new Set(current).add(agencyId));
-      setMessage("");
-    } catch (error) {
-      const detail = error instanceof ApiError ? error.detail : null;
-      const text = typeof detail === "string" ? detail.toLowerCase() : "";
-
-      if (
-        error instanceof ApiError &&
-        error.status === 409 &&
-        (text.includes("pending") || text.includes("already"))
-      ) {
-        notify.info("Review request already submitted - waiting for agency response.");
-        setSubmittedAgencyIds((current) => new Set(current).add(agencyId));
-        return;
-      }
-
-      notify.error("Could not submit review request.");
-    }
-  };
-
   return (
+    <>
     <Card>
       <CardBody className="space-y-5 p-6">
         <div className="space-y-2">
@@ -102,18 +109,7 @@ export function PostRevocationDashboard() {
 
         {hasPendingReview ? (
           <PairAmbientText text="Review request already submitted - waiting for agency response." tone="info" size="sm" />
-        ) : (
-          <label className="block text-sm font-medium text-gray-700 dark:text-gray-200">
-            Request review message
-            <textarea
-              rows={4}
-              className="mt-1 min-h-28 w-full rounded-md border border-input bg-transparent px-3 py-2 text-sm shadow-xs outline-none transition-[color,box-shadow] focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50"
-              placeholder="Add any context you want the agency owner to review."
-              value={message}
-              onChange={(event) => setMessage(event.target.value)}
-            />
-          </label>
-        )}
+        ) : null}
 
         <div className="flex flex-wrap gap-3">
           <Link
@@ -126,12 +122,14 @@ export function PostRevocationDashboard() {
             type="button"
             loading={createReviewRequest.isPending}
             disabled={!canRequestReview || hasPendingReview}
-            onClick={() => void handleRequestReview()}
+            onClick={() => reviewGate.attempt(agencyId)}
           >
             Request Review
           </Button>
         </div>
       </CardBody>
     </Card>
+    <ConfirmDestructiveDialog {...reviewGate.dialogProps} tokens={{}} />
+    </>
   );
 }

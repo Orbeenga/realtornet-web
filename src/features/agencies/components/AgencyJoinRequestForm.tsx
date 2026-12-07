@@ -14,6 +14,8 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { ConfirmDestructiveDialog } from "@/components/ui/ConfirmDestructiveDialog";
+import { useGatedAction } from "@/hooks/useGatedAction";
 import { useAuth } from "@/features/auth/AuthContext";
 import { normalizeAppRole } from "@/features/auth/navigation";
 import { PairAmbientText } from "@/features/agencies/components/MembershipHistoryList";
@@ -26,6 +28,7 @@ import {
   useMyAgencyMemberships,
 } from "@/features/agencies/hooks";
 import {
+  emptyGate1Context,
   extractPendingExists,
   resolveActionSpec,
   resolveStaleViewToast,
@@ -55,7 +58,6 @@ interface AgencyJoinRequestFormProps {
 
 export function AgencyJoinRequestForm({ agencyId }: AgencyJoinRequestFormProps) {
   const { user, loading } = useAuth();
-  const [reviewMessage, setReviewMessage] = useState("");
   const [reviewRequestSubmitted, setReviewRequestSubmitted] = useState(false);
   const [pendingSubmission, setPendingSubmission] = useState<JoinRequestFormValues | null>(null);
   // Gated ONLY by the mutation resolving (submitJoinRequest): RHF's
@@ -177,32 +179,37 @@ export function AgencyJoinRequestForm({ agencyId }: AgencyJoinRequestFormProps) 
     setPendingSubmission(values);
   };
 
-  const handleReviewRequest = async (numericAgencyId: number) => {
-    try {
-      await createReviewRequest.mutateAsync({
-        agencyId: numericAgencyId,
-        payload: { message: reviewMessage.trim() || null },
-      });
-      notify.success("Your request has been submitted.");
-      setReviewRequestSubmitted(true);
-      setReviewMessage("");
-    } catch (error) {
+  // Returning-applicant review requests run through the registry
+  // (reconsideration_request, Profile C): Gate 1, then message dialog,
+  // then POST (item 5 migration, was direct-fire). Mirrors the agency
+  // header surface: message required per the shared spec (was an
+  // optional inline note); same endpoint, no origin linkage.
+  const reviewGate = useGatedAction<number>("reconsideration_request", {
+    buildContext: (agencyId) => ({
+      ...emptyGate1Context(user?.user_id ?? null, true),
+      membershipStatus:
+        membershipsQuery.data?.find((m) => m.agency_id === agencyId)?.status ?? null,
+      counterpartyName: agencyQuery.data?.name ?? "the agency",
+    }),
+    invoke: (agencyId, values) =>
+      createReviewRequest.mutateAsync({ agencyId, payload: { message: values.message } }),
+    title: "Request to Rejoin",
+    successToast: "Your request has been submitted.",
+    errorFallback: "Could not submit review request.",
+    onSuccess: () => setReviewRequestSubmitted(true),
+    mapError: (error) => {
       const detail = error instanceof ApiError ? error.detail : null;
       const text = typeof detail === "string" ? detail.toLowerCase() : "";
-
       if (
         error instanceof ApiError &&
         error.status === 409 &&
         (text.includes("pending") || text.includes("already"))
       ) {
-        notify.info("Review request already submitted - waiting for agency response.");
-        setReviewRequestSubmitted(true);
-        return;
+        return "Review request already submitted - waiting for agency response.";
       }
-
-      notify.error("Could not submit review request.");
-    }
-  };
+      return null;
+    },
+  });
 
   if (
     loading ||
@@ -345,43 +352,39 @@ export function AgencyJoinRequestForm({ agencyId }: AgencyJoinRequestFormProps) 
 
   if (isReturningApplicant) {
     return (
-      <Card>
-        <CardBody className="space-y-5 p-8">
-          <div>
-            <p className="text-sm font-semibold uppercase tracking-wide text-amber-700 dark:text-amber-300">
-              Returning applicant
-            </p>
-            <h1 className="mt-2 text-2xl font-semibold text-gray-900 dark:text-white">
-              Request to rejoin {agencyQuery.data.name}
-            </h1>
-          </div>
-          {latestHistory?.reason ? (
-            <PairAmbientText text={latestHistory.reason} tone="caution" size="sm" />
-          ) : null}
-          <textarea
-            rows={5}
-            className="min-h-28 w-full rounded-md border border-input bg-transparent px-3 py-2 text-sm shadow-xs outline-none transition-[color,box-shadow] focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50"
-            placeholder="Add any context you want this agency to review."
-            value={reviewMessage}
-            onChange={(event) => setReviewMessage(event.target.value)}
-          />
-          <div className="flex flex-wrap gap-3">
-            <Button
-              type="button"
-              loading={createReviewRequest.isPending}
-              onClick={() => void handleReviewRequest(agencyQuery.data.agency_id)}
-            >
-              Request to Rejoin
-            </Button>
-            <Link
-              href={`/agencies/${agencyId}`}
-              className="inline-flex h-10 items-center justify-center rounded-lg bg-secondary px-4 text-sm font-medium text-secondary-foreground transition-colors hover:bg-secondary/80"
-            >
-              Back to agency
-            </Link>
-          </div>
-        </CardBody>
-      </Card>
+      <>
+        <Card>
+          <CardBody className="space-y-5 p-8">
+            <div>
+              <p className="text-sm font-semibold uppercase tracking-wide text-amber-700 dark:text-amber-300">
+                Returning applicant
+              </p>
+              <h1 className="mt-2 text-2xl font-semibold text-gray-900 dark:text-white">
+                Request to rejoin {agencyQuery.data.name}
+              </h1>
+            </div>
+            {latestHistory?.reason ? (
+              <PairAmbientText text={latestHistory.reason} tone="caution" size="sm" />
+            ) : null}
+            <div className="flex flex-wrap gap-3">
+              <Button
+                type="button"
+                loading={createReviewRequest.isPending}
+                onClick={() => reviewGate.attempt(agencyQuery.data.agency_id)}
+              >
+                Request to Rejoin
+              </Button>
+              <Link
+                href={`/agencies/${agencyId}`}
+                className="inline-flex h-10 items-center justify-center rounded-lg bg-secondary px-4 text-sm font-medium text-secondary-foreground transition-colors hover:bg-secondary/80"
+              >
+                Back to agency
+              </Link>
+            </div>
+          </CardBody>
+        </Card>
+        <ConfirmDestructiveDialog {...reviewGate.dialogProps} tokens={{}} />
+      </>
     );
   }
 
