@@ -3,6 +3,7 @@ import {
   standingSentenceFor,
   standingSuggestionFor,
   type LiveStanding,
+  type OpenPairItem,
 } from "./request-qualifier-vocabulary";
 
 function fmtAmbientDate(value: string) {
@@ -169,10 +170,16 @@ export function resolveStatusBadge(status: string | null | undefined): StatusBad
       return { label: status, variant: "success" };
     case "rejected":
     case "revoked":
+    case "blocked":
+      return { label: status, variant: "danger" };
+    case "suspended":
+      return { label: status, variant: "warning" };
     case "cancelled":
     case "expired":
     case "withdrawn":
-      return { label: status, variant: "danger" };
+    case "inactive":
+    case "left":
+      return { label: status, variant: "outline" };
     default:
       return { label: status ?? "unknown", variant: "outline" };
   }
@@ -211,6 +218,17 @@ export function resolveInvitationPendingSeekerText(params: {
 }): string {
   const agency = params.agencyName ?? "The agency";
   return `${agency} has invited you to join their agency.`;
+}
+
+/* Seeker Pending description for reactivated rows (Rule 21): the pending
+   state restated — the agency reactivated, the invitee decides here with
+   the row CTAs. The "Reactivation requested" history row lives on Expired
+   only; this text never echoes it. Text derives here only. */
+export function resolveReactivatedPendingSeekerText(params: {
+  agencyName?: string | null;
+}): string {
+  const agency = params.agencyName ?? "The agency";
+  return `${agency} has reactivated your expired invitation.`;
 }
 
 export function resolveInvitationWithdrawnSeekerText(params: {
@@ -635,7 +653,7 @@ export function resolvePairAmbient(input: PairAmbientInput): { text: string; ton
       if (!input.viewerIsApplicant) return null;
       return {
         text: `Your reconsideration request is pending a decision from ${agency}. It's with ${agency} for a decision.`,
-        tone: "neutral",
+        tone: "caution",
       };
     case "reactivation": {
       if (input.stage == null || input.stage === "terminal") return null;
@@ -647,7 +665,7 @@ export function resolvePairAmbient(input: PairAmbientInput): { text: string; ton
       if (input.viewerIsApplicant) {
         switch (input.stage) {
           case "agency_accepted":
-            base = { text: "Request is pending. Find it in the Pending tab.", tone: "success" };
+            base = { text: "Request is pending. Find it in the Pending tab.", tone: "caution" };
             break;
           case "agency_requested":
             base = input.reactivationConsumed === true
@@ -655,19 +673,19 @@ export function resolvePairAmbient(input: PairAmbientInput): { text: string; ton
               : { text: `${agency} has requested to reactivate your expired application.`, tone: "caution" };
             break;
           case "seeker_requested":
-            base = { text: `Request is pending a response from ${input.agencyName ?? "the agency"}.`, tone: "neutral" };
+            base = { text: `Request is pending a response from ${input.agencyName ?? "the agency"}.`, tone: "caution" };
             break;
           default:
             base = {
               text: `This application has expired. You can request reactivation, or wait for ${agency} to reach out.`,
-              tone: "neutral",
+              tone: "caution",
             };
             break;
         }
       } else {
         switch (input.stage) {
           case "agency_accepted":
-            base = { text: "Request is pending. Approve in Review Requests.", tone: "success" };
+            base = { text: "Request is pending. Approve in Review Requests.", tone: "caution" };
             break;
           case "agency_requested":
             base = input.reactivationConsumed === true
@@ -680,7 +698,7 @@ export function resolvePairAmbient(input: PairAmbientInput): { text: string; ton
           default:
             base = {
               text: `Application from ${input.seekerName ?? "the applicant"} has expired. Request them to reactivate the application.`,
-              tone: "neutral",
+              tone: "caution",
             };
             break;
         }
@@ -717,7 +735,7 @@ export function resolvePairAmbient(input: PairAmbientInput): { text: string; ton
         }
       }
       if (base == null) return null;
-      return { text: base, tone: "neutral" };
+      return { text: base, tone: "caution" };
     }
     case "invitation-withdrawn": {
       if (input.decided || input.reactivatedAt) return null;
@@ -733,7 +751,7 @@ export function resolvePairAmbient(input: PairAmbientInput): { text: string; ton
       } else {
         const name = input.inviteeName ?? "the invitee";
         base = input.interestAt
-          ? { text: resolveInvitationWithdrawnInterestAgencyText({ name }), tone: "neutral" }
+          ? { text: resolveInvitationWithdrawnInterestAgencyText({ name }), tone: "caution" }
           : { text: resolveInvitationWithdrawnAgencyText({ name }), tone: "neutral" };
       }
       return base;
@@ -801,12 +819,20 @@ export function composeRecordAmbient(input: {
      Flows into standingSentenceFor via the shared viewer bag; every
      other card leaves it unset. */
   membershipPath?: "accepted-invitation" | null;
+  /* Live route for the pair (item 3): when set, the suggestion slot
+     guides to it instead of the standing default. Resolved per card by
+     resolveOpenPairItem; gates leave it unset (no pair context). */
+  openItem?: OpenPairItem | null;
 }): { text: string; tone: AmbientTextTone } | null {
   const tabText = typeof input.tabContent === "string" ? input.tabContent : (input.tabContent?.text ?? null);
   const parts = [
     input.scanned?.text ?? null,
     standingSentenceFor(input.standing, input),
-    standingSuggestionFor(input.standing, input.viewerIsApplicant),
+    standingSuggestionFor(input.standing, input.viewerIsApplicant, {
+      agencyName: input.agencyName,
+      seekerName: input.seekerName,
+      openItem: input.openItem ?? null,
+    }),
     tabText,
   ].filter((part): part is string => part != null);
   if (parts.length === 0) return null;

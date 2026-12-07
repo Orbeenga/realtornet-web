@@ -4,6 +4,9 @@ import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Button, EmptyState, ErrorState, Skeleton } from "@/components";
+import { ConfirmDestructiveDialog } from "@/components/ui/ConfirmDestructiveDialog";
+import { useGatedAction } from "@/hooks/useGatedAction";
+import { emptyGate1Context } from "@/lib/gate-registry";
 import {
   useDeleteSavedSearch,
   useExecuteSavedSearch,
@@ -59,18 +62,18 @@ export default function SavedSearchesPage() {
     }
   };
 
-  const handleDeleteSearch = async (searchId: number) => {
-    try {
-      await deleteSavedSearch.mutateAsync(searchId);
-      notify.success("Saved search deleted");
-    } catch (error) {
-      if (error instanceof ApiError && typeof error.detail === "string") {
-        notify.error(error.detail);
-        return;
-      }
+  // Saved-search deletes run through a registry Profile-A gate (item 5
+  // migration, was direct-fire): confirm-only dialog, then DELETE.
+  const deleteSearchGate = useGatedAction<number>("saved_search_delete", {
+    buildContext: () => emptyGate1Context(),
+    invoke: (searchId) => deleteSavedSearch.mutateAsync(searchId),
+    title: "Delete saved search",
+    successToast: "Saved search deleted",
+    errorFallback: "Could not delete saved search",
+  });
 
-      notify.error("Could not delete saved search");
-    }
+  const handleDeleteSearch = (searchId: number) => {
+    deleteSearchGate.attempt(searchId);
   };
 
   const handleStartEdit = (searchId: number) => {
@@ -281,10 +284,23 @@ export default function SavedSearchesPage() {
                           deleteSavedSearch.isPending &&
                           deleteSavedSearch.variables === search.search_id
                         }
-                        onClick={() => void handleDeleteSearch(search.search_id)}
+                        onClick={() => handleDeleteSearch(search.search_id)}
                       >
                         Delete
                       </Button>
+                      <ConfirmDestructiveDialog
+                        {...deleteSearchGate.dialogProps}
+                        tokens={
+                          deleteSearchGate.seed === null
+                            ? {}
+                            : {
+                                name:
+                                  savedSearchesQuery.data?.find(
+                                    (s) => s.search_id === deleteSearchGate.seed,
+                                  )?.name?.trim() || "this saved search",
+                              }
+                        }
+                      />
                     </>
                   )}
                 </div>

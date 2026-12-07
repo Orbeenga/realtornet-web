@@ -34,6 +34,8 @@ test.setTimeout(120_000);
 interface MockState {
   postCount: number;
   postBody: unknown;
+  reviewCount: number;
+  reviewBody: unknown;
 }
 
 async function setupJoinFormMocks(
@@ -41,10 +43,11 @@ async function setupJoinFormMocks(
   opts: {
     memberships?: Array<Record<string, unknown>>;
     requests?: Array<Record<string, unknown>>;
+    history?: Array<Record<string, unknown>>;
     postStatus?: 201 | 400;
   },
 ): Promise<MockState> {
-  const state: MockState = { postCount: 0, postBody: null };
+  const state: MockState = { postCount: 0, postBody: null, reviewCount: 0, reviewBody: null };
 
   await page.addInitScript((token) => {
     window.localStorage.setItem("rn_token", token);
@@ -92,7 +95,7 @@ async function setupJoinFormMocks(
       await route.fulfill({
         status: 200,
         contentType: "application/json",
-        body: JSON.stringify({ items: [], next_cursor: null }),
+        body: JSON.stringify({ items: opts.history ?? [], next_cursor: null }),
       });
       return;
     }
@@ -132,6 +135,16 @@ async function setupJoinFormMocks(
           user_id: 9001,
           status: "pending",
         }),
+      });
+      return;
+    }
+    if (method === "POST" && path === `/api/v1/agencies/${AGENCY_ID}/review-requests`) {
+      state.reviewCount += 1;
+      state.reviewBody = request.postDataJSON() as Record<string, unknown>;
+      await route.fulfill({
+        status: 201,
+        contentType: "application/json",
+        body: JSON.stringify({ review_request_id: 8001, status: "pending" }),
       });
       return;
     }
@@ -279,4 +292,51 @@ test("join form: cooler-active pair refuses pre-dialog with the shared copy", as
   ).toBeVisible({ timeout: 15000 });
   await expect(page.getByRole("dialog")).toHaveCount(0);
   expect(state.postCount).toBe(0);
+});
+
+test("join form: returning applicant rejoins through the registry dialog", async ({
+  page,
+}) => {
+  const state = await setupJoinFormMocks(page, {
+    memberships: [],
+    history: [
+      {
+        agency_id: 9,
+        agency_name: "Probe Agency",
+        action: "left",
+        timestamp: "2026-01-01T00:00:00Z",
+        reason: null,
+      },
+    ],
+  });
+
+  await page.goto(`${BASE_URL}/agencies/${AGENCY_ID}/join`);
+  await expect(page.getByText("Returning applicant")).toBeVisible();
+
+  // Item 5 migration: no inline note — the message lives in the dialog.
+  await expect(page.getByPlaceholder("Add any context you want this agency to review.")).toHaveCount(0);
+  const rejoinButton = page.getByRole("button", { name: "Request to Rejoin" });
+  await expect(rejoinButton).toBeVisible();
+  await rejoinButton.click();
+
+  const dialog = page.getByRole("dialog");
+  await expect(dialog).toBeVisible();
+  await expect(dialog.getByText("Step 1 of 2")).toBeVisible();
+  await dialog.getByLabel("Message").fill("I would like to rejoin Probe Agency.");
+  await dialog.getByRole("button", { name: "Proceed" }).click();
+  await expect(dialog.getByText("Step 2 of 2")).toBeVisible();
+
+  const [fired] = await Promise.all([
+    page.waitForRequest(`**/api/v1/agencies/${AGENCY_ID}/review-requests`),
+    dialog.getByRole("button", { name: "Send request" }).click(),
+  ]);
+
+  expect(fired.method()).toBe("POST");
+  expect(state.reviewCount).toBe(1);
+  expect((state.reviewBody as Record<string, unknown>)?.message).toBe(
+    "I would like to rejoin Probe Agency.",
+  );
+  await expect(
+    page.getByRole("heading", { name: "Review request submitted" }),
+  ).toBeVisible();
 });

@@ -2,9 +2,9 @@
 
 import type { Agent, UserProfile } from "@/types";
 import { Card, CardBody } from "@/components";
-import { useAgencyProfile } from "@/features/agencies/hooks";
 import { AgencyBadge } from "@/features/agencies/components";
 import { TimelineHeader } from "@/features/agencies/components/MembershipHistoryList";
+import { resolveAgentDisplayName } from "@/features/agents/lib/agentDisplayName";
 import { isVerifiedUserProfile } from "@/features/agents/lib/verification";
 
 interface AgentProfileHeaderProps {
@@ -13,11 +13,7 @@ interface AgentProfileHeaderProps {
 }
 
 export function AgentProfileHeader({ agent, user }: AgentProfileHeaderProps) {
-  const agencyQuery = useAgencyProfile(agent.agency_id ?? "");
-  const fullName =
-    [user?.first_name, user?.last_name].filter(Boolean).join(" ").trim() ||
-    agent.company_name ||
-    "Listing agent";
+  const fullName = resolveAgentDisplayName(agent, user);
 
   return (
     <Card>
@@ -26,8 +22,9 @@ export function AgentProfileHeader({ agent, user }: AgentProfileHeaderProps) {
           entity="person"
           layout="hero"
           name={fullName}
+          avatarUrl={agent.profile_image_url}
           personVerified={isVerifiedUserProfile(user)}
-          qualifiers={[agent.specialization ?? "Real estate agent"]}
+          qualifiers={agent.specialization ? [agent.specialization] : []}
         />
 
         {agent.bio ? (
@@ -81,16 +78,14 @@ export function AgentProfileHeader({ agent, user }: AgentProfileHeaderProps) {
 
         <div className="flex flex-wrap items-center gap-3">
           {/* Active-agency badges (lead ruling: relationships, not role
-              words). Single-affiliation fallback until the profile
-              endpoint serves active memberships (backend question open):
-              then this maps the served list. */}
-          {agent.agency_id
-            ? [{ agency_id: agent.agency_id, name: agencyQuery.data?.name ?? "View affiliated agency" }].map(
-                (agency) => (
-                  <AgencyBadge key={agency.agency_id} agencyId={agency.agency_id} name={agency.name} />
-                ),
-              )
-            : null}
+              words). Served membership list, Rule 14 source. */}
+          {(agent.active_memberships ?? []).map((membership) => (
+            <AgencyBadge
+              key={membership.membership_id}
+              agencyId={membership.agency_id}
+              name={membership.agency_name}
+            />
+          ))}
           {agent.website ? (
             <a
               href={agent.website}

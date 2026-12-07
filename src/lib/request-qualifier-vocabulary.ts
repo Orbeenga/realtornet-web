@@ -164,13 +164,67 @@ export function standingSentenceFor(
     : `${seeker} is currently ${standing.standing}.`;
 }
 
+/** A live route for the pair, resolved by resolveOpenPairItem: a fresh
+    pending invitation or application, or an undecided reactivation.
+    `awaitingViewer` marks the viewer as the decider (offers and fresh
+    pendings for seekers; requests and fresh pendings for agencies);
+    otherwise the counterparty holds it. */
+export interface OpenPairItem {
+  kind: "invitation" | "application" | "reactivation";
+  record: "invitation" | "application";
+  awaitingViewer: boolean;
+}
+
 /** Standing-gated suggestion (CTA vocabulary, terminal/buttonless
     surfaces only): only actions the server permits for the standing.
-    Active, blocked, and unknown suggest nothing. */
+    Active, blocked, and unknown suggest nothing. When the pair holds a
+    live route, the guide names it instead of the standing default —
+    the in-flight item is hotter than any standing route (ruling: guide
+    with truth, never a stale "apply any time"). Gates omit the item
+    (no pair context there) and keep standing-only copy. */
 export function standingSuggestionFor(
   standing: LiveStanding,
   viewerIsApplicant: boolean,
+  options?: {
+    agencyName?: string | null;
+    seekerName?: string | null;
+    openItem?: OpenPairItem | null;
+  },
 ): string | null {
+  const openItem = options?.openItem ?? null;
+  // Guide replaces the standing default only where a default exists
+  // (none/inactive/revoked/left/suspended below) — active, blocked, and
+  // unknown stay silent exactly as today.
+  const suggestsToday =
+    standing.kind === "none" ||
+    (standing.kind === "known" &&
+      (standing.standing === "inactive" ||
+        standing.standing === "revoked" ||
+        standing.standing === "left" ||
+        standing.standing === "suspended"));
+  if (openItem != null && suggestsToday) {
+    const agency = options?.agencyName ?? "the agency";
+    const seeker = options?.seekerName ?? "This seeker";
+    const noun = openItem.record === "invitation" ? "invitation" : "application";
+    if (openItem.kind === "invitation") {
+      return viewerIsApplicant
+        ? `You have a pending invitation from ${agency}. Find it in the Pending tab.`
+        : `${seeker} has a pending invitation awaiting your decision.`;
+    }
+    if (openItem.kind === "application") {
+      return viewerIsApplicant
+        ? `You have a pending application with ${agency}. Find it in the Pending tab.`
+        : `${seeker} has a pending application awaiting your decision.`;
+    }
+    if (viewerIsApplicant) {
+      return openItem.awaitingViewer
+        ? `You have a pending reactivation from ${agency}. Find it in the Pending tab.`
+        : `Your reactivation request is waiting for ${agency}.`;
+    }
+    return openItem.awaitingViewer
+      ? `${seeker} reactivated their expired ${noun}. Find it in the Review Requests tab.`
+      : `Your reactivation offer is waiting for ${seeker}.`;
+  }
   if (standing.kind !== "known") {
     if (standing.kind === "none") {
       return viewerIsApplicant

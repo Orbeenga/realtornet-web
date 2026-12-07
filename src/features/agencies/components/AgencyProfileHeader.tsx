@@ -17,7 +17,6 @@ import {
 } from "@/features/agencies/hooks";
 import { isVerifiedAgency } from "@/features/agencies/lib/verification";
 import { getStoredJwtRole } from "@/lib/jwt";
-import { notify } from "@/lib/toast";
 import { ApiError } from "@/lib/api/client";
 import { emptyGate1Context } from "@/lib/gate-registry";
 import type { Agency, MyAgencyMembershipResponse } from "@/types";
@@ -42,7 +41,6 @@ function getInitials(name: string) {
 export function AgencyProfileHeader({ agency }: AgencyProfileHeaderProps) {
   const initials = getInitials(agency.name);
   const { user, loading } = useAuth();
-  const [reviewMessage, setReviewMessage] = useState("");
   const [submittedReviewRequest, setSubmittedReviewRequest] = useState(false);
   const role = normalizeAppRole(getStoredJwtRole() ?? user?.user_role);
   const isAgencyApplicantRole = role === "seeker" || role === "agent";
@@ -105,32 +103,36 @@ export function AgencyProfileHeader({ agency }: AgencyProfileHeaderProps) {
     },
   });
 
-  const handleRequestReview = async () => {
-    try {
-      await createReviewRequest.mutateAsync({
-        agencyId: agency.agency_id,
-        payload: { message: reviewMessage.trim() || null },
-      });
-      notify.success("Your request has been submitted.");
-      setSubmittedReviewRequest(true);
-      setReviewMessage("");
-    } catch (error) {
+  // Returning-applicant review requests run through the registry
+  // (reconsideration_request, Profile C): Gate 1, then message dialog,
+  // then POST (item 5 migration, was direct-fire). Message now required
+  // per the shared spec (was an optional inline note); same endpoint,
+  // no origin linkage (unchanged payload shape).
+  const reviewGate = useGatedAction<number>("reconsideration_request", {
+    buildContext: (agencyId) => ({
+      ...emptyGate1Context(user?.user_id ?? null, true),
+      membershipStatus: membershipsQuery.data?.find((m) => m.agency_id === agencyId)?.status ?? null,
+      counterpartyName: agency.name,
+    }),
+    invoke: (agencyId, values) =>
+      createReviewRequest.mutateAsync({ agencyId, payload: { message: values.message } }),
+    title: "Request to Rejoin",
+    successToast: "Your request has been submitted.",
+    errorFallback: "Could not submit review request.",
+    onSuccess: () => setSubmittedReviewRequest(true),
+    mapError: (error) => {
       const detail = error instanceof ApiError ? error.detail : null;
       const text = typeof detail === "string" ? detail.toLowerCase() : "";
-
       if (
         error instanceof ApiError &&
         error.status === 409 &&
         (text.includes("pending") || text.includes("already"))
       ) {
-        notify.info("Review request already submitted - waiting for agency response.");
-        setSubmittedReviewRequest(true);
-        return;
+        return "Review request already submitted - waiting for agency response.";
       }
-
-      notify.error("Could not submit review request.");
-    }
-  };
+      return null;
+    },
+  });
 
   const cta = (() => {
     if (loading || shouldResolveAuthenticatedCta) {
@@ -196,18 +198,11 @@ export function AgencyProfileHeader({ agency }: AgencyProfileHeaderProps) {
               {latestHistory.reason}
             </p>
           ) : null}
-          <textarea
-            rows={3}
-            className="min-h-20 w-full rounded-md border border-input bg-transparent px-3 py-2 text-sm shadow-xs outline-none transition-[color,box-shadow] focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50"
-            placeholder="Optional note for the agency owner"
-            value={reviewMessage}
-            onChange={(event) => setReviewMessage(event.target.value)}
-          />
           <Button
             type="button"
             size="sm"
             loading={createReviewRequest.isPending}
-            onClick={() => void handleRequestReview()}
+            onClick={() => reviewGate.attempt(agency.agency_id)}
           >
             Request to Rejoin
           </Button>
@@ -313,6 +308,7 @@ export function AgencyProfileHeader({ agency }: AgencyProfileHeaderProps) {
       </Card>
 
       <ConfirmDestructiveDialog {...leaveGate.dialogProps} tokens={{}} />
+      <ConfirmDestructiveDialog {...reviewGate.dialogProps} tokens={{}} />
     </>
   );
 }

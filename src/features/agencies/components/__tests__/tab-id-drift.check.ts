@@ -82,6 +82,7 @@ const UNIONS: Array<{ file: string; source: string; marker: RegExp; expected: st
       "reviewRequests",
       "agents",
       "inactive",
+      "unblocked",
       "invitations",
       "suspended",
       "leftCancelled",
@@ -157,6 +158,7 @@ const TAXONOMY: Record<string, string> = {
   T39: "blocked",
   T40: "history",
   T41: "agencies",
+  T42: "unblocked",
 };
 
 const taxonomyPath = join(

@@ -106,6 +106,7 @@ import {
   resolveJoinExpiredPairResolution,
   resolveMembershipDecisionToast,
   resolveMembershipStandingAmbient,
+  resolveOpenPairItem,
   resolvePairWinScan,
   resolveRowAmbientResolution,
   type ApprovalOriginRow,
@@ -133,7 +134,7 @@ const inviteSchema = z.object({
 });
 
 type InviteFormValues = z.infer<typeof inviteSchema>;
-type AgencyOwnerTab = "joinRequests" | "reviewRequests" | "agents" | "inactive" | "invitations" | "suspended" | "leftCancelled" | "revoked" | "blocked" | "history";
+type AgencyOwnerTab = "joinRequests" | "reviewRequests" | "agents" | "inactive" | "unblocked" | "invitations" | "suspended" | "leftCancelled" | "revoked" | "blocked" | "history";
 type MembershipDecisionAction = "suspend" | "revoke" | "block" | "unblock";
 
 /* Registry seed for review-queue decisions. sourceType is non-nullable here:
@@ -166,6 +167,7 @@ const AGENCY_OWNER_TABS: Array<{ value: AgencyOwnerTab; label: string }> = [
   { value: "reviewRequests", label: "Review requests" },
   { value: "agents", label: "Agent roster" },
   { value: "inactive", label: "Inactive" },
+  { value: "unblocked", label: "Unblocked" },
   { value: "invitations", label: "Invitations" },
   { value: "suspended", label: "Suspended" },
   { value: "leftCancelled", label: "Left" },
@@ -969,15 +971,14 @@ export function AgencyMembersClient() {
   // Roster lifecycle decisions run through gates (U-052 step 3 + unblock
   // migration) — no bespoke handler. Restore deleted per U.9.3.
 
-  const handleReactivateInvitation = async (invitationId: number) => {
-    try {
-      await reactivateInvitation.mutateAsync(invitationId);
-      notify.success("Reactivation requested — awaiting invitee response.");
-    } catch (error) {
-      const detail = error instanceof ApiError ? error.detail : null;
-      notify.error(typeof detail === "string" ? detail : "Could not reactivate invitation.");
-    }
-  };
+  // Agency offer direction (item 5): confirm-only dialog (was direct-fire).
+  const offerInvitationReactivationGate = useGatedAction<number>("invitation_reactivation_offer", {
+    buildContext: () => emptyGate1Context(user?.user_id ?? null),
+    invoke: (invitationId) => reactivateInvitation.mutateAsync(invitationId),
+    title: "Reactivate invitation",
+    successToast: "Reactivation requested — awaiting invitee response.",
+    errorFallback: "Could not reactivate invitation.",
+  });
 
   // Registry Profile C, confirm-only variant (U-050): Expired reactivation
   // takes NO message (time-driven) — Gate 1, then the dialog only confirms.
@@ -1059,6 +1060,45 @@ export function AgencyMembersClient() {
 
   const joinRequests = joinRequestsQuery.data ?? [];
   const agents = agentsQuery.data ?? [];
+  /* Open-pair guide lives HERE ONLY (one derivation, item 3): for a user,
+     the pair's live route (fresh pending or undecided reactivation) or
+     null. Member-history batches plus the invitation event batches bound
+     rejection attribution to this pair; cards pass the result into the
+     combiner, whose suggestion slot guides to it. Batch-gated feeds load
+     with their tabs — an unloadable rejection reads open until its tab
+     loads (transient, self-correcting; the skeleton holds cover first
+     paint for each card's own batch). */
+  const openItemForUser = (userId: number | null) => {
+    if (userId == null) return null;
+    const pairInvitations = invitations.filter((i) => i.invited_user_id === userId);
+    return resolveOpenPairItem({
+      invitations: pairInvitations,
+      joinRequests: joinRequests.filter((r) => r.user_id === userId),
+      downstream: [
+        ...[
+          approvedHistoryQueries,
+          revokedHistoryQueries,
+          leftHistoryQueries,
+          suspendedHistoryQueries,
+          blockedHistoryQueries,
+          rejectedHistoryQueries,
+          cancelledJoinHistoryQueries,
+          expiredJoinHistoryQueries,
+          acceptedHistoryQueries,
+          expiredMemberHistoryQueries,
+          withdrawnMemberHistoryQueries,
+          rejectedMemberHistoryQueries,
+        ]
+          .flatMap((batch) => batch.flatMap((query) => query.data ?? []))
+          .filter((e) => e.user_id == null || e.user_id === userId),
+        ...pairInvitations.flatMap((i) => [
+          ...(expiredInvitationEventsById.get(i.invitation_id) ?? []),
+          ...(withdrawnInvitationEventsById.get(i.invitation_id) ?? []),
+        ]),
+      ],
+      viewerIsApplicant: false,
+    });
+  };
   // Dashboard agency name for ambient sentences (one derivation, every
   // pair card): person-entity headers never show it, so none/left
   // standings would otherwise read the generic "the agency". Falls back
@@ -1090,7 +1130,10 @@ export function AgencyMembersClient() {
           // is intentionally NOT repeated here — the history events carry it, and
           // an acceptance/restore carries a message, not a "Decision reason".
           // Phone and specialization stay out: roster-only lines (the roster
-          // tab builds its own headers with them).
+          // tab builds its own headers with them). Dormant leads: the one
+          // activity flag, so dormant members read dormant on every card
+          // (decision A; the Inactive tab itself needs no marker).
+          ...(isRosterDormant(a) ? ["Dormant"] : []),
           ...(a.years_experience != null ? [`${a.years_experience} years experience`] : []),
           ...(a.license_number ? [`License ${a.license_number}`] : []),
           `${a.listing_count} active listing${a.listing_count !== 1 ? "s" : ""}.`,
@@ -1125,9 +1168,9 @@ export function AgencyMembersClient() {
   const expiredCycleGroups = groupAgencyRequestCycles(joinRequests, "expired-history");
   const reviewRequests = reviewRequestsQuery.data ?? [];
   const reviewRequestGroups = groupAgencyReviewRequests(reviewRequests);
-  // Inactive tab's two meanings (labeled in the tab body): dormant actives
-  // (no login for 90+ days) plus status-inactive memberships (ended after
-  // unblock, with no other agency home). The badge counts the union.
+  // Dormant actives (no login for 90+ days) render on the Inactive tab;
+  // status-inactive memberships (ended after unblock) render on their own
+  // Unblocked tab (decision A: separate tabs, separate meanings).
   const dormantAgents = agents.filter(isRosterDormant);
   const endedAgents = agents.filter((a) => a.membership_status === "inactive");
   const tabCounts: Record<AgencyOwnerTab, number | undefined> = {
@@ -1138,7 +1181,8 @@ export function AgencyMembersClient() {
     joinRequests: countDistinctEntities(pendingJoinRows.map(r => r.user_id)),
     reviewRequests: reviewRequestGroups.length,
     agents: agentsQuery.isSuccess ? agents.filter(a => a.membership_status === "active").length : undefined,
-    inactive: agentsQuery.isSuccess ? dormantAgents.length + endedAgents.length : undefined,
+    inactive: agentsQuery.isSuccess ? dormantAgents.length : undefined,
+    unblocked: agentsQuery.isSuccess ? endedAgents.length : undefined,
     invitations: withdrawnFeedsReady
       ? countDistinctEntities(
           [pendingInvitationGroups, acceptedInvitationGroups, rejectedInvitationGroups, expiredInvitationGroups, visibleWithdrawnInvitationGroups].flatMap((groups) =>
@@ -1347,6 +1391,7 @@ export function AgencyMembersClient() {
                             }),
                             viewerIsApplicant: false,
                             seekerName: member?.displayName ?? group.seekerName,
+                            openItem: openItemForUser(group.userId),
                           });
                           return ambientPendingJoinApproved ? (
                             <PairAmbientSkeleton size="xs" />
@@ -1455,6 +1500,7 @@ export function AgencyMembersClient() {
                             tabContent: cumulative.hasReturningAppealRejection
                               ? resolvePairAmbient({ kind: "terminal", viewerIsApplicant: false })
                               : null,
+                            openItem: openItemForUser(group.userId),
                           });
                           return ambientPendingJoinRejected ? (
                             <PairAmbientSkeleton size="xs" />
@@ -1565,6 +1611,7 @@ export function AgencyMembersClient() {
                         viewerIsApplicant: false,
                         seekerName: member?.displayName ?? group.seekerName,
                         agencyName: dashboardAgencyName,
+                        openItem: openItemForUser(group.userId),
                       });
                       return (
                       <div key={group.userId} className="rounded-lg border border-border p-4">
@@ -1697,6 +1744,7 @@ export function AgencyMembersClient() {
                               cooldownDate,
                               standing,
                             }),
+                            openItem: openItemForUser(group.userId),
                           });
                           return ambientPendingJoinCancelled ? (
                             <PairAmbientSkeleton size="xs" />
@@ -1820,7 +1868,7 @@ export function AgencyMembersClient() {
                             Accept
                           </Button>
                           {primaryRequest.actor_id !== user?.user_id ? (
-                            <Button type="button" size="sm" variant="secondary"
+                            <Button type="button" size="sm" variant="destructive"
                               loading={declineReview.isPending && declineReview.variables?.requestId === primaryRequest.id}
                               onClick={() => attemptReviewDecision("decline", primaryRequest, group.requesterName)}
                             >
@@ -1870,7 +1918,7 @@ export function AgencyMembersClient() {
                                       Accept
                                     </Button>
                                     {req.actor_id !== user?.user_id ? (
-                                      <Button type="button" size="sm" variant="secondary"
+                                      <Button type="button" size="sm" variant="destructive"
                                         loading={declineReview.isPending && declineReview.variables?.requestId === req.id}
                                         onClick={() => attemptReviewDecision("decline", req, group.requesterName)}
                                       >
@@ -1930,6 +1978,7 @@ export function AgencyMembersClient() {
                           lastSeen={agent.last_login ? fmtTimeAgo(agent.last_login) : "Never logged in"}
                           href={resolvePersonProfileHref(agent.profile_id)}
                           qualifiers={[
+                            ...(isRosterDormant(agent) ? ["Dormant"] : []),
                             ...(agent.specialization ? [agent.specialization] : []),
                             ...(agent.years_experience != null ? [`${agent.years_experience} years experience`] : []),
                             ...(agent.license_number ? [`License ${agent.license_number}`] : []),
@@ -1994,7 +2043,7 @@ export function AgencyMembersClient() {
                         {agent.is_agency_owner || agent.user_id === user?.user_id ? null : (
                           <>
                             {agent.membership_status === "active" ? (
-                              <Button type="button" size="sm" variant="secondary"
+                              <Button type="button" size="sm" variant="destructive"
                                 loading={suspendMembership.isPending && suspendMembership.variables?.membershipId === agent.membership_id}
                                 onClick={() =>
                                   suspendGate.attempt({
@@ -2007,7 +2056,7 @@ export function AgencyMembersClient() {
                               </Button>
                             ) : null}
                             {agent.membership_status === "active" ? (
-                              <Button type="button" size="sm" variant="secondary"
+                              <Button type="button" size="sm" variant="destructive"
                                 loading={revokeMembership.isPending && revokeMembership.variables?.membershipId === agent.membership_id}
                                 onClick={() =>
                                   revokeGate.attempt({
@@ -2053,7 +2102,7 @@ export function AgencyMembersClient() {
             <div>
               <h2 className="text-xl font-semibold text-gray-900 dark:text-white">Inactive agents</h2>
               <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">
-                Members with no recent activity, and memberships that ended after unblock.
+                Active members whose last login was more than 90 days ago.
               </p>
             </div>
             {agentsQuery.isLoading ? <AgencyOwnerRosterSkeleton /> : null}
@@ -2064,75 +2113,84 @@ export function AgencyMembersClient() {
               />
             ) : null}
             {!agentsQuery.isLoading && !agentsQuery.isError && tabCounts.inactive === 0 ? (
-              <EmptyState title="No inactive members" description="No dormant members and no ended memberships." />
+              <EmptyState title="No inactive agents" description="All active agents have logged in within the last 90 days." />
             ) : null}
-            {!agentsQuery.isLoading && dormantAgents.length > 0 ? (
-              <section aria-label="Dormant members" className="space-y-2">
-                <div>
-                  <h3 className="text-sm font-semibold text-gray-900 dark:text-white">Dormant</h3>
-                  <p className="text-xs text-gray-500 dark:text-gray-400">
-                    Active members whose last login was more than 90 days ago.
-                  </p>
-                </div>
-                <div className="divide-y divide-border">
-                  {dormantAgents.map((agent) => (
-                    <div key={agent.membership_id} className="space-y-4 py-4">
-                      <div className="flex flex-col justify-between gap-4 xl:flex-row xl:items-start">
-                        <div className="min-w-0 flex-1">
-                          <TimelineHeader
-                            entity="person"
-                            avatarUrl={agent.profile_image_url}
-                            name={agent.display_name || agent.company_name || "Listing agent"}
-                            role={agent.user_role}
-                            email={agent.email}
-                            lastSeen={agent.last_login ? fmtTimeAgo(agent.last_login) : "Never logged in"}
-                            href={resolvePersonProfileHref(agent.profile_id)}
-                            qualifiers={[
-                              `${agent.listing_count} active listing${agent.listing_count !== 1 ? "s" : ""}.`,
-                            ]}
-                          />
-                        </div>
+            {!agentsQuery.isLoading && tabCounts.inactive != null && tabCounts.inactive > 0 ? (
+              <div className="divide-y divide-border">
+                {dormantAgents.map((agent) => (
+                  <div key={agent.membership_id} className="space-y-4 py-4">
+                    <div className="flex flex-col justify-between gap-4 xl:flex-row xl:items-start">
+                      <div className="min-w-0 flex-1">
+                        <TimelineHeader
+                          entity="person"
+                          avatarUrl={agent.profile_image_url}
+                          name={agent.display_name || agent.company_name || "Listing agent"}
+                          role={agent.user_role}
+                          email={agent.email}
+                          lastSeen={agent.last_login ? fmtTimeAgo(agent.last_login) : "Never logged in"}
+                          href={resolvePersonProfileHref(agent.profile_id)}
+                          qualifiers={[
+                            `${agent.listing_count} active listing${agent.listing_count !== 1 ? "s" : ""}.`,
+                          ]}
+                        />
                       </div>
                     </div>
-                  ))}
-                </div>
-              </section>
-            ) : null}
-            {!agentsQuery.isLoading && endedAgents.length > 0 ? (
-              <section aria-label="Ended memberships" className="space-y-2">
-                <div>
-                  <h3 className="text-sm font-semibold text-gray-900 dark:text-white">Membership ended</h3>
-                  <p className="text-xs text-gray-500 dark:text-gray-400">
-                    Memberships that ended after unblock — visible here for awareness.
-                  </p>
-                </div>
-                <div className="divide-y divide-border">
-                  {endedAgents.map((agent) => (
-                    <div key={agent.membership_id} className="space-y-4 py-4">
-                      <div className="flex flex-col justify-between gap-4 xl:flex-row xl:items-start">
-                        <div className="min-w-0 flex-1">
-                          <TimelineHeader
-                            entity="person"
-                            avatarUrl={agent.profile_image_url}
-                            name={agent.display_name || agent.company_name || "Listing agent"}
-                            role={agent.user_role}
-                            status={formatMembershipStatus(agent.membership_status)}
-                            email={agent.email}
-                            lastSeen={agent.last_login ? fmtTimeAgo(agent.last_login) : "Never logged in"}
-                            href={resolvePersonProfileHref(agent.profile_id)}
-                            qualifiers={[
-                              `${agent.listing_count} active listing${agent.listing_count !== 1 ? "s" : ""}.`,
-                            ]}
-                          />
-                        </div>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              </section>
+                  </div>
+                ))}
+              </div>
             ) : null}
             <p className="text-xs text-gray-400 dark:text-gray-500">
-              This tab is for awareness only. Dormant agents return by logging in; ended memberships resolve through review requests.
+              This tab is for awareness only. Agent reactivation requires the agent to log in again.
+            </p>
+          </CardBody>
+        </Card>
+      ) : null}
+      {activeTab === "unblocked" ? (
+        <Card>
+          <CardBody className="space-y-4">
+            <div>
+              <h2 className="text-xl font-semibold text-gray-900 dark:text-white">Unblocked members</h2>
+              <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">
+                Members the agency unblocked. Their membership has ended; they can request a review.
+              </p>
+            </div>
+            {agentsQuery.isLoading ? <AgencyOwnerRosterSkeleton /> : null}
+            {agentsQuery.isError ? (
+              <ErrorState
+                title="Could not load agents" message="There was a problem loading your agency roster."
+                onRetry={() => { void agentsQuery.refetch(); }}
+              />
+            ) : null}
+            {!agentsQuery.isLoading && !agentsQuery.isError && tabCounts.unblocked === 0 ? (
+              <EmptyState title="No unblocked members" description="Nobody is waiting after unblock." />
+            ) : null}
+            {!agentsQuery.isLoading && tabCounts.unblocked != null && tabCounts.unblocked > 0 ? (
+              <div className="divide-y divide-border">
+                {endedAgents.map((agent) => (
+                  <div key={agent.membership_id} className="space-y-4 py-4">
+                    <div className="flex flex-col justify-between gap-4 xl:flex-row xl:items-start">
+                      <div className="min-w-0 flex-1">
+                        <TimelineHeader
+                          entity="person"
+                          avatarUrl={agent.profile_image_url}
+                          name={agent.display_name || agent.company_name || "Listing agent"}
+                          role={agent.user_role}
+                          status={formatMembershipStatus(agent.membership_status)}
+                          email={agent.email}
+                          lastSeen={agent.last_login ? fmtTimeAgo(agent.last_login) : "Never logged in"}
+                          href={resolvePersonProfileHref(agent.profile_id)}
+                          qualifiers={[
+                            `${agent.listing_count} active listing${agent.listing_count !== 1 ? "s" : ""}.`,
+                          ]}
+                        />
+                      </div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            ) : null}
+            <p className="text-xs text-gray-400 dark:text-gray-500">
+              This tab is for awareness only. Review requests from these members appear under Review requests.
             </p>
           </CardBody>
         </Card>
@@ -2220,7 +2278,7 @@ export function AgencyMembersClient() {
                             <Button
                               type="button"
                               size="sm"
-                              variant="secondary"
+                              variant="destructive"
                               loading={withdrawInvitation.isPending && withdrawInvitation.variables === invitation.invitation_id}
                               onClick={() => withdrawGate.attempt(invitation.invitation_id)}
                             >
@@ -2281,6 +2339,7 @@ export function AgencyMembersClient() {
                       seekerName: member?.displayName ?? group.inviteeName,
                       agencyName: dashboardAgencyName,
                       membershipPath: "accepted-invitation",
+                      openItem: openItemForUser(group.userId),
                     });
                     return (
                     <div key={group.key} className="rounded-lg border border-border p-3 text-sm">
@@ -2366,6 +2425,7 @@ export function AgencyMembersClient() {
                       viewerIsApplicant: false,
                       seekerName,
                       agencyName: dashboardAgencyName,
+                      openItem: openItemForUser(group.userId),
                     });
                     return (
                       <div key={group.key} className="rounded-lg border border-border p-3 text-sm">
@@ -2487,6 +2547,7 @@ export function AgencyMembersClient() {
                       viewerIsApplicant: false,
                       seekerName,
                       agencyName: dashboardAgencyName,
+                      openItem: openItemForUser(group.userId),
                     });
                     return (
                     <div key={group.key} className="rounded-lg border border-border p-3 text-sm">
@@ -2517,7 +2578,7 @@ export function AgencyMembersClient() {
                               reactivateInvitation.isPending &&
                               reactivateInvitation.variables === resolved.row.invitation.invitation_id
                             }
-                            onClick={() => void handleReactivateInvitation(resolved.row.invitation.invitation_id)}
+                            onClick={() => offerInvitationReactivationGate.attempt(resolved.row.invitation.invitation_id)}
                           >
                             Reactivate Invitation
                           </Button>
@@ -2615,10 +2676,11 @@ export function AgencyMembersClient() {
                       viewerIsApplicant: false,
                       seekerName,
                       agencyName: dashboardAgencyName,
+                      openItem: openItemForUser(group.userId),
                     });
                     return (
                     <div key={group.key} className="rounded-lg border border-border p-3 text-sm">
-                      <TimelineHeader entity="person" name={member?.displayName ?? group.inviteeName} email={member?.email ?? group.inviteeEmail ?? undefined} avatarUrl={member?.avatarUrl} role={member?.role} status={member?.status} lastSeen={member?.lastSeen} qualifiers={resolveInviteeHeaderQualifiers(historyMemberById, group.userId)} eventCount={rowTotal} applicationStatus="withdrawn" href={resolvePersonProfileHref(member?.profileId)} />
+                      <TimelineHeader entity="person" name={member?.displayName ?? group.inviteeName} email={member?.email ?? group.inviteeEmail ?? undefined} avatarUrl={member?.avatarUrl} role={member?.role} status={member?.status} lastSeen={member?.lastSeen} qualifiers={resolveInviteeHeaderQualifiers(historyMemberById, group.userId)} eventCount={rowTotal} applicationStatus="withdrawn" />
                       {ambientPendingInvitationWithdrawn ? (
                       <PairAmbientSkeleton size="xs" />
                       ) : ambient != null ? (
@@ -3059,6 +3121,21 @@ export function AgencyMembersClient() {
       />
 
       {/* Registry-driven plain confirms (U-052 step 4). */}
+      <ConfirmDestructiveDialog
+        {...offerInvitationReactivationGate.dialogProps}
+        tokens={
+          offerInvitationReactivationGate.seed === null
+            ? {}
+            : {
+                name:
+                  invitations.find((i) => i.invitation_id === offerInvitationReactivationGate.seed)
+                    ?.invitee_display_name ??
+                  invitations.find((i) => i.invitation_id === offerInvitationReactivationGate.seed)
+                    ?.email ??
+                  "this invitee",
+              }
+        }
+      />
       <ConfirmDestructiveDialog
         {...withdrawGate.dialogProps}
         tokens={
