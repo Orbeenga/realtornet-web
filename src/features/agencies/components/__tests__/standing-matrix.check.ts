@@ -383,6 +383,97 @@ assert(
   "yield: cross-kind guides still fire (different live route)",
 );
 
+// 10b. Invitation-expired route kinds: the narration arms (an
+//     outstanding request) carry the reactivation route, so the
+//     combiner yields the same-kind guide instead of restating the
+//     pending state; the initial arm names no pending route and
+//     carries none, so a live route on another row still guides.
+const INV_OFFERED_AGENCY = resolvePairAmbient({
+  kind: "invitation-expired",
+  viewerIsApplicant: false,
+  inviteeName: "Zed",
+  invitationStatus: "expired",
+  requestedAt: "2026-12-01T10:00:00Z",
+  requestedBy: 3,
+  inviteeId: 7,
+});
+assert(
+  INV_OFFERED_AGENCY?.routeKind === "reactivation",
+  "yield: invitation-expired offer scans carry the reactivation route",
+);
+const INV_OFFERED_COMBINED = composeRecordAmbient({
+  scanned: INV_OFFERED_AGENCY,
+  standing: NONE,
+  viewerIsApplicant: false,
+  agencyName: "Beta",
+  seekerName: "Zed",
+  openItem: { kind: "reactivation", record: "invitation", awaitingViewer: false },
+});
+assert(
+  INV_OFFERED_COMBINED?.text ===
+    "Request is pending a response from Zed. Zed has no membership with Beta.",
+  "yield: invitation offer card renders scan plus standing only (no third line)",
+);
+const INV_REQUESTED_AGENCY = resolvePairAmbient({
+  kind: "invitation-expired",
+  viewerIsApplicant: false,
+  inviteeName: "Zed",
+  invitationStatus: "expired",
+  requestedAt: "2026-12-01T10:00:00Z",
+  requestedBy: 7,
+  inviteeId: 7,
+});
+assert(
+  INV_REQUESTED_AGENCY?.routeKind === "reactivation" &&
+    composeRecordAmbient({
+      scanned: INV_REQUESTED_AGENCY,
+      standing: NONE,
+      viewerIsApplicant: false,
+      agencyName: "Beta",
+      seekerName: "Zed",
+      openItem: { kind: "reactivation", record: "invitation", awaitingViewer: true },
+    })?.text ===
+      "Zed has requested to reactivate their expired invitation. Respond to it in Review Requests. Zed has no membership with Beta.",
+  "yield: agency requested card renders scan plus standing only (no third line)",
+);
+const INV_REQUESTED_SEEKER = resolvePairAmbient({
+  kind: "invitation-expired",
+  viewerIsApplicant: true,
+  agencyName: "Beta",
+  requestedAt: "2026-12-01T10:00:00Z",
+  requestedBy: 7,
+  inviteeId: 7,
+});
+assert(
+  INV_REQUESTED_SEEKER?.routeKind === "reactivation" &&
+    composeRecordAmbient({
+      scanned: INV_REQUESTED_SEEKER,
+      standing: NONE,
+      viewerIsApplicant: true,
+      agencyName: "Beta",
+      openItem: { kind: "reactivation", record: "invitation", awaitingViewer: false },
+    })?.text === "Your request is pending a response from Beta. You have no membership with Beta.",
+  "yield: seeker requested card renders scan plus standing only (no third line)",
+);
+const INV_INITIAL_AGENCY = resolvePairAmbient({
+  kind: "invitation-expired",
+  viewerIsApplicant: false,
+  inviteeName: "Zed",
+  invitationStatus: "expired",
+});
+assert(
+  INV_INITIAL_AGENCY?.routeKind === undefined &&
+    composeRecordAmbient({
+      scanned: INV_INITIAL_AGENCY,
+      standing: NONE,
+      viewerIsApplicant: false,
+      agencyName: "Beta",
+      seekerName: "Zed",
+      openItem: { kind: "invitation", record: "invitation", awaitingViewer: false },
+    })?.text?.endsWith("Zed has a pending invitation awaiting your decision.") === true,
+  "yield: initial arm carries no route, so a live route elsewhere still guides",
+);
+
 // 11. Dual-live convergence guidance (item 7 allow-and-converge): an
 // undecided reactivation plus a live application renders the
 // convergence sentence instead of the guide. Direction (seeker request
