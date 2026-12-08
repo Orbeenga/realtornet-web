@@ -482,7 +482,7 @@ assert(
 /* ------------------------------------------------------------------ */
 
 const specs = Object.values(GATE_REGISTRY);
-assert(specs.length === 33, `registry holds 33 actions (found ${specs.length})`);
+assert(specs.length === 34, `registry holds 34 actions (found ${specs.length})`);
 
 const stepIds = (spec: (typeof specs)[number]) => spec.steps.map((s) => s.id).join(",");
 const SEVERE = new Set(["block_membership", "revoke_membership", "suspend_membership"]);
@@ -903,12 +903,13 @@ for (const action of [
   "property_image_delete",
   "saved_search_delete",
   "member_nudge",
+  "agency_application",
 ] as GateActionKind[]) {
   assert(migrated.includes(action), `migrated: ${action}`);
 }
 assert(
-  migrated.length === 33,
-  `exactly 33 migrated actions (found ${migrated.length}) — flip flags only at their migration step`,
+  migrated.length === 34,
+  `exactly 34 migrated actions (found ${migrated.length}) — flip flags only at their migration step`,
 );
 for (const spec of specs) {
   if (spec.profile === "C" && spec.dialog && spec.migrated) {
@@ -1327,6 +1328,54 @@ assert(
     applyFormSource.includes("useMyAgencyMemberships") &&
     applyFormSource.includes("actorRole: user?.user_role"),
   "apply form runs the registry Gate-1 with live membership standing and the viewer role",
+);
+/* Agency-application Gate-1 role check: the public intake refuses
+   logged-in admins and owners pre-submit; seekers, agents, and
+   logged-out submitters pass and the server decides (including the
+   owner_email arm). Dialog-less spec — the form owns its UI. */
+{
+  const spec = GATE_REGISTRY.agency_application;
+  const base: Gate1Context = {
+    joinRequests: [],
+    invitations: [],
+    reviewRequests: [],
+    viewerUserId: 1,
+    viewerIsApplicant: true,
+    counterpartyName: "",
+    includeCooldownCheck: false,
+  };
+  assert(
+    runGate1Checks(spec, { ...base, actorRole: "admin" }) ===
+      "Admins cannot apply for an agency." &&
+      runGate1Checks(spec, { ...base, actorRole: "agency_owner" }) ===
+        "Agency owners cannot apply for another agency.",
+    "Gate 1: agency_application refuses admin/owner roles with gate-naming copy",
+  );
+  assert(
+    runGate1Checks(spec, { ...base, actorRole: "seeker" }) === null &&
+      runGate1Checks(spec, { ...base, actorRole: "agent" }) === null &&
+      runGate1Checks(spec, { ...base, actorRole: null }) === null &&
+      runGate1Checks(spec, base) === null,
+    "Gate 1: agency_application passes seekers, agents, and unknown roles",
+  );
+  assert(
+    spec.migrated === true &&
+      spec.dialog === false &&
+      spec.gate1.map((c) => c.id).join(",") === "agency-application-role" &&
+      spec.hooks.includes("useApplyForAgency"),
+    "agency_application runs role-only pre-submit (form-owned UI, no dialog)",
+  );
+}
+// Structural: the registration form actually runs the spec pre-submit.
+const agencyApplicationFormSource = readFileSync(
+  join(process.cwd(), "src", "features", "agencies", "components", "AgencyApplyForm.tsx"),
+  "utf8",
+);
+assert(
+  agencyApplicationFormSource.includes('resolveActionSpec("agency_application")') &&
+    agencyApplicationFormSource.includes("runGate1Checks(") &&
+    agencyApplicationFormSource.includes("actorRole: user?.user_role"),
+  "agency-application form runs the registry Gate-1 with the viewer role",
 );
 /* Resolve-time standing (item 4): approve/accept refuse revoked/suspended/
    blocked pairs pre-dialog, both viewers, with the locked sentence plus

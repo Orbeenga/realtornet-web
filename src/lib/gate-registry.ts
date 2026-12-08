@@ -187,7 +187,8 @@ export type GateActionKind =
   | "property_agency_approve"
   | "property_image_delete"
   | "saved_search_delete"
-  | "member_nudge";
+  | "member_nudge"
+  | "agency_application";
 
 export interface ActionGateSpec {
   action: GateActionKind;
@@ -382,6 +383,20 @@ const reapplyRoleCheck: Gate1Check = {
   run: (ctx) => {
     if (ctx.actorRole === "admin") return "Admins cannot reapply to agencies.";
     if (ctx.actorRole === "agency_owner") return "Agency owners cannot reapply to agencies.";
+    return null;
+  },
+};
+
+/* Agency-application Gate-1 role check: the public intake refuses
+   logged-in admins and owners before anything else — same position
+   as the join/reapply submit guards. Unknown/null roles pass (the
+   server decides, including the anonymous owner_email arm the client
+   cannot resolve). Copy names the gate in plain words. */
+const agencyApplicationRoleCheck: Gate1Check = {
+  id: "agency-application-role",
+  run: (ctx) => {
+    if (ctx.actorRole === "admin") return "Admins cannot apply for an agency.";
+    if (ctx.actorRole === "agency_owner") return "Agency owners cannot apply for another agency.";
     return null;
   },
 };
@@ -828,6 +843,18 @@ export const GATE_REGISTRY: Record<GateActionKind, ActionGateSpec> = {
     dialog: true,
     confirmLabel: "Submit application",
     migrated: true,
+  },
+  agency_application: {
+    action: "agency_application",
+    profile: "C",
+    hooks: ["useApplyForAgency"],
+    endpoint: "POST /api/v1/agencies/apply",
+    gate1: [agencyApplicationRoleCheck],
+    steps: [],
+    dialog: false,
+    confirmLabel: "Submit application",
+    migrated: true,
+    note: "Form owns its UI (no dialog): AgencyApplyForm runs this Gate-1 pre-submit and toasts on block. Role only — owner_email eligibility stays server-side (the client cannot resolve account roles).",
   },
   reconsideration_request: {
     action: "reconsideration_request",
