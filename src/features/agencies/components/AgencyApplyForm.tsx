@@ -7,7 +7,14 @@ import { useForm } from "react-hook-form";
 import { z } from "zod";
 import { Button, Card, CardBody, Input } from "@/components";
 import { useApplyForAgency } from "@/features/agencies/hooks";
+import { useAuth } from "@/features/auth/AuthContext";
 import { ApiError } from "@/lib/api/client";
+import {
+  emptyGate1Context,
+  resolveActionSpec,
+  runGate1Checks,
+} from "@/lib/gate-registry";
+import { notify } from "@/lib/toast";
 
 const agencyApplicationSchema = z.object({
   name: z.string().trim().min(2, "Agency name is required"),
@@ -83,6 +90,7 @@ function getAgencyApplicationErrorMessage(error: ApiError) {
 
 export function AgencyApplyForm() {
   const [submitted, setSubmitted] = useState(false);
+  const { user } = useAuth();
   const applyForAgency = useApplyForAgency();
   const {
     register,
@@ -105,6 +113,18 @@ export function AgencyApplyForm() {
   });
 
   const onSubmit = async (values: AgencyApplicationFormValues) => {
+    // Registry Gate-1 (agency_application): logged-in admins and
+    // owners refuse pre-submit with gate-naming copy; logged-out and
+    // seeker/agent submitters pass and the server decides (including
+    // the owner_email arm the client cannot resolve).
+    const block = runGate1Checks(resolveActionSpec("agency_application"), {
+      ...emptyGate1Context(user?.user_id ?? null, true),
+      actorRole: user?.user_role ?? null,
+    });
+    if (block !== null) {
+      notify.error(block);
+      return;
+    }
     try {
       await applyForAgency.mutateAsync({
         name: values.name.trim(),
