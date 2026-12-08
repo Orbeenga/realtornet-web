@@ -12,6 +12,7 @@ import {
 } from "@/features/agencies/hooks";
 import { useAdminRoleGate } from "@/hooks/useAdminRoleGate";
 import { PairAmbientText } from "@/features/agencies/components/MembershipHistoryList";
+import { ApiError } from "@/lib/api/client";
 import { notify } from "@/lib/toast";
 import type { Agency, AgencyStatus } from "@/types";
 
@@ -125,8 +126,14 @@ export function AdminAgenciesClient() {
       notify.success(`Agency approved. ${emailStatus}`);
       setActiveTab("approved");
       clearDecisionReason(agencyId);
-    } catch {
-      notify.error("Could not approve agency");
+    } catch (error) {
+      // Verbatim backend detail (ownership-eligibility refusals name
+      // their gate); the generic line stays as fallback only.
+      notify.error(
+        error instanceof ApiError && typeof error.detail === "string"
+          ? error.detail
+          : "Could not approve agency",
+      );
     }
   };
 
