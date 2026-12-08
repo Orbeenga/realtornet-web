@@ -12,6 +12,9 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // Local-only probe/backup scripts (gitignored): flat config does
+    // not honor .gitignore, so they would otherwise trip the gate.
+    ".local-backups/**",
   ]),
 ]);
 
