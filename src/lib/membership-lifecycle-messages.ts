@@ -746,7 +746,13 @@ export function resolvePairAmbient(input: PairAmbientInput): PairAmbientResult |
         }
       }
       if (base == null) return null;
-      return { text: base, tone: "caution", routeKind: "invitation" as const };
+      /* Narration arms (an outstanding request) carry the reactivation
+         route, so the combiner yields the same-kind guide instead of
+         restating the pending state. The initial arm names no pending
+         route and carries none, so a live route on another row still
+         guides instead of wrongly yielding. */
+      if (input.requestedAt == null) return { text: base, tone: "caution" };
+      return { text: base, tone: "caution", routeKind: "reactivation" as const };
     }
     case "invitation-withdrawn": {
       if (input.decided || input.reactivatedAt) return null;
