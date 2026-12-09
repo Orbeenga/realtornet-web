@@ -1994,6 +1994,7 @@ export function MyJoinRequestsClient() {
                         agencyName: group.agencyName,
                         tabContent,
                         openItem: openItemForAgency(group.agencyId),
+                        recordTab: "rejected",
                       });
                       return ambientHistoryPending ? (
                         <PairAmbientSkeleton size="sm" />
@@ -2107,6 +2108,7 @@ export function MyJoinRequestsClient() {
                   agencyName: group.agencyName,
                   openItem: openItemForAgency(group.agencyId),
                   dualLiveRoute: dualLiveForAgency(group.agencyId),
+                  recordTab: "expired",
                 });
                 return (
                   <Card key={group.agencyId}>
@@ -2236,6 +2238,7 @@ export function MyJoinRequestsClient() {
                           standing,
                         }),
                         openItem: openItemForAgency(group.agencyId),
+                        recordTab: "cancelled",
                       });
                       return ambientHistoryPending ? (
                         <PairAmbientSkeleton size="sm" />

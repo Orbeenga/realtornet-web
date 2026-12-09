@@ -199,6 +199,11 @@ export function standingSuggestionFor(
        application — the convergence guidance replaces the guide.
        Direction and record drive the copy matrix. */
     dual?: { direction: "request" | "offer"; record: "application" | "invitation" } | null;
+    /* Record-tab context: on request-lifecycle record tabs (cancelled /
+       rejected / expired), the generic apply-any-time default would point
+       past the record's own return path, so record tabs redirect (cancelled)
+       or suppress (rejected / expired) it. Unset everywhere else. */
+    recordTab?: "cancelled" | "rejected" | "expired" | null;
   },
 ): string | null {
   const openItem = options?.openItem ?? null;
@@ -253,6 +258,19 @@ export function standingSuggestionFor(
     guideYielded &&
     (standing.kind === "none" || (standing.kind === "known" && standing.standing === "inactive"))
   ) {
+    return null;
+  }
+  if (
+    options?.recordTab != null &&
+    (standing.kind === "none" || (standing.kind === "known" && standing.standing === "inactive"))
+  ) {
+    if (options.recordTab === "cancelled") {
+      const agency = options?.agencyName ?? "the agency";
+      const seeker = options?.seekerName ?? "This seeker";
+      return viewerIsApplicant
+        ? `You can reapply to ${agency} from the Cancelled tab.`
+        : `${seeker} can reapply from the Cancelled tab.`;
+    }
     return null;
   }
   if (standing.kind !== "known") {
