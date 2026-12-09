@@ -2337,7 +2337,8 @@ export function resolveCumulativeRequestLifecycleTimeline(
       ? sorted.filter(
           (request) =>
             request.status === "cancelled" ||
-            (request.status === "pending" && request.reapplication_message != null),
+            (request.status === "pending" &&
+              (request.reapplication_message != null || request.reapplied_from_request_id != null)),
         )
       : sorted.filter((request) => request.status === "rejected");
 
@@ -2387,10 +2388,11 @@ export function resolveCumulativeRequestLifecycleTimeline(
       reapplication_message: request.reapplication_message ?? null,
       cycle_number: request.cycle_number ?? null,
       reapplied_from_request_id: request.reapplied_from_request_id ?? null,
+      // Lineage marker covers message-less legacy reapplies (same pending row).
       isPendingReapply:
         entity.kind === "cancelled" &&
         request.status === "pending" &&
-        request.reapplication_message != null,
+        (request.reapplication_message != null || request.reapplied_from_request_id != null),
       ...identity,
     });
     // Decision row. Rejected rows record the reason inline (U-026 downstream

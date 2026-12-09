@@ -585,6 +585,37 @@ assert(
   "dual: yielded guides yield to the convergence sentence",
 );
 
+// 12. Record-tab suggestion redirect (cancelled/rejected/expired): on
+//     request-lifecycle record tabs the generic apply-any-time default
+//     would point past the record's own return path. Cancelled redirects
+//     to the reapply pointer; rejected/expired suppress (their tab
+//     content carries the return path). Unset recordTab preserves §3.
+assert(
+  standingSuggestionFor(NONE, true, { agencyName: "Beta", recordTab: "cancelled" }) ===
+    "You can reapply to Beta from the Cancelled tab." &&
+    standingSuggestionFor(NONE, false, { agencyName: "Beta", seekerName: "Zed", recordTab: "cancelled" }) ===
+      "Zed can reapply from the Cancelled tab." &&
+    standingSuggestionFor(INACTIVE, true, { agencyName: "Beta", recordTab: "cancelled" }) ===
+      "You can reapply to Beta from the Cancelled tab." &&
+    standingSuggestionFor(NONE, true, { agencyName: "Beta", recordTab: "rejected" }) === null &&
+    standingSuggestionFor(NONE, true, { agencyName: "Beta", recordTab: "expired" }) === null &&
+    standingSuggestionFor(REVOKED, true, { agencyName: "Beta", recordTab: "cancelled" }) ===
+      "You can request a review from the Revoked tab.",
+  "recordTab: cancelled redirects, rejected/expired suppress, other standings untouched",
+);
+const RECORD_COMBINED = composeRecordAmbient({
+  scanned: null,
+  standing: NONE,
+  viewerIsApplicant: true,
+  agencyName: "Beta",
+  recordTab: "cancelled",
+});
+assert(
+  RECORD_COMBINED?.text ===
+    "You have no membership with Beta. You can reapply to Beta from the Cancelled tab.",
+  "recordTab: combiner emits sentence plus reapply pointer, never the bypass default",
+);
+
 if (failures > 0) {
   console.error(`\n${failures} assertion(s) failed`);
   process.exit(1);

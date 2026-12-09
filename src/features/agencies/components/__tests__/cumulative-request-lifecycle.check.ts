@@ -64,6 +64,19 @@ const reapplyAnchor = cancelled.entries.find(
 );
 assert(reapplyAnchor !== undefined, "pending reapply submission row is annotated isPendingReapply");
 
+// 1b. Message-less legacy reapply: lineage marker alone includes and annotates.
+const legacyReapply = resolveCumulativeRequestLifecycleTimeline(
+  [
+    request({ join_request_id: 5, status: "cancelled", cancel_reason: "Moved on", decided_at: "2026-09-02T10:00:00Z" }),
+    request({ join_request_id: 6, status: "pending", submitted_at: "2026-09-05T10:00:00Z", created_at: "2026-09-05T10:00:00Z", reapplied_from_request_id: 5 }),
+  ],
+  { kind: "cancelled" },
+);
+const legacyAnchor = legacyReapply.entries.find(
+  (e) => e.source_type === "join_request" && (e as { isPendingReapply?: boolean }).isPendingReapply === true,
+);
+assert(legacyAnchor !== undefined, "pending lineage-marked reapply without a message is annotated isPendingReapply");
+
 // 2. Global chronological ascending order across the whole card.
 const timestamps = cancelled.entries.map((e) => new Date(e.timestamp).getTime());
 const ordered = [...timestamps].sort((a, b) => a - b);

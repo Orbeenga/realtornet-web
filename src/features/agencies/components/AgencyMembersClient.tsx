@@ -980,7 +980,7 @@ export function AgencyMembersClient() {
     buildContext: () => emptyGate1Context(user?.user_id ?? null),
     invoke: (invitationId) => reactivateInvitation.mutateAsync(invitationId),
     title: "Reactivate invitation",
-    successToast: "Reactivation requested — awaiting invitee response.",
+    successToast: "Reactivation requested. Awaiting invitee response.",
     errorFallback: "Could not reactivate invitation.",
   });
 
@@ -1021,7 +1021,7 @@ export function AgencyMembersClient() {
     invoke: (requestId) =>
       requestJoinRequestReactivation.mutateAsync({ requestId }),
     title: "Reactivate application",
-    successToast: "Reactivation requested — applicant will be notified.",
+    successToast: "Reactivation requested. Applicant will be notified.",
     errorFallback: "Could not request reactivation.",
   });
 
@@ -1536,6 +1536,7 @@ export function AgencyMembersClient() {
                               ? resolvePairAmbient({ kind: "terminal", viewerIsApplicant: false })
                               : null,
                             openItem: openItemForUser(group.userId),
+                            recordTab: "rejected",
                           });
                           return ambientPendingJoinRejected ? (
                             <PairAmbientSkeleton size="xs" />
@@ -1648,6 +1649,7 @@ export function AgencyMembersClient() {
                         agencyName: dashboardAgencyName,
                         openItem: openItemForUser(group.userId),
                         dualLiveRoute: dualLiveForUser(group.userId),
+                        recordTab: "expired",
                       });
                       return (
                       <div key={group.userId} className="rounded-lg border border-border p-4">
@@ -1781,6 +1783,7 @@ export function AgencyMembersClient() {
                               standing,
                             }),
                             openItem: openItemForUser(group.userId),
+                            recordTab: "cancelled",
                           });
                           return ambientPendingJoinCancelled ? (
                             <PairAmbientSkeleton size="xs" />

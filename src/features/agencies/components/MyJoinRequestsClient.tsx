@@ -281,7 +281,7 @@ export function MyJoinRequestsClient() {
       reapplyJoinRequest.mutateAsync({ agencyId, message: values.message }),
     title: "Apply again",
     description: "Include a message for the agency owner with your reapplication.",
-    successToast: "Application submitted — it will appear in the agency's Review Requests queue.",
+    successToast: "Application submitted. It will appear in the agency's Review Requests queue.",
     errorFallback: "Could not reapply",
   });
 
@@ -405,7 +405,7 @@ export function MyJoinRequestsClient() {
     buildContext: () => emptyGate1Context(user?.user_id ?? null, true),
     invoke: (requestId) => acceptReactivation.mutateAsync(requestId),
     title: "Accept reactivation",
-    successToast: "Reactivation accepted — request is pending again.",
+    successToast: "Reactivation accepted. Request is pending again.",
     errorFallback: "Could not accept reactivation",
   });
 
@@ -451,7 +451,7 @@ export function MyJoinRequestsClient() {
     invoke: (requestId) =>
       requestJoinRequestReactivationAsApplicant.mutateAsync({ requestId }),
     title: requesterCtaFor("expired-application"),
-    successToast: "Reactivation requested — awaiting agency response.",
+    successToast: "Reactivation requested. Awaiting agency response.",
     errorFallback: "Could not request reactivation",
   });
 
@@ -485,7 +485,7 @@ export function MyJoinRequestsClient() {
           payload: { message: values.message, join_request_id: seed.joinRequestId },
         }),
       title: requesterCtaFor("rejected"),
-      successToast: "Reconsideration requested — it will appear in the agency's Review Requests queue.",
+      successToast: "Reconsideration requested. It will appear in the agency's Review Requests queue.",
       errorFallback: "Could not request reconsideration",
     },
   );
@@ -1994,6 +1994,7 @@ export function MyJoinRequestsClient() {
                         agencyName: group.agencyName,
                         tabContent,
                         openItem: openItemForAgency(group.agencyId),
+                        recordTab: "rejected",
                       });
                       return ambientHistoryPending ? (
                         <PairAmbientSkeleton size="sm" />
@@ -2107,6 +2108,7 @@ export function MyJoinRequestsClient() {
                   agencyName: group.agencyName,
                   openItem: openItemForAgency(group.agencyId),
                   dualLiveRoute: dualLiveForAgency(group.agencyId),
+                  recordTab: "expired",
                 });
                 return (
                   <Card key={group.agencyId}>
@@ -2236,6 +2238,7 @@ export function MyJoinRequestsClient() {
                           standing,
                         }),
                         openItem: openItemForAgency(group.agencyId),
+                        recordTab: "cancelled",
                       });
                       return ambientHistoryPending ? (
                         <PairAmbientSkeleton size="sm" />
@@ -2249,11 +2252,6 @@ export function MyJoinRequestsClient() {
                         history={[...cumulative.entries]}
                         showHeader={false}
                         labelScope="application"
-                        pendingReapplyNotice={{
-                          viewerIsApplicant: true,
-                          name: group.agencyName,
-                          position: "below",
-                        }}
                         emptyTitle="No cancelled requests"
                         emptyDescription="You have no cancelled join requests."
                       />
@@ -2297,7 +2295,7 @@ export function MyJoinRequestsClient() {
         description={
           reconsiderGate.seed === null
             ? undefined
-            : `Ask ${rejectedRequestGroups.find((g) => g.agencyId === reconsiderGate.seed?.agencyId)?.agencyName ?? "the agency"} to reconsider your rejected application. Include a message — they'll see it with your request.`
+            : `Ask ${rejectedRequestGroups.find((g) => g.agencyId === reconsiderGate.seed?.agencyId)?.agencyName ?? "the agency"} to reconsider your rejected application. Include a message. They'll see it with your request.`
         }
       />
       <ConfirmDestructiveDialog {...membershipReviewGate.dialogProps} tokens={{}} />
@@ -2327,8 +2325,39 @@ export function MyJoinRequestsClient() {
           }
           return "Are you sure you want to cancel this join request? This cannot be undone.";
         })()}
+        reviewDescription={(() => {
+          const target =
+            cancelGate.seed === null
+              ? null
+              : (requests.find((r) => r.join_request_id === cancelGate.seed) ?? null);
+          const agency = target?.agency_name ?? "the agency";
+          const recentCount = target
+            ? requests.filter((request) => {
+                if (request.agency_id !== target.agency_id) return false;
+                if (request.status !== "cancelled" || !request.decided_at) return false;
+                return new Date(request.decided_at).getTime() >= cooldownCutoff;
+              }).length
+            : 0;
+          if (recentCount >= COOLDOWN_LIMIT - 1) {
+            return `Your reapplication to ${agency} will be canceled and reapplications will enter cooldown.`;
+          }
+          if (recentCount >= COOLDOWN_LIMIT - 2) {
+            return `Your reapplication to ${agency} will be canceled.`;
+          }
+          return `Your request to ${agency} will be canceled.`;
+        })()}
       />
-      <ConfirmDestructiveDialog {...reapplyGate.dialogProps} tokens={{}} />
+      <ConfirmDestructiveDialog
+        {...reapplyGate.dialogProps}
+        tokens={{}}
+        reviewDescription={(() => {
+          const agency =
+            reapplyGate.seed === null
+              ? "the agency"
+              : (cancelledRequestGroups.find((g) => g.agencyId === reapplyGate.seed)?.agencyName ?? "the agency");
+          return `Your reapplication will be sent to ${agency}.`;
+        })()}
+      />
       <ConfirmDestructiveDialog
         {...acceptReactivationGate.dialogProps}
         tokens={

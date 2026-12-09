@@ -570,7 +570,7 @@ export function AdminPropertiesClient() {
           <DialogHeader>
             <DialogTitle>Permanently reject listing</DialogTitle>
             <DialogDescription>
-              {rejectPermanentDialog ? `This will permanently reject "${rejectPermanentDialog.title}" — the agent cannot resubmit.` : ""}
+              {rejectPermanentDialog ? `This will permanently reject "${rejectPermanentDialog.title}". The agent cannot resubmit.` : ""}
             </DialogDescription>
           </DialogHeader>
           <Input

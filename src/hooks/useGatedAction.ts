@@ -32,6 +32,10 @@ export interface GatedDialogProps {
   open: boolean;
   title: string;
   description?: string;
+  /* Per-state review-step line (cancel strike warnings, reapply routing):
+     plain string like description; seed-dependent callers spread-override
+     it beside JSX from gate.seed. Pass to review steps only. */
+  reviewDescription?: string;
   spec: ActionGateSpec;
   step: GateStepSpec;
   stepIndex: number;
@@ -62,6 +66,7 @@ export interface UseGatedActionOpts<Seed> {
   invoke: (seed: Seed, values: GateFieldValues) => Promise<unknown>;
   title: string;
   description?: string;
+  reviewDescription?: string;
   cancelLabel?: string;
   /* Result-aware form (member_nudge terminal no-op): the second arg
      carries the invoke result so 200-shaped no-ops toast honestly.
@@ -268,6 +273,7 @@ export function useGatedAction<Seed>(
       open,
       title: opts.title,
       description: opts.description,
+      reviewDescription: opts.reviewDescription,
       spec,
       step: step as GateStepSpec,
       stepIndex,

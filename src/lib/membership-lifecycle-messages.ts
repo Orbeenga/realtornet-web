@@ -852,6 +852,10 @@ export function composeRecordAmbient(input: {
      guide. Computed per card by resolveDualLiveRoute; unset
      everywhere else. */
   dualLiveRoute?: { direction: "request" | "offer"; record: "application" | "invitation" } | null;
+  /* Record-tab context for the suggestion slot (see standingSuggestionFor):
+     lets record tabs redirect or suppress the generic apply-any-time
+     default. Unset everywhere else; default behavior preserved. */
+  recordTab?: "cancelled" | "rejected" | "expired" | null;
 }): { text: string; tone: AmbientTextTone } | null {
   const tabText = typeof input.tabContent === "string" ? input.tabContent : (input.tabContent?.text ?? null);
   /* Same-kind yield: when the scan already narrates the pair's live
@@ -868,6 +872,7 @@ export function composeRecordAmbient(input: {
       openItem: input.openItem ?? null,
       guideYielded,
       dual: input.dualLiveRoute ?? null,
+      recordTab: input.recordTab ?? null,
     }),
     tabText,
   ].filter((part): part is string => part != null);

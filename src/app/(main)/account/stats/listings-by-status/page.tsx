@@ -21,7 +21,7 @@ export default function ListingsByStatusDrillDownPage() {
   );
 
   const title = useMemo(() => {
-    if (status) return `Listings — ${status.replace(/_/g, " ")}`;
+    if (status) return `Listings, ${status.replace(/_/g, " ")}`;
     if (pendingOnly) return "Pending listings";
     return "Listings by status";
   }, [pendingOnly, status]);
