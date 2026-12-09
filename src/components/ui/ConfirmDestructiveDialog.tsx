@@ -50,6 +50,7 @@ export function ConfirmDestructiveDialog({
   open,
   title,
   description,
+  reviewDescription,
   spec,
   step,
   stepIndex,
@@ -74,9 +75,13 @@ export function ConfirmDestructiveDialog({
   const stepTitle = step.titleTemplate
     ? resolveCopyTemplate(step.titleTemplate, tokens)
     : title;
+  // Review steps accept a caller-supplied review line (per-state copy the
+  // static spec cannot hold). Most-specific wins: explicit step bodies
+  // first, then the caller line, then the static description fallback.
+  const reviewLine = step.id === "review" ? reviewDescription : undefined;
   const stepBody = step.bodyTemplate
     ? resolveCopyTemplate(step.bodyTemplate, tokens)
-    : description;
+    : (reviewLine ?? description);
   // Destructive red marks the write: only the final primary carries it.
   // Intermediate Proceed buttons stay primary even for destructive actions.
   const isLastStep = stepIndex >= stepCount - 1;

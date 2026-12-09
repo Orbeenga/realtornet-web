@@ -2330,8 +2330,39 @@ export function MyJoinRequestsClient() {
           }
           return "Are you sure you want to cancel this join request? This cannot be undone.";
         })()}
+        reviewDescription={(() => {
+          const target =
+            cancelGate.seed === null
+              ? null
+              : (requests.find((r) => r.join_request_id === cancelGate.seed) ?? null);
+          const agency = target?.agency_name ?? "the agency";
+          const recentCount = target
+            ? requests.filter((request) => {
+                if (request.agency_id !== target.agency_id) return false;
+                if (request.status !== "cancelled" || !request.decided_at) return false;
+                return new Date(request.decided_at).getTime() >= cooldownCutoff;
+              }).length
+            : 0;
+          if (recentCount >= COOLDOWN_LIMIT - 1) {
+            return `Your reapplication to ${agency} will be canceled and reapplications will enter cooldown.`;
+          }
+          if (recentCount >= COOLDOWN_LIMIT - 2) {
+            return `Your reapplication to ${agency} will be canceled.`;
+          }
+          return `Your request to ${agency} will be canceled.`;
+        })()}
       />
-      <ConfirmDestructiveDialog {...reapplyGate.dialogProps} tokens={{}} />
+      <ConfirmDestructiveDialog
+        {...reapplyGate.dialogProps}
+        tokens={{}}
+        reviewDescription={(() => {
+          const agency =
+            reapplyGate.seed === null
+              ? "the agency"
+              : (cancelledRequestGroups.find((g) => g.agencyId === reapplyGate.seed)?.agencyName ?? "the agency");
+          return `Your reapplication will be sent to ${agency}.`;
+        })()}
+      />
       <ConfirmDestructiveDialog
         {...acceptReactivationGate.dialogProps}
         tokens={
