@@ -1377,6 +1377,21 @@ assert(
     agencyApplicationFormSource.includes("actorRole: user?.user_role"),
   "agency-application form runs the registry Gate-1 with the viewer role",
 );
+// Structural: the homepage entry runs the same spec at click time (fail
+// fast for logged-in admins/owners; anonymous navigates untouched).
+const agencyApplyEntrySource = readFileSync(
+  join(process.cwd(), "src", "features", "agencies", "components", "AgencyApplyEntryLink.tsx"),
+  "utf8",
+);
+const homePageSource = readFileSync(join(process.cwd(), "src", "app", "page.tsx"), "utf8");
+assert(
+  agencyApplyEntrySource.includes('resolveActionSpec("agency_application")') &&
+    agencyApplyEntrySource.includes("runGate1Checks(") &&
+    agencyApplyEntrySource.includes("actorRole: user?.user_role") &&
+    agencyApplyEntrySource.includes("preventDefault") &&
+    homePageSource.includes("<AgencyApplyEntryLink"),
+  "agency-application entry link gates the click with the viewer role",
+);
 /* Resolve-time standing (item 4): approve/accept refuse revoked/suspended/
    blocked pairs pre-dialog, both viewers, with the locked sentence plus
    the return-path suggestion; blocked takes the backend's own unblock

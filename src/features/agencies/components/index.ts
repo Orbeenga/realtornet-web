@@ -6,6 +6,7 @@ export { AgencyAgentRoster } from "./AgencyAgentRoster";
 export { AgencyListingsGrid } from "./AgencyListingsGrid";
 export { AgencyDirectoryClient } from "./AgencyDirectoryClient";
 export { AgencyApplyForm } from "./AgencyApplyForm";
+export { AgencyApplyEntryLink } from "./AgencyApplyEntryLink";
 export { AdminAgenciesClient } from "./AdminAgenciesClient";
 export { AgencyDirectoryActions } from "./AgencyDirectoryActions";
 export { AgencyInviteAcceptClient } from "./AgencyInviteAcceptClient";

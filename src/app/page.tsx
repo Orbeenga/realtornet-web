@@ -2,7 +2,7 @@ import Link from "next/link";
 import type { Metadata } from "next";
 import { Navbar } from "@/components/Navbar";
 import { DeferredToaster } from "@/components/DeferredToaster";
-import { AgencyDirectoryClient } from "@/features/agencies/components";
+import { AgencyApplyEntryLink, AgencyDirectoryClient } from "@/features/agencies/components";
 import { HomeSearchProvider } from "@/features/home/components/HomeSearchContext";
 import { HomeHeroSearch } from "@/features/home/components/HomeHeroSearch";
 import { PublicGuidePopover } from "@/features/home/components/PublicGuidePopover";
@@ -140,12 +140,9 @@ export default async function Home() {
               <p className="mt-2 text-sm leading-6 text-gray-600 dark:text-gray-300">
                 Submit your agency profile and ownership details for admin review.
               </p>
-              <Link
-                href="/agencies/apply"
-                className="mt-5 inline-flex items-center justify-center rounded-lg bg-emerald-600 px-5 py-3 text-sm font-semibold text-white transition-colors hover:bg-emerald-700"
-              >
+              <AgencyApplyEntryLink className="mt-5 inline-flex items-center justify-center rounded-lg bg-emerald-600 px-5 py-3 text-sm font-semibold text-white transition-colors hover:bg-emerald-700">
                 Apply as Agency
-              </Link>
+              </AgencyApplyEntryLink>
             </div>
             <div>
               <h2 className="text-2xl font-semibold text-gray-900 dark:text-white">
