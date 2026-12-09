@@ -883,7 +883,8 @@ export function AgencyMembersClient() {
         counterpartyName: request?.seeker_name ?? "the applicant",
       };
     },
-    invoke: (requestId) => approveJoinRequest.mutateAsync(requestId),
+    invoke: (requestId, values) =>
+      approveJoinRequest.mutateAsync({ requestId, note: values.note }),
     title: "Approve join request",
     successToast: "Join request approved. The applicant can see the decision in My Agencies.",
     errorFallback: "Could not approve join request",
@@ -1346,7 +1347,7 @@ export function AgencyMembersClient() {
                           <div className="flex flex-wrap gap-2">
                             <Button
                               type="button" size="sm"
-                              loading={approveJoinRequest.isPending && approveJoinRequest.variables === request.join_request_id}
+                              loading={approveJoinRequest.isPending && approveJoinRequest.variables?.requestId === request.join_request_id}
                               onClick={() => approveGate.attempt(request.join_request_id)}
                             >
                               Approve

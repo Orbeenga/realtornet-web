@@ -52,12 +52,17 @@ export function useApproveAgencyJoinRequest(agencyId?: string | number | null) {
   const queryClient = useQueryClient();
 
   return useMutation({
-    mutationFn: (requestId: number) =>
-      apiClient<AgencyJoinRequestResponse>(
+    // TODO(gen:types): adopt generated AgencyJoinRequestApproveRequest once
+    // the optional approve body ships (backend-first ordering).
+    mutationFn: ({ requestId, note }: { requestId: number; note?: string | null }) => {
+      const trimmed = note?.trim() || null;
+      return apiClient<AgencyJoinRequestResponse>(
         `/api/v1/agencies/${agencyId}/join-requests/${requestId}/approve`,
-        { method: "PATCH" },
-      ),
-    onSuccess: async (_data, requestId) => {
+        trimmed ? { method: "PATCH", body: JSON.stringify({ reason: trimmed }) } : { method: "PATCH" },
+      );
+    },
+    onSuccess: async (_data, variables) => {
+      const requestId = variables.requestId;
       queryClient.setQueryData<AgencyJoinRequestResponse[]>(
         ["agencyJoinRequests", agencyId, "all"],
         (current) =>
