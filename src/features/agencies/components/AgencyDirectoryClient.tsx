@@ -29,7 +29,7 @@ function AgencyDirectoryCard({ agency }: { agency: Agency }) {
     <Card hoverable className="h-full">
       <CardBody className="flex h-full flex-col gap-5">
         <div className="flex items-start gap-4">
-          <div className="flex h-14 w-14 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-emerald-100 text-base font-semibold text-emerald-700 dark:bg-emerald-950 dark:text-emerald-200">
+          <div className="flex h-14 w-14 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-muted text-base font-semibold text-muted-foreground">
             {agency.logo_url ? (
               // eslint-disable-next-line @next/next/no-img-element
               <img src={agency.logo_url} alt={agency.name} className="h-full w-full object-cover" />
@@ -42,7 +42,7 @@ function AgencyDirectoryCard({ agency }: { agency: Agency }) {
               <h2 className="line-clamp-1 text-base font-semibold text-gray-900 dark:text-white">
                 {agency.name}
               </h2>
-              {isVerifiedAgency(agency) ? <Badge>Verified</Badge> : null}
+              {isVerifiedAgency(agency) ? <Badge variant="success">Verified</Badge> : null}
             </div>
             {agency.address ? (
               <p className="mt-1 line-clamp-1 text-sm text-gray-500 dark:text-gray-400">
