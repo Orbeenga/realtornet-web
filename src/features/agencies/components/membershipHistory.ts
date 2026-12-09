@@ -344,7 +344,7 @@ export function getApprovedRequestCycleHistory(
       }
       return false;
     }
-    return ["expired", "reactivation_requested", "reactivated", "joined", "approved"].includes(entry.action ?? "");
+    return ["expired", "reactivation_requested", "reactivated", "reapplied", "joined", "approved"].includes(entry.action ?? "");
   });
 
   const result = [...selected];

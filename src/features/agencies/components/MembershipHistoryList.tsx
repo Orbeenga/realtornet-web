@@ -203,6 +203,11 @@ export function resolveHistoryReasonText(
   });
 }
 
+/* Backend acceptance constant (accept-reactivation audit reason): the
+   only marker of a genuine "reactivated" audit. Everything else on
+   that action is a legacy reapply artifact (pre-split writer). */
+const REACTIVATION_ACCEPTED_AUDIT_REASON = "Applicant accepted reactivation of expired join request";
+
 export function resolveTimelineLabel(
   entry: MembershipTimelineEntry & {
     reapplied_from_request_id?: number | null;
@@ -288,7 +293,20 @@ export function resolveTimelineLabel(
     // means mixed, so unknown surfaces stay unambiguous. Unscoped rows
     // read Invitation vs Application by invitation context, like
     // expired rows.
+    if (entry.action === "reapplied") {
+      if (labelScope != null) return "Reapplied";
+      return "Application reapplied";
+    }
     if (entry.action === "reactivated") {
+      // Legacy reapply audits (written as "reactivated" before the split)
+      // disambiguate by reason: only the backend's exact acceptance
+      // constant marks a genuine reactivation, everything else on this
+      // action is a reapply artifact. Null reads genuine (both writers
+      // always set reason, so null is synthetic, never legacy).
+      if (entry.reason != null && entry.reason !== REACTIVATION_ACCEPTED_AUDIT_REASON) {
+        if (labelScope != null) return "Reapplied";
+        return "Application reapplied";
+      }
       if (labelScope != null) return "Reactivated";
       return entry.invitation_id != null ? "Invitation reactivated" : "Application reactivated";
     }
