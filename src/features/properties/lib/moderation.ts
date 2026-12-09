@@ -89,7 +89,7 @@ export const getAdminRejectionCta = (
   if (status === 'admin_rejected' && !hasInstruction) return { label: 'Reinstate', action: 'reinstate' }
   if (status === 'admin_rejected' && hasInstruction) return { label: 'Awaiting agent action', action: null }
   if (['draft', 'agency_review', 'admin_review'].includes(status)) return { label: 'In progress', action: null }
-  if (status === 'live') return { label: 'Resolved — listing live', action: null }
+  if (status === 'live') return { label: 'Resolved, listing live', action: null }
   if (status === 'revoked') return { label: 'Revoked', action: null }
   return { label: status, action: null }
 }

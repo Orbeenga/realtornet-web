@@ -351,7 +351,7 @@ export function AdminUsersClient() {
           </DialogHeader>
           <Input
             label="Reason for deactivation"
-            placeholder="Required — this is recorded in the audit trail"
+            placeholder="Required, this is recorded in the audit trail"
             value={deactivationReason}
             onChange={(e) => setDeactivationReason(e.target.value)}
           />

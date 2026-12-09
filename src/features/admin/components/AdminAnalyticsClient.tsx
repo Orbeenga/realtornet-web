@@ -47,7 +47,7 @@ const MODERATION_STATUS_META: Record<
   draft: {
     icon: FileText,
     color: "text-gray-500 bg-gray-100 dark:bg-gray-800",
-    label: "Draft — not yet submitted",
+    label: "Draft, not yet submitted",
   },
   agency_review: {
     icon: Clock,

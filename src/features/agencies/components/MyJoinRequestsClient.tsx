@@ -281,7 +281,7 @@ export function MyJoinRequestsClient() {
       reapplyJoinRequest.mutateAsync({ agencyId, message: values.message }),
     title: "Apply again",
     description: "Include a message for the agency owner with your reapplication.",
-    successToast: "Application submitted — it will appear in the agency's Review Requests queue.",
+    successToast: "Application submitted. It will appear in the agency's Review Requests queue.",
     errorFallback: "Could not reapply",
   });
 
@@ -405,7 +405,7 @@ export function MyJoinRequestsClient() {
     buildContext: () => emptyGate1Context(user?.user_id ?? null, true),
     invoke: (requestId) => acceptReactivation.mutateAsync(requestId),
     title: "Accept reactivation",
-    successToast: "Reactivation accepted — request is pending again.",
+    successToast: "Reactivation accepted. Request is pending again.",
     errorFallback: "Could not accept reactivation",
   });
 
@@ -451,7 +451,7 @@ export function MyJoinRequestsClient() {
     invoke: (requestId) =>
       requestJoinRequestReactivationAsApplicant.mutateAsync({ requestId }),
     title: requesterCtaFor("expired-application"),
-    successToast: "Reactivation requested — awaiting agency response.",
+    successToast: "Reactivation requested. Awaiting agency response.",
     errorFallback: "Could not request reactivation",
   });
 
@@ -485,7 +485,7 @@ export function MyJoinRequestsClient() {
           payload: { message: values.message, join_request_id: seed.joinRequestId },
         }),
       title: requesterCtaFor("rejected"),
-      successToast: "Reconsideration requested — it will appear in the agency's Review Requests queue.",
+      successToast: "Reconsideration requested. It will appear in the agency's Review Requests queue.",
       errorFallback: "Could not request reconsideration",
     },
   );
@@ -2295,7 +2295,7 @@ export function MyJoinRequestsClient() {
         description={
           reconsiderGate.seed === null
             ? undefined
-            : `Ask ${rejectedRequestGroups.find((g) => g.agencyId === reconsiderGate.seed?.agencyId)?.agencyName ?? "the agency"} to reconsider your rejected application. Include a message — they'll see it with your request.`
+            : `Ask ${rejectedRequestGroups.find((g) => g.agencyId === reconsiderGate.seed?.agencyId)?.agencyName ?? "the agency"} to reconsider your rejected application. Include a message. They'll see it with your request.`
         }
       />
       <ConfirmDestructiveDialog {...membershipReviewGate.dialogProps} tokens={{}} />

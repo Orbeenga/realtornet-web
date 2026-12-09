@@ -767,7 +767,7 @@ export const GATE_REGISTRY: Record<GateActionKind, ActionGateSpec> = {
     endpoint: "PATCH /api/v1/agency-memberships/{membershipId}/leave",
     gate1: [],
     steps: [
-      fieldsStep([reasonField("Reason", "Reason for leaving (required — shared with the agency)")]),
+      fieldsStep([reasonField("Reason", "Reason for leaving (required, shared with the agency)")]),
       reviewStep("Leave", ["reason"]),
     ],
     dialog: true,
@@ -782,7 +782,7 @@ export const GATE_REGISTRY: Record<GateActionKind, ActionGateSpec> = {
     endpoint: "PATCH /api/v1/agencies/{agencyId}/agents/{membershipId}/suspend",
     gate1: [],
     steps: [
-      intentStep("Suspend {name}?", "This pauses the membership — {name} keeps their role and can return through review."),
+      intentStep("Suspend {name}?", "This pauses the membership. {name} keeps their role and can return through review."),
       {
         id: "fields",
         fields: [reasonField("Reason", "Reason for suspending (required)")],

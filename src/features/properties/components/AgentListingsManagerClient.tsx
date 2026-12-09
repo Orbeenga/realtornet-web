@@ -630,7 +630,7 @@ export function AgentListingsManagerClient() {
                 ? "Your listing has been reviewed by the platform. Your agency will provide further instructions."
                 : undefined;
             const statusBadgeOverride = agentRevokedTab && isRevoked && hasInstruction
-              ? "Revoked — instruction received"
+              ? "Revoked, instruction received"
               : undefined;
             return (
               <ListingRow
@@ -1010,7 +1010,7 @@ function ListingRow({
             </div>
             {showPendingNote ? (
               <PairAmbientText
-                text="Awaiting agency review — your listing will be sent to admin after agency approval."
+                text="Awaiting agency review. Your listing will be sent to admin after agency approval."
                 tone="caution"
                 size="xs"
               />

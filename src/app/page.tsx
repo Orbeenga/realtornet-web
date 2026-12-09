@@ -12,7 +12,7 @@ import type { Agency, PropertyList } from "@/types";
 
 export const metadata: Metadata = {
   title: {
-    absolute: "RealtorNet — Find Verified Properties in Nigeria",
+    absolute: "RealtorNet, Find Verified Properties in Nigeria",
   },
   description:
     "Nigeria's trusted property marketplace. Browse agencies, explore listings, and connect with verified agents.",
@@ -20,7 +20,7 @@ export const metadata: Metadata = {
     canonical: "https://realtornet-web.vercel.app/",
   },
   openGraph: {
-    title: "RealtorNet — Find Verified Properties in Nigeria",
+    title: "RealtorNet, Find Verified Properties in Nigeria",
     description:
       "Nigeria's trusted property marketplace. Browse agencies, explore listings, and connect with verified agents.",
     url: "/",
