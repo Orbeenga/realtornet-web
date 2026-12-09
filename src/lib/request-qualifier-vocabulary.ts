@@ -252,7 +252,7 @@ export function standingSuggestionFor(
     }
     return openItem.awaitingViewer
       ? `${seeker} reactivated their expired ${noun}. Find it in the Review Requests tab.`
-      : `The reactivation offer is waiting for ${seeker}.`;
+      : `Reactivation offer is awaiting a response from ${seeker}.`;
   }
   if (
     guideYielded &&

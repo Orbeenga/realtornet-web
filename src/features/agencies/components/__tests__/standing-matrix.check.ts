@@ -128,7 +128,7 @@ const GUIDE_CASES: Array<[OpenPairItem, string, string]> = [
   [
     { kind: "reactivation", record: "application", awaitingViewer: false },
     "Your reactivation request is waiting for Beta.",
-    "The reactivation offer is waiting for Zed.",
+    "Reactivation offer is awaiting a response from Zed.",
   ],
 ];
 for (const [openItem, seeker, agency] of GUIDE_CASES) {
