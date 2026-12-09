@@ -2252,11 +2252,6 @@ export function MyJoinRequestsClient() {
                         history={[...cumulative.entries]}
                         showHeader={false}
                         labelScope="application"
-                        pendingReapplyNotice={{
-                          viewerIsApplicant: true,
-                          name: group.agencyName,
-                          position: "below",
-                        }}
                         emptyTitle="No cancelled requests"
                         emptyDescription="You have no cancelled join requests."
                       />
