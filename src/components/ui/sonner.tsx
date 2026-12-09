@@ -78,6 +78,14 @@ const Toaster = ({ ...props }: ToasterProps) => {
         classNames: {
           toast: "cn-toast",
         },
+        // Platform grey skin (DESIGN.md secondary/muted tokens): toasts
+        // read grey in both modes instead of sonner's near-black dark
+        // default. Per-toast inline style wins over theme defaults.
+        style: {
+          background: "#f5f5f5",
+          color: "#171717",
+          border: "1px solid #e5e5e5",
+        },
       }}
       {...props}
     />

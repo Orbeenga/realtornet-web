@@ -571,8 +571,10 @@ const PAIR_AMBIENT_TONE_STYLE: Record<
     icon: Info,
   },
   caution: {
+    // DESIGN.md Amber Warning (#d97706, i.e. amber-600): pending/attention
+    // surfaces read orange, not brown. Wash + border unchanged by design.
     box: "border-amber-200 bg-amber-50 dark:border-amber-900 dark:bg-amber-950/40",
-    text: "text-amber-800 dark:text-amber-200",
+    text: "text-amber-600 dark:text-amber-400",
     icon: AlertCircle,
   },
   success: {
