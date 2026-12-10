@@ -150,6 +150,17 @@ export function AgencyProfileHeader({ agency }: AgencyProfileHeaderProps) {
       );
     }
 
+    if (role === "agency_owner" && user.agency_id === agency.agency_id) {
+      return (
+        <Link
+          href="/account/agency"
+          className="inline-flex items-center justify-center rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary/80"
+        >
+          Manage My Agency
+        </Link>
+      );
+    }
+
     if (!isAgencyApplicantRole) {
       return null;
     }
