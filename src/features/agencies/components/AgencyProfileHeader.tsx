@@ -224,7 +224,7 @@ export function AgencyProfileHeader({ agency }: AgencyProfileHeaderProps) {
     <>
       <Card>
         <CardBody className="flex flex-col gap-6 p-6 md:flex-row md:items-start">
-          <div className="flex h-20 w-20 items-center justify-center overflow-hidden rounded-2xl bg-emerald-100 text-2xl font-semibold text-emerald-700 dark:bg-emerald-950 dark:text-emerald-200">
+          <div className="flex h-20 w-20 items-center justify-center overflow-hidden rounded-2xl bg-muted text-2xl font-semibold text-muted-foreground">
             {agency.logo_url ? (
               <>
                 {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -245,7 +245,7 @@ export function AgencyProfileHeader({ agency }: AgencyProfileHeaderProps) {
                 <h1 className="text-3xl font-bold tracking-tight text-gray-900 dark:text-white">
                   {agency.name}
                 </h1>
-                {isVerifiedAgency(agency) ? <Badge>Verified</Badge> : null}
+                {isVerifiedAgency(agency) ? <Badge variant="success">Verified</Badge> : null}
               </div>
               {cta}
             </div>

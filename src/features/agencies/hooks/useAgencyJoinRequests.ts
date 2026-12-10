@@ -9,6 +9,7 @@ import type {
   AgencyInviteAcceptResponse,
   AgencyInvitationResponse,
   AgencyInviteResponse,
+  AgencyJoinRequestApproveRequest,
   AgencyJoinRequestCreate,
   AgencyJoinRequestRejectRequest,
   AgencyJoinRequestResponse,
@@ -52,12 +53,17 @@ export function useApproveAgencyJoinRequest(agencyId?: string | number | null) {
   const queryClient = useQueryClient();
 
   return useMutation({
-    mutationFn: (requestId: number) =>
-      apiClient<AgencyJoinRequestResponse>(
+    mutationFn: ({ requestId, note }: { requestId: number; note?: string | null }) => {
+      const trimmed = note?.trim() || null;
+      const body: AgencyJoinRequestApproveRequest | undefined =
+        trimmed ? { reason: trimmed } : undefined;
+      return apiClient<AgencyJoinRequestResponse>(
         `/api/v1/agencies/${agencyId}/join-requests/${requestId}/approve`,
-        { method: "PATCH" },
-      ),
-    onSuccess: async (_data, requestId) => {
+        body ? { method: "PATCH", body: JSON.stringify(body) } : { method: "PATCH" },
+      );
+    },
+    onSuccess: async (_data, variables) => {
+      const requestId = variables.requestId;
       queryClient.setQueryData<AgencyJoinRequestResponse[]>(
         ["agencyJoinRequests", agencyId, "all"],
         (current) =>

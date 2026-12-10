@@ -16,6 +16,19 @@ export class AuthError extends Error {
   }
 }
 
+/* Verified-mutation gate (backend EMAIL_VERIFICATION_ENFORCED): single
+   source for the 403 detail and its predicate. Reads stay open; every
+   other authenticated mutation 403s for unverified accounts. */
+export const EMAIL_VERIFICATION_REQUIRED_MESSAGE = "Verify your email address to continue.";
+
+export function isEmailVerificationRequiredError(error: unknown): boolean {
+  return (
+    error instanceof ApiError &&
+    error.status === 403 &&
+    error.detail === EMAIL_VERIFICATION_REQUIRED_MESSAGE
+  );
+}
+
 const ACCESS_TOKEN_STORAGE_KEY = "rn_token";
 const REFRESH_TOKEN_STORAGE_KEY = "rn_refresh_token";
 

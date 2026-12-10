@@ -558,11 +558,11 @@ export const GATE_REGISTRY: Record<GateActionKind, ActionGateSpec> = {
     hooks: ["useApproveAgencyJoinRequest"],
     endpoint: "PATCH /api/v1/agencies/{agencyId}/join-requests/{requestId}/approve",
     gate1: [resolveStandingCheck],
-    steps: [confirmStep("Approve", [], "Confirm membership for {name}.")],
+    steps: [confirmStep("Approve", [noteField], "Confirm membership for {name}.")],
     dialog: true,
     confirmLabel: "Approve",
     migrated: true,
-    note: "No note field: endpoint takes no body.",
+    note: "Note persists via the optional approve body; blank sends no body.",
   },
   accept_review: {
     action: "accept_review",

@@ -267,6 +267,21 @@ assert(
   "reactivated with invitation context renders Invitation reactivated",
 );
 assert(
+  resolveTimelineLabel(entry({ source_type: "audit_event", action: "reapplied" })) ===
+    "Application reapplied",
+  "reapplied renders Application reapplied",
+);
+assert(
+  resolveTimelineLabel(entry({ source_type: "audit_event", action: "reactivated", reason: "Trying again" })) ===
+    "Application reapplied",
+  "legacy reapply audit (non-constant reason) renders Application reapplied",
+);
+assert(
+  resolveTimelineLabel(entry({ source_type: "audit_event", action: "reactivated", reason: "Applicant accepted reactivation of expired join request" })) ===
+    "Application reactivated",
+  "genuine reactivation audit (constant reason) still renders Application reactivated",
+);
+assert(
   resolveTimelineLabel(entry({ source_type: "audit_event", action: "rejected" })) === "Rejected",
   "invitation rejected renders Rejected",
 );
@@ -425,6 +440,12 @@ assert(
   resolveTimelineLabel(entry({ source_type: "audit_event", action: "reactivation_rejected", invitation_id: 9 }), "invitation") ===
     "Reactivation rejected",
   "scoped declined interest renders bare",
+);
+assert(
+  resolveTimelineLabel(entry({ source_type: "audit_event", action: "reapplied" }), "application") === "Reapplied" &&
+    resolveTimelineLabel(entry({ source_type: "audit_event", action: "reactivated", reason: "Trying again" }), "application") === "Reapplied" &&
+    resolveTimelineLabel(entry({ source_type: "audit_event", action: "reactivated" }), "application") === "Reactivated",
+  "scoped reapply rows read bare Reapplied, genuine reactivation stays bare Reactivated",
 );
 assert(
   resolveTimelineLabel(entry({ source_type: "audit_event", action: "reactivated", invitation_id: 9 }), "invitation") ===

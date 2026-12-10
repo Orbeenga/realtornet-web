@@ -4,8 +4,11 @@ import { useMemo, useState } from "react";
 import Link from "next/link";
 import { Badge, Button, Card, CardBody, EmptyState, ErrorState, Skeleton } from "@/components";
 import { SearchInput } from "@/components/search/SearchInput";
+import { useAuth } from "@/features/auth/AuthContext";
+import { normalizeAppRole } from "@/features/auth/navigation";
 import { useAgencies } from "@/features/agencies/hooks";
 import { isVerifiedAgency } from "@/features/agencies/lib/verification";
+import { getStoredJwtRole } from "@/lib/jwt";
 import type { Agency } from "@/types";
 
 const PAGE_SIZE = 9;
@@ -21,6 +24,10 @@ function getInitials(name: string) {
 
 function AgencyDirectoryCard({ agency }: { agency: Agency }) {
   const initials = getInitials(agency.name);
+  const { user } = useAuth();
+  const role = normalizeAppRole(getStoredJwtRole() ?? user?.user_role);
+  const isOwner =
+    role === "agency_owner" && user?.agency_id != null && user.agency_id === agency.agency_id;
   const hasPropertyCount =
     agency.property_count !== null && agency.property_count !== undefined;
   const hasAgentCount = agency.agent_count !== null && agency.agent_count !== undefined;
@@ -29,7 +36,7 @@ function AgencyDirectoryCard({ agency }: { agency: Agency }) {
     <Card hoverable className="h-full">
       <CardBody className="flex h-full flex-col gap-5">
         <div className="flex items-start gap-4">
-          <div className="flex h-14 w-14 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-emerald-100 text-base font-semibold text-emerald-700 dark:bg-emerald-950 dark:text-emerald-200">
+          <div className="flex h-14 w-14 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-muted text-base font-semibold text-muted-foreground">
             {agency.logo_url ? (
               // eslint-disable-next-line @next/next/no-img-element
               <img src={agency.logo_url} alt={agency.name} className="h-full w-full object-cover" />
@@ -42,7 +49,7 @@ function AgencyDirectoryCard({ agency }: { agency: Agency }) {
               <h2 className="line-clamp-1 text-base font-semibold text-gray-900 dark:text-white">
                 {agency.name}
               </h2>
-              {isVerifiedAgency(agency) ? <Badge>Verified</Badge> : null}
+              {isVerifiedAgency(agency) ? <Badge variant="success">Verified</Badge> : null}
             </div>
             {agency.address ? (
               <p className="mt-1 line-clamp-1 text-sm text-gray-500 dark:text-gray-400">
@@ -79,7 +86,16 @@ function AgencyDirectoryCard({ agency }: { agency: Agency }) {
           </div>
         ) : null}
 
-        <div className="mt-auto">
+        <div className="mt-auto space-y-2">
+          {isOwner ? (
+            <Link
+              href="/account/agency"
+              prefetch={false}
+              className="inline-flex h-10 w-full items-center justify-center rounded-lg bg-blue-600 px-4 text-sm font-medium text-white transition-colors hover:bg-blue-700"
+            >
+              Manage My Agency
+            </Link>
+          ) : null}
           <Link
             href={`/agencies/${agency.agency_id}`}
             prefetch={false}

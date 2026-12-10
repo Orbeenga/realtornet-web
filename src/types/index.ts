@@ -51,6 +51,7 @@ export type AgencyInviteAcceptResponse = components["schemas"]["AgencyInviteAcce
 export type AgencyInviteCreate = components["schemas"]["AgencyInviteCreate"];
 export type AgencyInviteResponse = components["schemas"]["AgencyInviteResponse"];
 export type AgencyJoinRequestCreate = components["schemas"]["AgencyJoinRequestCreate"];
+export type AgencyJoinRequestApproveRequest = components["schemas"]["AgencyJoinRequestApproveRequest"];
 export type AgencyJoinRequestRejectRequest = components["schemas"]["AgencyJoinRequestRejectRequest"];
 export type AgencyJoinRequestResponse = components["schemas"]["AgencyJoinRequestResponse"];
 export type MyAgencyMembershipResponse = components["schemas"]["MyAgencyMembershipResponse"];

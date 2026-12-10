@@ -124,3 +124,13 @@ export function useDeleteMyAvatar() {
     },
   });
 }
+
+export function useUpdateUserPassword() {
+  return useMutation({
+    mutationFn: async (payload: { password: string; current_password: string }) =>
+      apiClient<components["schemas"]["UserResponse"]>("/api/v1/users/me", {
+        method: "PUT",
+        body: JSON.stringify(payload),
+      }),
+  });
+}

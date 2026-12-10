@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { useForm } from "react-hook-form";
 import {
@@ -27,9 +28,13 @@ import {
   buildUserMeRepairPayload,
 } from "@/features/agents/lib/profile-completeness";
 import { PostRevocationDashboard } from "@/features/agencies/components";
+import { PairAmbientText } from "@/features/agencies/components/MembershipHistoryList";
+import { useResendVerificationCode } from "@/features/auth/hooks";
 import { ApiError } from "@/lib/api/client";
 import { notify } from "@/lib/toast";
 import type { Agent, UserProfile } from "@/types";
+import { EmailChangeCard } from "@/features/profile/components/EmailChangeCard";
+import { PasswordChangeCard } from "@/features/profile/components/PasswordChangeCard";
 
 interface ProfileFormValues {
   full_name: string;
@@ -89,6 +94,7 @@ export default function AccountProfilePage() {
   const updateAgentProfile = useUpdateAgentProfile();
   const uploadAvatar = useUploadMyAvatar();
   const deleteAvatar = useDeleteMyAvatar();
+  const resendVerification = useResendVerificationCode();
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [removePhoto, setRemovePhoto] = useState(false);
 
@@ -243,6 +249,44 @@ export default function AccountProfilePage() {
           Manage the public details attached to your account.
         </p>
       </div>
+
+      {userQuery.data && !userQuery.data.is_verified ? (
+        <div className="space-y-3">
+          <PairAmbientText
+            text="Your email address is not verified. Some actions stay limited until you verify it."
+            tone="caution"
+            size="sm"
+          />
+          <div className="flex flex-wrap gap-2">
+            <Link
+              href={`/verify-email?email=${encodeURIComponent(userQuery.data.email)}`}
+              className="inline-flex items-center justify-center rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-blue-700"
+            >
+              Enter verification code
+            </Link>
+            <button
+              type="button"
+              disabled={resendVerification.isPending}
+              onClick={() => {
+                const email = userQuery.data?.email;
+                if (!email) {
+                  return;
+                }
+                resendVerification.mutate(
+                  { email },
+                  {
+                    onSuccess: (data) => notify.success(data.message),
+                    onError: () => notify.error("Could not resend the code."),
+                  },
+                );
+              }}
+              className="inline-flex items-center justify-center rounded-lg border border-gray-300 px-4 py-2 text-sm font-medium text-gray-700 transition-colors hover:bg-gray-50 disabled:opacity-50"
+            >
+              {resendVerification.isPending ? "Sending..." : "Resend code"}
+            </button>
+          </div>
+        </div>
+      ) : null}
 
       <PostRevocationDashboard />
 
@@ -418,6 +462,9 @@ export default function AccountProfilePage() {
           </CardFooter>
         </form>
       </Card>
+
+      <EmailChangeCard currentEmail={userQuery.data.email} />
+      <PasswordChangeCard />
     </div>
   );
 }

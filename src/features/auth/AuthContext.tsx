@@ -49,6 +49,7 @@ interface AuthContextValue {
     role: RegisterRole;
   }) => Promise<void>;
   signOut: (options?: SignOutOptions) => Promise<void>;
+  refreshUser: () => Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
@@ -249,6 +250,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     await signIn(email, password);
   };
 
+  const refreshUser = useCallback(async () => {
+    const storedToken = getStoredToken();
+    if (!storedToken) {
+      return;
+    }
+    const me = await fetchCurrentUser(storedToken);
+    setUser(me);
+  }, []);
+
   const signOut = useCallback(async (options: SignOutOptions = {}) => {
     const { redirectToLogin = true } = options;
 
@@ -308,7 +318,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [queryClient, router, signOut]);
 
   return (
-    <AuthContext.Provider value={{ user, token, loading, signIn, signUp, signOut }}>
+    <AuthContext.Provider value={{ user, token, loading, signIn, signUp, signOut, refreshUser }}>
       {children}
     </AuthContext.Provider>
   );
