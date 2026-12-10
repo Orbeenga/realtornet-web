@@ -79,7 +79,7 @@ export function StatsDrillDownTable<T extends Record<string, unknown>>({
         value={search}
         onChange={(event) => setSearch(event.target.value)}
         placeholder={searchPlaceholder}
-        className="w-full rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm text-gray-900 outline-none ring-blue-500 focus:ring-2 dark:border-gray-700 dark:bg-gray-900 dark:text-white"
+        className="w-full rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm text-gray-900 outline-none ring-ring focus:ring-2 dark:border-gray-700 dark:bg-gray-900 dark:text-white"
       />
       <div className="overflow-x-auto rounded-xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-gray-900">
         <table className="min-w-full text-left text-sm">

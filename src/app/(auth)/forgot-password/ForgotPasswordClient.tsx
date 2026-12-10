@@ -41,7 +41,7 @@ export default function ForgotPasswordClient() {
     <main className="relative flex min-h-screen items-center justify-center bg-gray-50 px-4">
       <Link
         href="/"
-        className="absolute left-6 top-6 text-lg font-bold text-gray-950 transition-colors hover:text-blue-600"
+        className="absolute left-6 top-6 text-lg font-bold text-gray-950 transition-colors hover:text-primary"
       >
         RealtorNet
       </Link>
@@ -57,7 +57,7 @@ export default function ForgotPasswordClient() {
             <PairAmbientText text={sentMessage} tone="info" size="sm" />
             <Link
               href="/reset-password"
-              className="inline-flex w-full items-center justify-center rounded-lg bg-blue-600 py-2.5 text-sm font-medium text-white transition-colors hover:bg-blue-700"
+              className="inline-flex w-full items-center justify-center rounded-lg bg-primary py-2.5 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/80"
             >
               I have a code
             </Link>
@@ -72,7 +72,7 @@ export default function ForgotPasswordClient() {
                 id="email"
                 type="email"
                 {...register("email")}
-                className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:ring-2 focus:ring-blue-500 focus:outline-none"
+                className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:ring-2 focus:ring-ring focus:outline-none"
                 placeholder="you@example.com"
                 autoComplete="email"
               />
@@ -86,14 +86,14 @@ export default function ForgotPasswordClient() {
             <button
               type="submit"
               disabled={isSubmitting}
-              className="w-full rounded-lg bg-blue-600 py-2.5 text-sm font-medium text-white transition-colors hover:bg-blue-700 disabled:opacity-50"
+              className="w-full rounded-lg bg-primary py-2.5 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/80 disabled:opacity-50"
             >
               {isSubmitting ? "Sending..." : "Send reset code"}
             </button>
           </form>
         )}
         <p className="mt-6 text-sm text-gray-500">
-          <Link href="/login" className="font-medium text-blue-600 hover:underline">
+          <Link href="/login" className="font-medium text-primary hover:underline">
             Back to sign in
           </Link>
         </p>

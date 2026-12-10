@@ -337,7 +337,7 @@ export function ListingForm({
               </label>
               <select
                 {...register("listing_type")}
-                className="w-full rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm text-gray-900 focus:ring-2 focus:ring-blue-500 focus:outline-none dark:border-gray-700 dark:bg-gray-800 dark:text-white"
+                className="w-full rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm text-gray-900 focus:ring-2 focus:ring-ring focus:outline-none dark:border-gray-700 dark:bg-gray-800 dark:text-white"
               >
                 {LISTING_TYPES.map((listingType) => (
                   <option key={listingType} value={listingType}>
@@ -356,7 +356,7 @@ export function ListingForm({
               </label>
               <select
                 {...register("listing_status")}
-                className="w-full rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm text-gray-900 focus:ring-2 focus:ring-blue-500 focus:outline-none dark:border-gray-700 dark:bg-gray-800 dark:text-white"
+                className="w-full rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm text-gray-900 focus:ring-2 focus:ring-ring focus:outline-none dark:border-gray-700 dark:bg-gray-800 dark:text-white"
               >
                 {LISTING_STATUSES.map((listingStatus) => (
                   <option key={listingStatus} value={listingStatus}>
@@ -405,7 +405,7 @@ export function ListingForm({
                 >
                   <input
                     type="checkbox"
-                    className="h-4 w-4 rounded border-gray-300 text-blue-600 focus:ring-blue-500"
+                    className="h-4 w-4 rounded border-gray-300 text-primary focus:ring-ring"
                     {...register(field as "has_garden" | "has_security" | "has_swimming_pool")}
                   />
                   {label}
@@ -421,7 +421,7 @@ export function ListingForm({
               </label>
               <select
                 {...register("property_type_id")}
-                className="w-full rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm text-gray-900 focus:ring-2 focus:ring-blue-500 focus:outline-none dark:border-gray-700 dark:bg-gray-800 dark:text-white"
+                className="w-full rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm text-gray-900 focus:ring-2 focus:ring-ring focus:outline-none dark:border-gray-700 dark:bg-gray-800 dark:text-white"
               >
                 <option value={0}>Select property type</option>
                 {(propertyTypesQuery.data ?? []).map((propertyType) => (

@@ -143,9 +143,20 @@ export function AgencyProfileHeader({ agency }: AgencyProfileHeaderProps) {
       return (
         <Link
           href={`/agencies/${agency.agency_id}/join`}
-          className="inline-flex items-center justify-center rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-blue-700"
+          className="inline-flex items-center justify-center rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary/80"
         >
           Apply to Join
+        </Link>
+      );
+    }
+
+    if (role === "agency_owner" && user.agency_id === agency.agency_id) {
+      return (
+        <Link
+          href="/account/agency"
+          className="inline-flex items-center justify-center rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary/80"
+        >
+          Manage My Agency
         </Link>
       );
     }
@@ -213,7 +224,7 @@ export function AgencyProfileHeader({ agency }: AgencyProfileHeaderProps) {
     return (
       <Link
         href={`/agencies/${agency.agency_id}/join`}
-        className="inline-flex items-center justify-center rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-blue-700"
+        className="inline-flex items-center justify-center rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary/80"
       >
         Apply to Join
       </Link>
@@ -296,7 +307,7 @@ export function AgencyProfileHeader({ agency }: AgencyProfileHeaderProps) {
                     href={agency.website_url}
                     target="_blank"
                     rel="noreferrer"
-                    className="mt-1 inline-block font-medium text-blue-600 hover:underline dark:text-blue-400"
+                    className="mt-1 inline-block font-medium text-primary hover:underline "
                   >
                     Visit website
                   </a>

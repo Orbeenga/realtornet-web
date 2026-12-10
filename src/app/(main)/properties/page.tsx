@@ -120,7 +120,7 @@ export default async function PropertiesPage({
         }}
       />
 
-      <div className="-mx-4 sm:-mx-6 lg:-mx-8 -mt-8 bg-linear-to-br from-white via-sky-50 to-blue-100 pb-6 sm:pb-8 dark:from-slate-950 dark:via-slate-900 dark:to-blue-950">
+      <div className="-mx-4 sm:-mx-6 lg:-mx-8 -mt-8 bg-linear-to-br from-white via-gray-50 to-gray-100 pb-6 sm:pb-8 dark:from-slate-950 dark:via-slate-900 dark:to-gray-950">
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 pt-8">
           <Link
             href="/"

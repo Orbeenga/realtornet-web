@@ -60,6 +60,11 @@ assert(
   "reapply submission renders Application reapplied",
 );
 assert(
+  resolveTimelineLabel(entry({ source_type: "join_request", reapplication_message: "Back soon" })) ===
+    "Application reapplied",
+  "message-marked reapply without lineage renders Application reapplied",
+);
+assert(
   resolveTimelineLabel(entry({ source_type: "join_request", action: "cancelled" })) === "Cancelled",
   "decision actions keep their mapped labels",
 );
@@ -207,6 +212,10 @@ assert(
 assert(
   resolveTimelineLabel(entry({ source_type: "audit_event", action: "sent" })) === "Invitation sent",
   "invitation sent renders Invitation sent",
+);
+assert(
+  resolveTimelineLabel(entry({ source_type: "audit_event", action: "invited" })) === "Invitation sent",
+  "backend invited audits read identically to their sent twin",
 );
 assert(
   resolveTimelineLabel(entry({ source_type: "audit_event", action: "withdrawn" })) === "Withdrawn",

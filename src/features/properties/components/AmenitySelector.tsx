@@ -179,7 +179,7 @@ export function AmenityCheckboxGrid({
                   className={cn(
                     "flex cursor-pointer items-start gap-3 rounded-xl border px-4 py-3 transition",
                     checked
-                      ? "border-blue-500 bg-blue-50/70 dark:bg-blue-950/20"
+                      ? "border-ring bg-muted/70 "
                       : "border-gray-200 bg-white dark:border-gray-800 dark:bg-gray-900",
                     disabled && "cursor-not-allowed opacity-70",
                   )}
@@ -189,7 +189,7 @@ export function AmenityCheckboxGrid({
                     checked={checked}
                     disabled={disabled}
                     onChange={() => onToggle(amenity.amenity_id)}
-                    className="mt-1 h-4 w-4 rounded border-gray-300 text-blue-600 focus:ring-blue-500"
+                    className="mt-1 h-4 w-4 rounded border-gray-300 text-primary focus:ring-ring"
                   />
                   <div className="min-w-0">
                     <p className="text-sm font-medium text-gray-900 dark:text-white">

@@ -755,7 +755,7 @@ export function AgentListingsManagerClient() {
               value={rejectReason}
               onChange={(event) => setRejectReason(event.target.value)}
               placeholder="Required before rejecting"
-              className="w-full rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm text-gray-900 shadow-sm focus:ring-2 focus:ring-blue-500 focus:outline-none dark:border-gray-700 dark:bg-gray-900 dark:text-white"
+              className="w-full rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm text-gray-900 shadow-sm focus:ring-2 focus:ring-ring focus:outline-none dark:border-gray-700 dark:bg-gray-900 dark:text-white"
             />
             {!rejectReason.trim() ? (
               <p className="text-xs text-red-500">Reason is required</p>
@@ -800,7 +800,7 @@ export function AgentListingsManagerClient() {
               value={instructText}
               onChange={(event) => setInstructText(event.target.value)}
               placeholder="e.g. Update the description, fix the price, and resubmit."
-              className="w-full rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm text-gray-900 shadow-sm focus:ring-2 focus:ring-blue-500 focus:outline-none dark:border-gray-700 dark:bg-gray-900 dark:text-white"
+              className="w-full rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm text-gray-900 shadow-sm focus:ring-2 focus:ring-ring focus:outline-none dark:border-gray-700 dark:bg-gray-900 dark:text-white"
             />
             {!instructText.trim() ? (
               <p className="text-xs text-red-500">Instruction text is required</p>
@@ -985,7 +985,7 @@ function ListingRow({
         <div className="space-y-2">
           <Link
             href={`/properties/${property.property_id}`}
-            className="block text-lg font-semibold text-gray-900 hover:text-blue-600 dark:text-white dark:hover:text-blue-400"
+            className="block text-lg font-semibold text-gray-900 hover:text-primary dark:text-white "
           >
             {property.title}
           </Link>

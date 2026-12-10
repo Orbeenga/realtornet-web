@@ -122,7 +122,7 @@ export default async function Home() {
               </div>
               <Link
                 href="/agencies"
-                className="text-sm font-semibold text-blue-600 hover:underline dark:text-blue-400"
+                className="text-sm font-semibold text-primary hover:underline "
               >
                 See all agencies
               </Link>
@@ -154,7 +154,7 @@ export default async function Home() {
               </p>
               <Link
                 href="/agencies"
-                className="mt-5 inline-flex items-center justify-center rounded-lg bg-blue-600 px-5 py-3 text-sm font-semibold text-white transition-colors hover:bg-blue-700"
+                className="mt-5 inline-flex items-center justify-center rounded-lg bg-primary px-5 py-3 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary/80"
               >
                 Join an Agency
               </Link>

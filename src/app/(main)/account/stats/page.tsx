@@ -45,7 +45,7 @@ const MODERATION_STATUS_META: Record<
   },
   admin_review: {
     icon: Eye,
-    color: "text-blue-600 bg-blue-50 dark:bg-blue-950/40",
+    color: "text-primary bg-muted ",
     label: "Awaiting admin decision",
   },
   admin_rejected: {
@@ -189,8 +189,8 @@ export default function AgentStatsPage() {
               href="/account/stats/inquiry-response-rate"
               className={`flex h-[120px] items-center gap-4 rounded-xl border border-gray-200 bg-white p-5 dark:border-gray-800 dark:bg-gray-900 ${CLICKABLE_CARD_CLASS}`}
             >
-              <div className="flex h-12 w-12 items-center justify-center rounded-lg bg-blue-50 dark:bg-blue-950/40">
-                <Inbox className="h-6 w-6 text-blue-600 dark:text-blue-400" />
+              <div className="flex h-12 w-12 items-center justify-center rounded-lg bg-muted ">
+                <Inbox className="h-6 w-6 text-primary " />
               </div>
               <div>
                 <p className="text-3xl font-bold text-gray-900 dark:text-white">

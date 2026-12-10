@@ -281,11 +281,11 @@ export function PropertyDetailClient({ id }: PropertyDetailClientProps) {
             </div>
           </div>
 
-          <div className="rounded-2xl bg-blue-50 px-5 py-4 dark:bg-blue-950/40">
-            <p className="text-xs font-medium uppercase tracking-wide text-blue-700 dark:text-blue-300">
+          <div className="rounded-2xl bg-muted px-5 py-4 ">
+            <p className="text-xs font-medium uppercase tracking-wide text-primary ">
               Price
             </p>
-            <p className="mt-1 text-2xl font-bold text-blue-700 dark:text-blue-200">
+            <p className="mt-1 text-2xl font-bold text-primary ">
               {formatPrice(property.price, property.price_currency)}
             </p>
           </div>

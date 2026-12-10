@@ -234,7 +234,7 @@ export function AgencyJoinRequestForm({ agencyId }: AgencyJoinRequestFormProps) 
           </p>
           <Link
             href="/login"
-            className="inline-flex items-center justify-center rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-blue-700"
+            className="inline-flex items-center justify-center rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary/80"
           >
             Sign in
           </Link>
@@ -282,7 +282,7 @@ export function AgencyJoinRequestForm({ agencyId }: AgencyJoinRequestFormProps) 
           </p>
           <Link
             href="/account/join-requests"
-            className="inline-flex items-center justify-center rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-blue-700"
+            className="inline-flex items-center justify-center rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary/80"
           >
             View My Agencies
           </Link>
@@ -305,7 +305,7 @@ export function AgencyJoinRequestForm({ agencyId }: AgencyJoinRequestFormProps) 
           <div className="flex flex-wrap gap-3">
             <Link
               href="/account/join-requests"
-              className="inline-flex items-center justify-center rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-blue-700"
+              className="inline-flex items-center justify-center rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary/80"
             >
               View My Agencies
             </Link>
@@ -335,7 +335,7 @@ export function AgencyJoinRequestForm({ agencyId }: AgencyJoinRequestFormProps) 
           <div className="flex flex-wrap gap-3">
             <Link
               href="/account/join-requests"
-              className="inline-flex items-center justify-center rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-blue-700"
+              className="inline-flex items-center justify-center rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary/80"
             >
               View My Agencies
             </Link>
@@ -402,7 +402,7 @@ export function AgencyJoinRequestForm({ agencyId }: AgencyJoinRequestFormProps) 
           </p>
           <Link
             href="/account/join-requests"
-            className="inline-flex items-center justify-center rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-blue-700"
+            className="inline-flex items-center justify-center rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary/80"
           >
             View My Agencies
           </Link>
@@ -416,7 +416,7 @@ export function AgencyJoinRequestForm({ agencyId }: AgencyJoinRequestFormProps) 
     <Card>
       <CardBody className="space-y-6 p-6">
         <div>
-          <p className="text-sm font-semibold uppercase tracking-wide text-blue-700 dark:text-blue-300">
+          <p className="text-sm font-semibold uppercase tracking-wide text-primary ">
             {agencyQuery.data.name}
           </p>
           <h1 className="mt-2 text-3xl font-bold tracking-tight text-gray-900 dark:text-white">

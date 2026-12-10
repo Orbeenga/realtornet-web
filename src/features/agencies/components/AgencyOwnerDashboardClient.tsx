@@ -305,7 +305,7 @@ export function AgencyOwnerDashboardClient() {
     <div className="mx-auto max-w-[1440px] space-y-10 px-6">
       <div className="flex items-center justify-between">
         <div>
-          <p className="text-sm font-semibold uppercase tracking-wide text-blue-600 dark:text-blue-400">
+          <p className="text-sm font-semibold uppercase tracking-wide text-primary ">
             Agency dashboard
           </p>
           <h1 className="mt-1 text-2xl font-bold tracking-tight text-gray-900 dark:text-white">
@@ -376,8 +376,8 @@ export function AgencyOwnerDashboardClient() {
             className={`flex h-[120px] items-center gap-4 rounded-xl border border-gray-200 bg-white p-5 dark:border-gray-800 dark:bg-gray-900 ${CLICKABLE_CARD_CLASS}`}
             aria-label="Open Live listings drilldown"
           >
-            <div className="flex h-12 w-12 items-center justify-center rounded-lg bg-blue-50 dark:bg-blue-950/40">
-              <Home className="h-6 w-6 text-blue-600 dark:text-blue-400" />
+            <div className="flex h-12 w-12 items-center justify-center rounded-lg bg-muted ">
+              <Home className="h-6 w-6 text-primary " />
             </div>
             <div>
               <p className="text-3xl font-bold text-gray-900 dark:text-white">{statsListingCount}</p>
@@ -467,7 +467,7 @@ export function AgencyOwnerDashboardClient() {
                     draft: { icon: FileText, color: "text-gray-500 bg-gray-100 dark:bg-gray-800", label: "Draft, not yet submitted for agency review" },
                     agency_review: { icon: Clock, color: "text-amber-600 bg-amber-50 dark:bg-amber-950/40", label: "Awaiting your decision" },
                     agency_rejected: { icon: XCircle, color: "text-red-600 bg-red-50 dark:bg-red-950/40", label: "Rejected at agency level" },
-                    admin_review: { icon: Eye, color: "text-blue-600 bg-blue-50 dark:bg-blue-950/40", label: "Awaiting admin decision" },
+                    admin_review: { icon: Eye, color: "text-primary bg-muted ", label: "Awaiting admin decision" },
                     admin_rejected: { icon: AlertCircle, color: "text-red-600 bg-red-50 dark:bg-red-950/40", label: "Rejected by admin" },
                     revoked: { icon: XCircle, color: "text-red-600 bg-red-50 dark:bg-red-950/40", label: "Revoked from live" },
                   }[status] ?? { icon: List, color: "text-gray-500 bg-gray-100 dark:bg-gray-800", label: status.replace(/_/g, " ") };
@@ -526,7 +526,7 @@ export function AgencyOwnerDashboardClient() {
         <div className="mb-4 flex items-center gap-3">
           <h2 className="text-lg font-semibold text-gray-900 dark:text-white">Agency Queue</h2>
           {agencyQueueQuery.data && agencyQueueQuery.data.length > 0 ? (
-            <span className="inline-flex h-6 min-w-6 items-center justify-center rounded-full bg-blue-600 px-2.5 text-xs font-bold text-white">
+            <span className="inline-flex h-6 min-w-6 items-center justify-center rounded-full bg-primary px-2.5 text-xs font-bold text-primary-foreground">
               {agencyQueueQuery.data.length}
             </span>
           ) : null}
@@ -685,7 +685,7 @@ export function AgencyOwnerDashboardClient() {
                     <td className="px-4 py-3">
                       <Link
                         href={`/properties/${listing.property_id}`}
-                        className="text-sm font-medium text-gray-900 hover:text-blue-600 dark:text-white dark:hover:text-blue-400"
+                        className="text-sm font-medium text-gray-900 hover:text-primary dark:text-white "
                       >
                         {listing.title}
                       </Link>
@@ -766,7 +766,7 @@ export function AgencyOwnerDashboardClient() {
               Description
               <textarea
                 rows={4}
-                className="mt-1 block w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 focus:outline-none dark:border-gray-700 dark:bg-gray-950 dark:text-white"
+                className="mt-1 block w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 focus:border-ring focus:ring-2 focus:ring-ring/20 focus:outline-none dark:border-gray-700 dark:bg-gray-950 dark:text-white"
                 {...agencyProfileForm.register("description")}
               />
             </label>
@@ -806,7 +806,7 @@ export function AgencyOwnerDashboardClient() {
                   Select new owner (active agent)
                 </label>
                 <select
-                  className="mt-1 block w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 focus:outline-none dark:border-gray-700 dark:bg-gray-950 dark:text-white"
+                  className="mt-1 block w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 focus:border-ring focus:ring-2 focus:ring-ring/20 focus:outline-none dark:border-gray-700 dark:bg-gray-950 dark:text-white"
                   value={transferTargetUserId ?? ""}
                   onChange={(e) => setTransferTargetUserId(e.target.value ? Number(e.target.value) : null)}
                 >

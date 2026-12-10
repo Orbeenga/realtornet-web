@@ -91,7 +91,7 @@ export function AgentProfileHeader({ agent, user }: AgentProfileHeaderProps) {
               href={agent.website}
               target="_blank"
               rel="noreferrer"
-              className="text-sm font-medium text-blue-600 hover:underline dark:text-blue-400"
+              className="text-sm font-medium text-primary hover:underline "
             >
               Visit website
             </a>

@@ -66,11 +66,13 @@ export function EmailChangeCard({ currentEmail }: { currentEmail: string }) {
       <CardBody className="space-y-5">
         <div className="space-y-1">
           <h2 className="text-lg font-semibold text-gray-900 dark:text-white">
-            Email address
+            Change email
           </h2>
           <p className="text-sm text-gray-500 dark:text-gray-400">
-            Current address: <span className="font-medium text-gray-900 dark:text-white">{currentEmail}</span>
-            {" "}Changing it sends a code to the new address first.
+            Change email from {currentEmail}.
+          </p>
+          <p className="text-sm text-gray-500 dark:text-gray-400">
+            Changing primary email requires code verification from new email.
           </p>
         </div>
 
@@ -81,8 +83,8 @@ export function EmailChangeCard({ currentEmail }: { currentEmail: string }) {
         <form onSubmit={requestForm.handleSubmit(onRequest)} noValidate className="space-y-4">
           <Input
             label="New email address"
-            placeholder="you@example.com"
             autoComplete="email"
+            hint="e.g. you@example.com"
             error={requestForm.formState.errors.new_email?.message}
             {...requestForm.register("new_email")}
           />
@@ -98,7 +100,6 @@ export function EmailChangeCard({ currentEmail }: { currentEmail: string }) {
             </p>
             <Input
               label="Confirmation code"
-              placeholder="123456"
               inputMode="numeric"
               maxLength={6}
               autoComplete="one-time-code"

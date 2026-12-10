@@ -90,7 +90,7 @@ function SeekerReviewsView() {
   return (
     <div className="space-y-6">
       <div>
-        <p className="text-sm font-medium text-blue-600 dark:text-blue-300">
+        <p className="text-sm font-medium text-primary ">
           Account
         </p>
         <h1 className="mt-2 text-3xl font-bold tracking-tight text-gray-950 dark:text-white">
@@ -189,7 +189,7 @@ function AgentReceivedReviewsView() {
   return (
     <div className="space-y-6">
       <div>
-        <p className="text-sm font-medium text-blue-600 dark:text-blue-300">
+        <p className="text-sm font-medium text-primary ">
           Account
         </p>
         <h1 className="mt-2 text-3xl font-bold tracking-tight text-gray-950 dark:text-white">
@@ -304,7 +304,7 @@ function AgencyReputationView() {
   return (
     <div className="space-y-6">
       <div>
-        <p className="text-sm font-medium text-blue-600 dark:text-blue-300">
+        <p className="text-sm font-medium text-primary ">
           Account
         </p>
         <h1 className="mt-2 text-3xl font-bold tracking-tight text-gray-950 dark:text-white">

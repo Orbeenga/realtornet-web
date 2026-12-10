@@ -169,10 +169,10 @@ export const FilterBar = forwardRef<FilterBarHandle, FilterBarProps>(function Fi
   const minPriceField = (id = "min-price") => {
     if (showCustomMin) {
       return (
-        <div className="relative rounded-lg border border-gray-200 px-3 py-2 dark:border-gray-700 bg-white dark:bg-gray-800 focus-within:ring-2 focus-within:ring-blue-500">
+        <div className="relative rounded-lg border border-gray-200 px-3 py-2 dark:border-gray-700 bg-white dark:bg-gray-800 focus-within:ring-2 focus-within:ring-ring">
           <div className="flex flex-col items-start pointer-events-none">
             <span className="text-sm font-medium text-gray-900 dark:text-gray-100">Min Price</span>
-            <span className={cn("overflow-hidden transition-all duration-200 text-xs font-normal text-blue-600", localMinPrice ? "max-h-8 opacity-100 mt-0.5" : "max-h-0 opacity-0")}>
+            <span className={cn("overflow-hidden transition-all duration-200 text-xs font-normal text-primary", localMinPrice ? "max-h-8 opacity-100 mt-0.5" : "max-h-0 opacity-0")}>
               {localMinPrice ? formatPrice(localMinPrice) : ""}
             </span>
           </div>
@@ -223,7 +223,7 @@ export const FilterBar = forwardRef<FilterBarHandle, FilterBarProps>(function Fi
         <label className="relative w-full cursor-pointer">
           <div className="flex flex-col items-start leading-tight min-w-0 pointer-events-none">
             <span className={cn("transition-all duration-200", localMinPrice ? "text-xs font-medium" : "text-sm font-medium")}>Min Price</span>
-            <span className={cn("overflow-hidden transition-all duration-200 text-xs font-normal text-blue-600", localMinPrice ? "max-h-8 opacity-100 mt-0.5" : "max-h-0 opacity-0")}>
+            <span className={cn("overflow-hidden transition-all duration-200 text-xs font-normal text-primary", localMinPrice ? "max-h-8 opacity-100 mt-0.5" : "max-h-0 opacity-0")}>
               {localMinPrice ? formatPrice(localMinPrice) : ""}
             </span>
           </div>
@@ -260,10 +260,10 @@ export const FilterBar = forwardRef<FilterBarHandle, FilterBarProps>(function Fi
   const maxPriceField = (id = "max-price") => {
     if (showCustomMax) {
       return (
-        <div className="relative rounded-lg border border-gray-200 px-3 py-2 dark:border-gray-700 bg-white dark:bg-gray-800 focus-within:ring-2 focus-within:ring-blue-500">
+        <div className="relative rounded-lg border border-gray-200 px-3 py-2 dark:border-gray-700 bg-white dark:bg-gray-800 focus-within:ring-2 focus-within:ring-ring">
           <div className="flex flex-col items-start pointer-events-none">
             <span className="text-sm font-medium text-gray-900 dark:text-gray-100">Max Price</span>
-            <span className={cn("overflow-hidden transition-all duration-200 text-xs font-normal text-blue-600", localMaxPrice ? "max-h-8 opacity-100 mt-0.5" : "max-h-0 opacity-0")}>
+            <span className={cn("overflow-hidden transition-all duration-200 text-xs font-normal text-primary", localMaxPrice ? "max-h-8 opacity-100 mt-0.5" : "max-h-0 opacity-0")}>
               {localMaxPrice ? formatPrice(localMaxPrice) : ""}
             </span>
           </div>
@@ -314,7 +314,7 @@ export const FilterBar = forwardRef<FilterBarHandle, FilterBarProps>(function Fi
         <label className="relative w-full cursor-pointer">
           <div className="flex flex-col items-start leading-tight min-w-0 pointer-events-none">
             <span className={cn("transition-all duration-200", localMaxPrice ? "text-xs font-medium" : "text-sm font-medium")}>Max Price</span>
-            <span className={cn("overflow-hidden transition-all duration-200 text-xs font-normal text-blue-600", localMaxPrice ? "max-h-8 opacity-100 mt-0.5" : "max-h-0 opacity-0")}>
+            <span className={cn("overflow-hidden transition-all duration-200 text-xs font-normal text-primary", localMaxPrice ? "max-h-8 opacity-100 mt-0.5" : "max-h-0 opacity-0")}>
               {localMaxPrice ? formatPrice(localMaxPrice) : ""}
             </span>
           </div>
@@ -353,7 +353,7 @@ export const FilterBar = forwardRef<FilterBarHandle, FilterBarProps>(function Fi
       <label className="relative w-full cursor-pointer">
         <div className="flex flex-col items-start leading-tight min-w-0 pointer-events-none">
           <span className={cn("transition-all duration-200", localBedrooms && localBedrooms !== "all" ? "text-xs font-medium" : "text-sm font-medium")}>Bedrooms</span>
-          <span className={cn("overflow-hidden transition-all duration-200 text-xs font-normal text-blue-600", localBedrooms && localBedrooms !== "all" ? "max-h-8 opacity-100 mt-0.5" : "max-h-0 opacity-0")}>
+          <span className={cn("overflow-hidden transition-all duration-200 text-xs font-normal text-primary", localBedrooms && localBedrooms !== "all" ? "max-h-8 opacity-100 mt-0.5" : "max-h-0 opacity-0")}>
             {BEDROOM_OPTIONS.find(o => o.value === localBedrooms)?.label}
           </span>
         </div>
@@ -382,7 +382,7 @@ export const FilterBar = forwardRef<FilterBarHandle, FilterBarProps>(function Fi
       <label className="relative w-full cursor-pointer">
         <div className="flex flex-col items-start leading-tight min-w-0 pointer-events-none">
           <span className={cn("transition-all duration-200", localBathrooms && localBathrooms !== "all" ? "text-xs font-medium" : "text-sm font-medium")}>Bathrooms</span>
-          <span className={cn("overflow-hidden transition-all duration-200 text-xs font-normal text-blue-600", localBathrooms && localBathrooms !== "all" ? "max-h-8 opacity-100 mt-0.5" : "max-h-0 opacity-0")}>
+          <span className={cn("overflow-hidden transition-all duration-200 text-xs font-normal text-primary", localBathrooms && localBathrooms !== "all" ? "max-h-8 opacity-100 mt-0.5" : "max-h-0 opacity-0")}>
             {BEDROOM_OPTIONS.find(o => o.value === localBathrooms)?.label}
           </span>
         </div>
@@ -421,10 +421,10 @@ export const FilterBar = forwardRef<FilterBarHandle, FilterBarProps>(function Fi
       )}
 
       <div className="grid grid-cols-2 gap-3">
-        <div className="relative rounded-lg border border-gray-200 px-3 py-2 dark:border-gray-700 bg-white dark:bg-gray-800 focus-within:ring-2 focus-within:ring-blue-500">
+        <div className="relative rounded-lg border border-gray-200 px-3 py-2 dark:border-gray-700 bg-white dark:bg-gray-800 focus-within:ring-2 focus-within:ring-ring">
           <div className="flex flex-col items-start pointer-events-none">
             <span className="text-sm font-medium text-gray-900 dark:text-gray-100">Listing Type</span>
-            <span className={cn("overflow-hidden transition-all duration-200 text-xs font-normal text-blue-600", localListingType && localListingType !== "all" ? "max-h-8 opacity-100 mt-0.5" : "max-h-0 opacity-0")}>
+            <span className={cn("overflow-hidden transition-all duration-200 text-xs font-normal text-primary", localListingType && localListingType !== "all" ? "max-h-8 opacity-100 mt-0.5" : "max-h-0 opacity-0")}>
               {localListingType && localListingType !== "all" ? LISTING_TYPE_LABELS[localListingType as ListingType] : ""}
             </span>
           </div>
@@ -446,10 +446,10 @@ export const FilterBar = forwardRef<FilterBarHandle, FilterBarProps>(function Fi
           </select>
         </div>
 
-        <div className="relative rounded-lg border border-gray-200 px-3 py-2 dark:border-gray-700 bg-white dark:bg-gray-800 focus-within:ring-2 focus-within:ring-blue-500">
+        <div className="relative rounded-lg border border-gray-200 px-3 py-2 dark:border-gray-700 bg-white dark:bg-gray-800 focus-within:ring-2 focus-within:ring-ring">
           <div className="flex flex-col items-start pointer-events-none">
             <span className="text-sm font-medium text-gray-900 dark:text-gray-100">Listing Status</span>
-            <span className={cn("overflow-hidden transition-all duration-200 text-xs font-normal text-blue-600", localListingStatus && localListingStatus !== "all" ? "max-h-8 opacity-100 mt-0.5" : "max-h-0 opacity-0")}>
+            <span className={cn("overflow-hidden transition-all duration-200 text-xs font-normal text-primary", localListingStatus && localListingStatus !== "all" ? "max-h-8 opacity-100 mt-0.5" : "max-h-0 opacity-0")}>
               {localListingStatus && localListingStatus !== "all" ? LISTING_STATUS_LABELS[localListingStatus as ListingStatus] : ""}
             </span>
           </div>
@@ -472,10 +472,10 @@ export const FilterBar = forwardRef<FilterBarHandle, FilterBarProps>(function Fi
         </div>
       </div>
 
-      <div className="relative rounded-lg border border-gray-200 px-3 py-2 dark:border-gray-700 bg-white dark:bg-gray-800 focus-within:ring-2 focus-within:ring-blue-500">
+      <div className="relative rounded-lg border border-gray-200 px-3 py-2 dark:border-gray-700 bg-white dark:bg-gray-800 focus-within:ring-2 focus-within:ring-ring">
         <div className="flex flex-col items-start pointer-events-none">
           <span className="text-sm font-medium text-gray-900 dark:text-gray-100">Bathrooms</span>
-          <span className={cn("overflow-hidden transition-all duration-200 text-xs font-normal text-blue-600", localBathrooms && localBathrooms !== "all" ? "max-h-8 opacity-100 mt-0.5" : "max-h-0 opacity-0")}>
+          <span className={cn("overflow-hidden transition-all duration-200 text-xs font-normal text-primary", localBathrooms && localBathrooms !== "all" ? "max-h-8 opacity-100 mt-0.5" : "max-h-0 opacity-0")}>
             {BEDROOM_OPTIONS.find(o => o.value === localBathrooms)?.label}
           </span>
         </div>
@@ -656,7 +656,7 @@ export const FilterBar = forwardRef<FilterBarHandle, FilterBarProps>(function Fi
             <label className="relative inline-flex w-full items-center cursor-pointer">
               <div className="flex flex-col items-start leading-tight min-w-0 transition-all duration-200 pointer-events-none">
                 <span className={cn("transition-all duration-200", localBedrooms && localBedrooms !== "all" ? "text-xs font-medium" : "text-sm font-medium")}>Bedrooms</span>
-                <span className={cn("overflow-hidden transition-all duration-200 text-xs font-normal text-blue-600", localBedrooms && localBedrooms !== "all" ? "max-h-8 opacity-100 mt-0.5" : "max-h-0 opacity-0")}>
+                <span className={cn("overflow-hidden transition-all duration-200 text-xs font-normal text-primary", localBedrooms && localBedrooms !== "all" ? "max-h-8 opacity-100 mt-0.5" : "max-h-0 opacity-0")}>
                   {BEDROOM_OPTIONS.find(o => o.value === localBedrooms)?.label}
                 </span>
               </div>
@@ -684,7 +684,7 @@ export const FilterBar = forwardRef<FilterBarHandle, FilterBarProps>(function Fi
           <Dialog open={desktopMoreFiltersOpen} onOpenChange={setDesktopMoreFiltersOpen}>
             <DialogTrigger
               render={
-                <FilterPill asChild className={cn("w-full justify-center", desktopMoreFiltersOpen && "border-blue-500 text-blue-700 dark:border-blue-500 dark:text-blue-400")}>
+                <FilterPill asChild className={cn("w-full justify-center", desktopMoreFiltersOpen && "border-ring text-primary dark:border-ring ")}>
                   <button type="button" aria-label="More filters">
                     <SlidersHorizontal className="h-4 w-4" />
                     <span>More filters</span>
@@ -747,7 +747,7 @@ export const FilterBar = forwardRef<FilterBarHandle, FilterBarProps>(function Fi
           >
             <div className="flex flex-col items-start leading-tight min-w-0 transition-all duration-200">
               <span className={cn("transition-all duration-200", stagedPropertyTypeIds.length > 0 ? "text-xs font-medium" : "text-sm font-medium")}>Property Type</span>
-              <span className={cn("overflow-hidden transition-all duration-200 text-xs font-normal text-blue-600", stagedPropertyTypeIds.length > 0 ? "max-h-8 opacity-100 mt-0.5" : "max-h-0 opacity-0")}>{stagedPropertyTypeIds.length === 1 ? (propertyTypesQuery.data ?? []).find(pt => String(pt.property_type_id) === stagedPropertyTypeIds[0])?.name ?? `${stagedPropertyTypeIds.length} Selected` : `${stagedPropertyTypeIds.length} Selected`}</span>
+              <span className={cn("overflow-hidden transition-all duration-200 text-xs font-normal text-primary", stagedPropertyTypeIds.length > 0 ? "max-h-8 opacity-100 mt-0.5" : "max-h-0 opacity-0")}>{stagedPropertyTypeIds.length === 1 ? (propertyTypesQuery.data ?? []).find(pt => String(pt.property_type_id) === stagedPropertyTypeIds[0])?.name ?? `${stagedPropertyTypeIds.length} Selected` : `${stagedPropertyTypeIds.length} Selected`}</span>
             </div>
             <ChevronDown
               className={cn(
@@ -846,7 +846,7 @@ export const FilterBar = forwardRef<FilterBarHandle, FilterBarProps>(function Fi
             "h-12 w-full rounded-xl text-sm font-medium text-white",
             variant === "hero"
               ? "bg-gray-400 hover:bg-gray-500"
-              : "bg-blue-600 hover:bg-blue-700",
+              : "bg-primary hover:bg-primary/80",
           )}
         >
           Search

@@ -48,7 +48,7 @@ function NotificationRow({
       type="button"
       onClick={handleClick}
       className={`w-full px-4 py-3 text-left text-sm transition-colors hover:bg-gray-50 dark:hover:bg-gray-800 ${
-        item.is_read ? "" : "bg-blue-50 dark:bg-blue-950/30"
+        item.is_read ? "" : "bg-muted "
       }`}
     >
       <p className="text-gray-900 dark:text-white">{item.body_text}</p>
@@ -104,7 +104,7 @@ export function NotificationBell() {
             <button
               type="button"
               onClick={handleMarkAllRead}
-              className="text-xs font-medium text-blue-600 hover:text-blue-700 dark:text-blue-400 dark:hover:text-blue-300"
+              className="text-xs font-medium text-primary hover:text-primary  "
             >
               Mark all read
             </button>

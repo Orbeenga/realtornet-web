@@ -107,7 +107,7 @@ export function PropertyImageGallery({
               className={cn(
                 "overflow-hidden rounded-xl border bg-white text-left transition focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none dark:bg-gray-900",
                 image.image_id === selectedImage?.image_id
-                  ? "border-blue-500 ring-2 ring-blue-500/30"
+                  ? "border-ring ring-2 ring-ring/30"
                   : "border-gray-200 hover:border-gray-300 dark:border-gray-800 dark:hover:border-gray-700",
               )}
             >

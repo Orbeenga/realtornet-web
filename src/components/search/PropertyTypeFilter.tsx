@@ -89,7 +89,7 @@ const PropertyTypeFilter = forwardRef<PropertyTypeHandle, Props>(
             >
               <div className="flex flex-col items-start leading-tight min-w-0 transition-all duration-200">
                 <span className={cn("transition-all duration-200", displayIds.length > 0 ? "text-xs font-medium" : "text-sm font-medium")}>Property Type</span>
-                <span className={cn("overflow-hidden transition-all duration-200 text-xs font-normal text-blue-600", displayIds.length > 0 ? "max-h-8 opacity-100 mt-0.5" : "max-h-0 opacity-0")}>{displayIds.length === 1 ? (propertyTypesQuery.data ?? []).find(pt => String(pt.property_type_id) === displayIds[0])?.name ?? `${displayIds.length} Selected` : `${displayIds.length} Selected`}</span>
+                <span className={cn("overflow-hidden transition-all duration-200 text-xs font-normal text-primary", displayIds.length > 0 ? "max-h-8 opacity-100 mt-0.5" : "max-h-0 opacity-0")}>{displayIds.length === 1 ? (propertyTypesQuery.data ?? []).find(pt => String(pt.property_type_id) === displayIds[0])?.name ?? `${displayIds.length} Selected` : `${displayIds.length} Selected`}</span>
               </div>
               <ChevronDown className={cn("h-4 w-4 shrink-0 opacity-50 transition-transform", open && "rotate-180")} />
             </button>
@@ -112,7 +112,7 @@ const PropertyTypeFilter = forwardRef<PropertyTypeHandle, Props>(
             {stagedIds.length > 0 && (
               <button
                 type="button"
-                className="text-xs text-blue-600 hover:underline dark:text-blue-400"
+                className="text-xs text-primary hover:underline "
                 onClick={() => setStagedIds([])}
               >
                 Clear
@@ -127,7 +127,7 @@ const PropertyTypeFilter = forwardRef<PropertyTypeHandle, Props>(
                   type="checkbox"
                   checked={allToggled}
                   onChange={(e) => { if (e.target.checked) { setAllToggled(true); setStagedIds([]); } else { setAllToggled(false); } }}
-                  className="h-4 w-4 rounded border-gray-300 text-blue-600"
+                  className="h-4 w-4 rounded border-gray-300 text-primary"
                 />
                 <span className={`text-sm ${forceSheet ? "text-white" : "text-gray-700 dark:text-gray-200"}`}>All Property Types</span>
               </label>
@@ -146,7 +146,7 @@ const PropertyTypeFilter = forwardRef<PropertyTypeHandle, Props>(
                         setAllToggled(false);
                         setStagedIds(e.target.checked ? [...stagedIds, ptId] : stagedIds.filter((id) => id !== ptId));
                       }}
-                      className="h-4 w-4 rounded border-gray-300 text-blue-600"
+                      className="h-4 w-4 rounded border-gray-300 text-primary"
                     />
                     <span className={`text-sm ${forceSheet ? "text-white" : "text-gray-700 dark:text-gray-200"}`}>{pt.name}</span>
                   </label>

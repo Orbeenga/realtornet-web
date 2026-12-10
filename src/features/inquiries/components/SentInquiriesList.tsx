@@ -42,7 +42,7 @@ function getSentInquiryStatusClasses(status: string) {
   }
 
   if (status === "viewed") {
-    return "bg-blue-100 text-blue-700 dark:bg-blue-950/50 dark:text-blue-300";
+    return "bg-muted text-primary  ";
   }
 
   return "bg-amber-100 text-amber-700 dark:bg-amber-950/50 dark:text-amber-300";

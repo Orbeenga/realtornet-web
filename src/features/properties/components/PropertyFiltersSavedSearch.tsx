@@ -67,7 +67,7 @@ export function PropertyFiltersSavedSearch({
       <Link
         href="/login"
         className={[
-          "inline-flex h-11 shrink-0 items-center justify-center rounded-full bg-blue-600 px-4 text-sm font-semibold text-white shadow-sm transition hover:bg-blue-700 focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none",
+          "inline-flex h-11 shrink-0 items-center justify-center rounded-full bg-primary px-4 text-sm font-semibold text-primary-foreground shadow-sm transition hover:bg-primary/80 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none",
           fullWidth ? "w-full" : "",
         ].join(" ")}
       >

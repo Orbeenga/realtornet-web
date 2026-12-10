@@ -260,7 +260,7 @@ export default function AccountProfilePage() {
           <div className="flex flex-wrap gap-2">
             <Link
               href={`/verify-email?email=${encodeURIComponent(userQuery.data.email)}`}
-              className="inline-flex items-center justify-center rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-blue-700"
+              className="inline-flex items-center justify-center rounded-lg bg-primary px-4 py-2 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/80"
             >
               Enter verification code
             </Link>
@@ -444,7 +444,7 @@ export default function AccountProfilePage() {
                   id="bio"
                   rows={6}
                   placeholder="Tell people a little about yourself."
-                  className="w-full resize-none rounded-lg border border-gray-300 px-3 py-2 text-sm text-gray-900 focus:ring-2 focus:ring-blue-500 focus:outline-none dark:border-gray-700 dark:bg-gray-900 dark:text-white"
+                  className="w-full resize-none rounded-lg border border-gray-300 px-3 py-2 text-sm text-gray-900 focus:ring-2 focus:ring-ring focus:outline-none dark:border-gray-700 dark:bg-gray-900 dark:text-white"
                   {...form.register("bio")}
                 />
               </div>

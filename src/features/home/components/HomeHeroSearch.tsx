@@ -101,7 +101,7 @@ export function HomeHeroSearch() {
         }}
         placeholder="Search by title, keyword, or area"
         autoComplete="off"
-        className="h-14 w-full rounded-xl border border-gray-200 bg-white pr-4 pl-12 text-base text-gray-900 shadow-sm transition focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 focus:outline-none dark:border-gray-700 dark:bg-gray-900 dark:text-white"
+        className="h-14 w-full rounded-xl border border-gray-200 bg-white pr-4 pl-12 text-base text-gray-900 shadow-sm transition focus:border-ring focus:ring-2 focus:ring-ring/20 focus:outline-none dark:border-gray-700 dark:bg-gray-900 dark:text-white"
       />
       {suggestions.length > 0 && !selectedLocation && typeof window !== "undefined" ? (
         createPortal(
