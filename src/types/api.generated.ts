@@ -79,6 +79,143 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/auth/verify": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Verify Email
+         * @description Confirm account ownership with the emailed OTP (unauthenticated).
+         *
+         *     Generic failure copy on every path (unknown email included) so the
+         *     endpoint never reveals whether an address is registered.
+         */
+        post: operations["verify_email_api_v1_auth_verify_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/resend": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Resend Verification Code
+         * @description Send a fresh verification OTP. Always 200 with identical copy so
+         *     the endpoint never reveals whether an address is registered, verified,
+         *     or throttled. Live codes younger than the cooldown are silently kept
+         *     (no new send) instead of erroring.
+         */
+        post: operations["resend_verification_code_api_v1_auth_resend_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/forgot-password": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Forgot Password
+         * @description Send a password-reset OTP. Always 200 with identical copy so the
+         *     endpoint never reveals whether an address is registered.
+         */
+        post: operations["forgot_password_api_v1_auth_forgot_password_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/reset-password": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Reset Password
+         * @description Reset password with the emailed OTP (unauthenticated). Generic
+         *     failure copy on every path (unknown email included).
+         */
+        post: operations["reset_password_api_v1_auth_reset_password_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/email-change/request": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Request Email Change
+         * @description Start an email change: OTP goes to the NEW address (authenticated).
+         *
+         *     Explicit errors here (unlike the anonymous flows): the requester is
+         *     authenticated, so "already in use" is actionable, not a leak.
+         */
+        post: operations["request_email_change_api_v1_auth_email_change_request_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/email-change/confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Confirm Email Change
+         * @description Confirm an email change with the OTP sent to the new address.
+         *
+         *     Swaps to the server-side target captured at request time (never to
+         *     client input), re-checks availability at confirm time, marks the
+         *     account verified (the new address is proven), and notifies the old
+         *     address. Generic failure copy - existence of a pending change is
+         *     never revealed.
+         */
+        post: operations["confirm_email_change_api_v1_auth_email_change_confirm_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/auth/me": {
         parameters: {
             query?: never;
@@ -5250,6 +5387,14 @@ export interface components {
             /** Expires At */
             expires_at?: string | null;
         };
+        /**
+         * AgencyJoinRequestApproveRequest
+         * @description Approve body (U-053 note): optional approver note, blank reads as absent.
+         */
+        AgencyJoinRequestApproveRequest: {
+            /** Reason */
+            reason?: string | null;
+        };
         /** AgencyJoinRequestCreate */
         AgencyJoinRequestCreate: {
             /** Cover Note */
@@ -6131,6 +6276,14 @@ export interface components {
              */
             actor_name: string;
         };
+        /**
+         * AuthMessageResponse
+         * @description Fixed-string outcome for auth flows (enumeration-safe by shape).
+         */
+        AuthMessageResponse: {
+            /** Message */
+            message: string;
+        };
         /** Body_bootstrap_demo_data_api_v1_admin_bootstrap_demo_data_post */
         Body_bootstrap_demo_data_api_v1_admin_bootstrap_demo_data_post: {
             /** Agent User Id */
@@ -6219,6 +6372,38 @@ export interface components {
              * Format: date-time
              */
             generated_at?: string;
+        };
+        /**
+         * EmailChangeConfirm
+         * @description Confirm an email change with the OTP sent to the new address.
+         */
+        EmailChangeConfirm: {
+            /** Code */
+            code: string;
+        };
+        /**
+         * EmailChangeRequest
+         * @description Start an email change: OTP goes to the NEW address (authenticated).
+         */
+        EmailChangeRequest: {
+            /**
+             * New Email
+             * Format: email
+             */
+            new_email: string;
+        };
+        /**
+         * EmailVerificationRequest
+         * @description Confirm account ownership with the emailed OTP (unauthenticated).
+         */
+        EmailVerificationRequest: {
+            /**
+             * Email
+             * Format: email
+             */
+            email: string;
+            /** Code */
+            code: string;
         };
         /**
          * FavoriteCreate
@@ -6839,6 +7024,32 @@ export interface components {
              * Format: date-time
              */
             created_at: string;
+        };
+        /**
+         * PasswordForgotRequest
+         * @description Request a password-reset OTP (unauthenticated, always 200).
+         */
+        PasswordForgotRequest: {
+            /**
+             * Email
+             * Format: email
+             */
+            email: string;
+        };
+        /**
+         * PasswordResetRequest
+         * @description Reset password with the emailed OTP (unauthenticated).
+         */
+        PasswordResetRequest: {
+            /**
+             * Email
+             * Format: email
+             */
+            email: string;
+            /** Code */
+            code: string;
+            /** New Password */
+            new_password: string;
         };
         /**
          * PendingAppeal
@@ -7784,6 +7995,8 @@ export interface components {
             role_change_reason?: string | null;
             /** Password */
             password?: string | null;
+            /** Current Password */
+            current_password?: string | null;
         };
         /** ValidationError */
         ValidationError: {
@@ -7797,6 +8010,17 @@ export interface components {
             input?: unknown;
             /** Context */
             ctx?: Record<string, never>;
+        };
+        /**
+         * VerificationResendRequest
+         * @description Request a fresh verification OTP (unauthenticated, always 200).
+         */
+        VerificationResendRequest: {
+            /**
+             * Email
+             * Format: email
+             */
+            email: string;
         };
         /**
          * ListingStatus
@@ -7915,6 +8139,204 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["UserResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    verify_email_api_v1_auth_verify_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EmailVerificationRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuthMessageResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    resend_verification_code_api_v1_auth_resend_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VerificationResendRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuthMessageResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    forgot_password_api_v1_auth_forgot_password_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PasswordForgotRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuthMessageResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    reset_password_api_v1_auth_reset_password_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PasswordResetRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuthMessageResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    request_email_change_api_v1_auth_email_change_request_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EmailChangeRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuthMessageResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    confirm_email_change_api_v1_auth_email_change_confirm_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EmailChangeConfirm"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuthMessageResponse"];
                 };
             };
             /** @description Validation Error */
@@ -10131,7 +10553,11 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["AgencyJoinRequestApproveRequest"] | null;
+            };
+        };
         responses: {
             /** @description Successful Response */
             200: {
