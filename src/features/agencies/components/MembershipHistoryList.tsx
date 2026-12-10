@@ -283,6 +283,9 @@ export function resolveTimelineLabel(
       }
     }
     if (entry.action === "sent") return "Invitation sent";
+    // Backend "invited" audits read identically to their synthesized
+    // "sent" twin: same event, same label on every surface.
+    if (entry.action === "invited") return "Invitation sent";
     if (entry.action === "expired") {
       return entry.invitation_id != null ? "Invitation expired" : "Application expired";
     }
@@ -338,7 +341,13 @@ export function resolveTimelineLabel(
     return raw.charAt(0).toUpperCase() + raw.slice(1);
   }
   if (entry.source_type === "join_request") {
-    return entry.reapplied_from_request_id != null ? "Application reapplied" : "Application submitted";
+    // Reapply detection is two-signal: lineage (set by the reapply
+    // endpoint, carried by History feeds) or the reapply message (the
+    // reapply endpoint is its sole writer, so presence alone marks the
+    // row — covers pre-lineage rows too).
+    return entry.reapplied_from_request_id != null || entry.reapplication_message != null
+      ? "Application reapplied"
+      : "Application submitted";
   }
   // Linked review rows ARE reconsideration appeals: the reconsideration POST is
   // the sole flow creating join-linked review rows (it 400s non-rejected
