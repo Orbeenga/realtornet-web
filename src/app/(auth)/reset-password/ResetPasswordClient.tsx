@@ -60,7 +60,7 @@ function ResetPasswordContent() {
     <main className="relative flex min-h-screen items-center justify-center bg-gray-50 px-4">
       <Link
         href="/"
-        className="absolute left-6 top-6 text-lg font-bold text-gray-950 transition-colors hover:text-blue-600"
+        className="absolute left-6 top-6 text-lg font-bold text-gray-950 transition-colors hover:text-primary"
       >
         RealtorNet
       </Link>
@@ -80,7 +80,7 @@ function ResetPasswordContent() {
               id="email"
               type="email"
               {...register("email")}
-              className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:ring-2 focus:ring-blue-500 focus:outline-none"
+              className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:ring-2 focus:ring-ring focus:outline-none"
               placeholder="you@example.com"
               autoComplete="email"
             />
@@ -98,7 +98,7 @@ function ResetPasswordContent() {
               inputMode="numeric"
               maxLength={6}
               {...register("code")}
-              className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:ring-2 focus:ring-blue-500 focus:outline-none"
+              className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:ring-2 focus:ring-ring focus:outline-none"
               placeholder="123456"
               autoComplete="one-time-code"
             />
@@ -114,7 +114,7 @@ function ResetPasswordContent() {
               id="newPassword"
               type="password"
               {...register("newPassword")}
-              className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:ring-2 focus:ring-blue-500 focus:outline-none"
+              className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:ring-2 focus:ring-ring focus:outline-none"
               placeholder="********"
               autoComplete="new-password"
             />
@@ -130,7 +130,7 @@ function ResetPasswordContent() {
               id="confirmPassword"
               type="password"
               {...register("confirmPassword")}
-              className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:ring-2 focus:ring-blue-500 focus:outline-none"
+              className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:ring-2 focus:ring-ring focus:outline-none"
               placeholder="********"
               autoComplete="new-password"
             />
@@ -144,13 +144,13 @@ function ResetPasswordContent() {
           <button
             type="submit"
             disabled={isSubmitting}
-            className="w-full rounded-lg bg-blue-600 py-2.5 text-sm font-medium text-white transition-colors hover:bg-blue-700 disabled:opacity-50"
+            className="w-full rounded-lg bg-primary py-2.5 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/80 disabled:opacity-50"
           >
             {isSubmitting ? "Resetting..." : "Reset password"}
           </button>
         </form>
         <p className="mt-6 text-sm text-gray-500">
-          <Link href="/login" className="font-medium text-blue-600 hover:underline">
+          <Link href="/login" className="font-medium text-primary hover:underline">
             Back to sign in
           </Link>
         </p>

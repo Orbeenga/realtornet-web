@@ -61,13 +61,13 @@ export default function LoginForm() {
     <main className="relative flex min-h-screen items-center justify-center bg-gray-50 px-4">
       <Link
         href="/"
-        className="absolute left-6 top-6 text-lg font-bold text-gray-950 transition-colors hover:text-blue-600"
+        className="absolute left-6 top-6 text-lg font-bold text-gray-950 transition-colors hover:text-primary"
       >
         RealtorNet
       </Link>
 
       <div className="w-full max-w-md rounded-2xl border border-gray-200 bg-white p-8 shadow-sm">
-        <p className="mb-3 text-sm font-semibold uppercase tracking-[0.18em] text-blue-600">
+        <p className="mb-3 text-sm font-semibold uppercase tracking-[0.18em] text-primary">
           Welcome Back
         </p>
         <h1 className="mb-2 text-4xl font-bold tracking-tight text-gray-900">
@@ -108,7 +108,7 @@ export default function LoginForm() {
               {...register("email")}
               aria-invalid={errors.email ? "true" : "false"}
               aria-describedby={errors.email ? "email-error" : undefined}
-              className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:ring-2 focus:ring-blue-500 focus:outline-none"
+              className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:ring-2 focus:ring-ring focus:outline-none"
               placeholder="you@example.com"
               autoComplete="email"
             />
@@ -128,7 +128,7 @@ export default function LoginForm() {
               {...register("password")}
               aria-invalid={errors.password ? "true" : "false"}
               aria-describedby={errors.password ? "password-error" : undefined}
-              className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:ring-2 focus:ring-blue-500 focus:outline-none"
+              className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:ring-2 focus:ring-ring focus:outline-none"
               placeholder="********"
               autoComplete="current-password"
             />
@@ -144,19 +144,19 @@ export default function LoginForm() {
           <button
             type="submit"
             disabled={isSubmitting}
-            className="w-full rounded-lg bg-blue-600 py-2.5 text-sm font-medium text-white transition-colors hover:bg-blue-700 disabled:opacity-50"
+            className="w-full rounded-lg bg-primary py-2.5 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/80 disabled:opacity-50"
           >
             {isSubmitting ? "Signing in..." : "Sign in"}
           </button>
         </form>
         <p className="mt-6 text-sm text-gray-500">
-          <Link href="/forgot-password" className="font-medium text-blue-600 hover:underline">
+          <Link href="/forgot-password" className="font-medium text-primary hover:underline">
             Forgot your password?
           </Link>
         </p>
         <p className="mt-2 text-sm text-gray-500">
           New here?{" "}
-          <Link href="/register" className="font-medium text-blue-600 hover:underline">
+          <Link href="/register" className="font-medium text-primary hover:underline">
             Create an account
           </Link>
         </p>

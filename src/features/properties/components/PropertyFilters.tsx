@@ -62,7 +62,7 @@ const SearchInput = memo(function SearchInput({ initialValue, onCommit, classNam
           inputMode="search"
           className={cn(
             UI_TOKENS.SEARCH_INPUT,
-            "w-full rounded-xl border border-gray-200 bg-white pr-4 pl-11 text-sm text-gray-900 shadow-sm transition focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 focus:outline-none dark:border-gray-700 dark:bg-gray-900 dark:text-white"
+            "w-full rounded-xl border border-gray-200 bg-white pr-4 pl-11 text-sm text-gray-900 shadow-sm transition focus:border-ring focus:ring-2 focus:ring-ring/20 focus:outline-none dark:border-gray-700 dark:bg-gray-900 dark:text-white"
           )}
         />
       </div>
@@ -145,7 +145,7 @@ export function PropertyFilters() {
           className={cn(
             "inline-flex min-w-16 items-center justify-center px-3 text-sm font-medium transition",
             currentView === view
-              ? "bg-blue-600 text-white"
+              ? "bg-primary text-primary-foreground"
               : "text-gray-600 hover:bg-gray-50 hover:text-gray-900 dark:text-gray-300 dark:hover:bg-gray-800 dark:hover:text-white",
           )}
         >

@@ -168,7 +168,7 @@ export const PropertyCard = memo(function PropertyCard({
           <p className="line-clamp-1 text-sm font-semibold text-gray-900 dark:text-white">
             {property.title}
           </p>
-          <p className="text-lg font-bold text-blue-600 dark:text-blue-400">
+          <p className="text-lg font-bold text-primary ">
             {price}
           </p>
           <p className="line-clamp-1 text-xs font-medium text-gray-600 dark:text-gray-400">

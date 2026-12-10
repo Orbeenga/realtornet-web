@@ -171,7 +171,7 @@ export function AgentDirectoryClient({
           <select
             value={selectedAgencyId ?? ""}
             onChange={(event) => setAgencyFilter(event.target.value)}
-            className="h-10 rounded-lg border border-gray-300 bg-white px-3 text-sm text-gray-900 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 focus:outline-none dark:border-gray-700 dark:bg-gray-950 dark:text-white"
+            className="h-10 rounded-lg border border-gray-300 bg-white px-3 text-sm text-gray-900 focus:border-ring focus:ring-2 focus:ring-ring/20 focus:outline-none dark:border-gray-700 dark:bg-gray-950 dark:text-white"
           >
             <option value="">All agencies</option>
             {!hydrateFilterOptions ? (

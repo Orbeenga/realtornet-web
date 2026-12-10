@@ -43,7 +43,7 @@ export function FeaturedPropertiesSection({
         </div>
         <Link
           href="/properties"
-          className="text-sm font-semibold text-blue-600 hover:underline dark:text-blue-400"
+          className="text-sm font-semibold text-primary hover:underline "
         >
           See all listings
         </Link>

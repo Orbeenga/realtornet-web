@@ -161,7 +161,7 @@ function PropertyModerationCard({
               <Link
                 href={`/properties/${property.property_id}`}
                 prefetch={false}
-                className="text-lg font-semibold text-gray-900 hover:text-blue-600 dark:text-white dark:hover:text-blue-400"
+                className="text-lg font-semibold text-gray-900 hover:text-primary dark:text-white "
               >
                 {property.title}
               </Link>

@@ -137,7 +137,7 @@ export function Navbar() {
               aria-label="Open navigation menu"
               aria-expanded={isMobileMenuOpen}
               onClick={() => setIsMobileMenuOpen((current) => !current)}
-              className="inline-flex h-10 w-10 items-center justify-center rounded-lg border border-gray-200 text-gray-700 transition hover:bg-gray-50 focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none md:hidden dark:border-gray-700 dark:text-gray-200 dark:hover:bg-gray-800"
+              className="inline-flex h-10 w-10 items-center justify-center rounded-lg border border-gray-200 text-gray-700 transition hover:bg-gray-50 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none md:hidden dark:border-gray-700 dark:text-gray-200 dark:hover:bg-gray-800"
             >
               {isMobileMenuOpen ? (
                 <X className="h-5 w-5" aria-hidden="true" />
@@ -182,7 +182,7 @@ export function Navbar() {
                   aria-expanded={isAccountMenuOpen}
                   aria-haspopup="menu"
                   onClick={() => setIsAccountMenuOpen((current) => !current)}
-                  className="flex items-center gap-2 rounded-full py-1 pr-2 pl-1 transition focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none"
+                  className="flex items-center gap-2 rounded-full py-1 pr-2 pl-1 transition focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
                 >
                   <span className="flex h-9 w-9 items-center justify-center overflow-hidden rounded-full bg-muted text-xs font-semibold text-muted-foreground">
                     {avatarUrl ? (
@@ -252,7 +252,7 @@ export function Navbar() {
                     className={cn(
                       "rounded-lg px-3 py-2 text-sm font-medium transition-colors",
                       href === "/register"
-                        ? "bg-blue-600 text-white hover:bg-blue-700"
+                        ? "bg-primary text-primary-foreground hover:bg-primary/80"
                         : "text-gray-600 hover:bg-gray-50 hover:text-gray-900 dark:text-gray-300 dark:hover:bg-gray-800 dark:hover:text-white",
                     )}
                   >
@@ -294,7 +294,7 @@ export function Navbar() {
                 type="button"
                 aria-label="Close navigation menu"
                 onClick={() => setIsMobileMenuOpen(false)}
-                className="inline-flex h-10 w-10 items-center justify-center rounded-lg text-gray-600 transition hover:bg-gray-100 focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none dark:text-gray-300 dark:hover:bg-gray-800"
+                className="inline-flex h-10 w-10 items-center justify-center rounded-lg text-gray-600 transition hover:bg-gray-100 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none dark:text-gray-300 dark:hover:bg-gray-800"
               >
                 <X className="h-5 w-5" aria-hidden="true" />
               </button>

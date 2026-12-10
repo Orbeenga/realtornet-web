@@ -336,7 +336,7 @@ export function PropertiesExplorer({
                 id="sort"
                 value={sort}
                 onChange={(e) => updateParam("sort", e.target.value)}
-                className="h-10 rounded-lg border border-gray-200 bg-white px-3 text-sm text-gray-900 focus:ring-2 focus:ring-blue-500 focus:outline-none dark:border-gray-700 dark:bg-gray-900 dark:text-white"
+                className="h-10 rounded-lg border border-gray-200 bg-white px-3 text-sm text-gray-900 focus:ring-2 focus:ring-ring focus:outline-none dark:border-gray-700 dark:bg-gray-900 dark:text-white"
               >
                 <option value="newest">Newest</option>
                 <option value="price_low">Price: Low to High</option>
@@ -353,7 +353,7 @@ export function PropertiesExplorer({
                     key={`${chip.key}-${chip.label}`}
                     type="button"
                     onClick={chip.remove}
-                    className="inline-flex items-center gap-2 rounded-full border border-gray-200 bg-white px-3 py-1.5 text-xs font-medium text-gray-700 hover:bg-gray-50 focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none dark:border-gray-700 dark:bg-gray-900 dark:text-gray-200"
+                    className="inline-flex items-center gap-2 rounded-full border border-gray-200 bg-white px-3 py-1.5 text-xs font-medium text-gray-700 hover:bg-gray-50 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none dark:border-gray-700 dark:bg-gray-900 dark:text-gray-200"
                   >
                     <span>{chip.label}</span>
                     <svg className="h-3.5 w-3.5" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path fillRule="evenodd" d="M10 8.586 4.95 3.536 3.536 4.95 8.586 10l-5.05 5.05 1.414 1.414L10 11.414l5.05 5.05 1.414-1.414L11.414 10l5.05-5.05L15.05 3.536 10 8.586Z" clipRule="evenodd"/></svg>
@@ -362,7 +362,7 @@ export function PropertiesExplorer({
                 <button
                   type="button"
                   onClick={() => router.push(pathname)}
-                  className="ml-1 inline-flex items-center rounded-full px-3 py-1.5 text-xs font-semibold text-blue-700 hover:underline focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none dark:text-blue-400"
+                  className="ml-1 inline-flex items-center rounded-full px-3 py-1.5 text-xs font-semibold text-primary hover:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none "
                 >
                   Clear all
                 </button>

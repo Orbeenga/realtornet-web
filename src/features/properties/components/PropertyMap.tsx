@@ -143,7 +143,7 @@ export function PropertyMap({ properties, filters, locations }: PropertyMapProps
                   </p>
                   <Link
                     href={`/properties/${property.property_id}`}
-                    className="mt-1 block text-xs font-medium text-blue-600 underline"
+                    className="mt-1 block text-xs font-medium text-primary underline"
                   >
                     View listing -&gt;
                   </Link>

@@ -33,7 +33,7 @@ export function SearchInput({ value, onChange, placeholder, ariaLabel }: SearchI
         placeholder={placeholder}
         className={cn(
           "h-12 w-full rounded-xl border bg-white pl-12 pr-4 text-base text-gray-900 shadow-sm transition-shadow duration-150",
-          "border-[1.5px] border-gray-200 focus:border-transparent focus:ring-2 focus:ring-blue-500 focus:outline-none focus:shadow-md",
+          "border-[1.5px] border-gray-200 focus:border-transparent focus:ring-2 focus:ring-ring focus:outline-none focus:shadow-md",
           "placeholder:text-gray-400 dark:border-gray-700 dark:bg-gray-900 dark:text-white dark:placeholder:text-gray-500",
         )}
       />

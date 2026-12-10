@@ -537,7 +537,7 @@ export function TimelineHeader({
             )}
             {entity === "person" && personVerified ? <Badge>Verified</Badge> : null}
             {entity === "person" && role ? (
-              <span className="text-xs lowercase text-blue-700 dark:text-blue-300">{role}</span>
+              <span className="text-xs lowercase text-primary ">{role}</span>
             ) : null}
             {entity === "agency" && verified !== undefined ? (
               <span className={`text-xs ${verified ? "text-green-700 dark:text-green-300" : "text-red-700 dark:text-red-300"}`}>

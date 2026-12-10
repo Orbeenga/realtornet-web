@@ -91,7 +91,7 @@ function AgencyDirectoryCard({ agency }: { agency: Agency }) {
             <Link
               href="/account/agency"
               prefetch={false}
-              className="inline-flex h-10 w-full items-center justify-center rounded-lg bg-blue-600 px-4 text-sm font-medium text-white transition-colors hover:bg-blue-700"
+              className="inline-flex h-10 w-full items-center justify-center rounded-lg bg-primary px-4 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/80"
             >
               Manage My Agency
             </Link>
@@ -99,7 +99,7 @@ function AgencyDirectoryCard({ agency }: { agency: Agency }) {
           <Link
             href={`/agencies/${agency.agency_id}`}
             prefetch={false}
-            className="inline-flex h-10 w-full items-center justify-center rounded-lg bg-blue-600 px-4 text-sm font-medium text-white transition-colors hover:bg-blue-700"
+            className="inline-flex h-10 w-full items-center justify-center rounded-lg bg-primary px-4 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/80"
           >
             View agency
           </Link>

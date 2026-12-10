@@ -67,7 +67,7 @@ export function Pagination({
               className={cn(
                 "h-8 w-8 rounded-lg text-sm transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none",
                 item === currentPage
-                  ? "bg-blue-600 text-white"
+                  ? "bg-primary text-primary-foreground"
                   : "border border-gray-200 hover:bg-gray-50 dark:border-gray-700 dark:hover:bg-gray-800",
               )}
             >

@@ -208,8 +208,8 @@ export function PropertyImageManager({
           className={cn(
             "flex h-[120px] w-full flex-col items-center justify-center rounded-xl border-2 border-dashed px-6 text-center transition focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none",
             dragOver
-              ? "border-blue-500 bg-blue-50/60 dark:bg-blue-950/20"
-              : "border-gray-300 hover:border-blue-400 dark:border-gray-700",
+              ? "border-ring bg-muted/60 "
+              : "border-gray-300 hover:border-ring dark:border-gray-700",
           )}
         >
           <p className="text-sm font-medium text-gray-900 dark:text-white">
@@ -338,7 +338,7 @@ function ImageTile({
         />
 
         {image.is_primary ? (
-          <span className="absolute left-3 top-3 rounded-full bg-blue-600 px-2.5 py-1 text-xs font-semibold text-white">
+          <span className="absolute left-3 top-3 rounded-full bg-primary px-2.5 py-1 text-xs font-semibold text-primary-foreground">
             Primary
           </span>
         ) : null}

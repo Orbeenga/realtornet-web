@@ -197,7 +197,7 @@ export default function SavedSearchesPage() {
                         <input
                           value={editName}
                           onChange={(event) => setEditName(event.target.value)}
-                          className="mt-1 block w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 focus:outline-none dark:border-gray-700 dark:bg-gray-950 dark:text-white"
+                          className="mt-1 block w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 focus:border-ring focus:ring-2 focus:ring-ring/20 focus:outline-none dark:border-gray-700 dark:bg-gray-950 dark:text-white"
                           placeholder="Saved search name"
                         />
                       </label>
@@ -207,7 +207,7 @@ export default function SavedSearchesPage() {
                           value={editParamsJson}
                           onChange={(event) => setEditParamsJson(event.target.value)}
                           rows={7}
-                          className="mt-1 block w-full rounded-lg border border-gray-300 bg-white px-3 py-2 font-mono text-sm text-gray-900 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 focus:outline-none dark:border-gray-700 dark:bg-gray-950 dark:text-white"
+                          className="mt-1 block w-full rounded-lg border border-gray-300 bg-white px-3 py-2 font-mono text-sm text-gray-900 focus:border-ring focus:ring-2 focus:ring-ring/20 focus:outline-none dark:border-gray-700 dark:bg-gray-950 dark:text-white"
                         />
                       </label>
                     </div>

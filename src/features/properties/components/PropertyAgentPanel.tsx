@@ -70,7 +70,7 @@ export function PropertyAgentPanel({
               href={agent.website}
               target="_blank"
               rel="noreferrer"
-              className="font-medium text-blue-600 hover:underline dark:text-blue-400"
+              className="font-medium text-primary hover:underline "
             >
               Visit site
             </a>
@@ -111,7 +111,7 @@ export function PropertyAgentPanel({
             </p>
             <Link
               href={`/agencies/${agency.agency_id}`}
-              className="text-sm font-medium text-blue-600 hover:underline dark:text-blue-400"
+              className="text-sm font-medium text-primary hover:underline "
             >
               {agency.name}
             </Link>
@@ -121,7 +121,7 @@ export function PropertyAgentPanel({
 
       <Link
         href={agent ? `/agents/${agent.profile_id}` : `/agents/${ownerUserId}`}
-        className="inline-flex text-sm font-medium text-blue-600 hover:underline dark:text-blue-400"
+        className="inline-flex text-sm font-medium text-primary hover:underline "
       >
         View agent profile
       </Link>

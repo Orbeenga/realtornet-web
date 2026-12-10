@@ -81,7 +81,7 @@ export function InquiryForm({ propertyId }: InquiryFormProps) {
         <p>Log in to contact the listing agent about this property.</p>
         <Link
           href="/login"
-          className="inline-flex font-medium text-blue-600 hover:underline dark:text-blue-400"
+          className="inline-flex font-medium text-primary hover:underline "
         >
           Go to login
         </Link>

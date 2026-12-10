@@ -117,7 +117,7 @@ function RegisterPageContent() {
           </p>
           <Link
             href="/register"
-            className="inline-flex w-full items-center justify-center rounded-lg bg-blue-600 py-2.5 text-sm font-medium text-white transition-colors hover:bg-blue-700"
+            className="inline-flex w-full items-center justify-center rounded-lg bg-primary py-2.5 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/80"
           >
             Continue to regular signup
           </Link>
@@ -130,7 +130,7 @@ function RegisterPageContent() {
     <main className="relative flex min-h-screen items-center justify-center bg-gray-50 px-4">
       <Link
         href="/"
-        className="absolute left-6 top-6 text-lg font-bold text-gray-950 transition-colors hover:text-blue-600"
+        className="absolute left-6 top-6 text-lg font-bold text-gray-950 transition-colors hover:text-primary"
       >
         RealtorNet
       </Link>
@@ -145,7 +145,7 @@ function RegisterPageContent() {
             ? "Create your account to accept the agency invitation. "
             : null}
           Already registered?{" "}
-          <Link href="/login" className="text-blue-600 hover:underline">
+          <Link href="/login" className="text-primary hover:underline">
             Sign in
           </Link>
         </p>
@@ -158,7 +158,7 @@ function RegisterPageContent() {
             <input
               type="text"
               {...register("first_name")}
-              className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:ring-2 focus:ring-blue-500 focus:outline-none"
+              className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:ring-2 focus:ring-ring focus:outline-none"
               placeholder="First name"
             />
             {errors.first_name ? (
@@ -175,7 +175,7 @@ function RegisterPageContent() {
             <input
               type="text"
               {...register("last_name")}
-              className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:ring-2 focus:ring-blue-500 focus:outline-none"
+              className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:ring-2 focus:ring-ring focus:outline-none"
               placeholder="Last name"
             />
             {errors.last_name ? (
@@ -193,7 +193,7 @@ function RegisterPageContent() {
               type="email"
               {...register("email")}
               readOnly={inviteEmail != null}
-              className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:ring-2 focus:ring-blue-500 focus:outline-none disabled:opacity-50"
+              className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:ring-2 focus:ring-ring focus:outline-none disabled:opacity-50"
               placeholder="you@example.com"
             />
             {inviteEmail ? (
@@ -213,7 +213,7 @@ function RegisterPageContent() {
             <input
               type="password"
               {...register("password")}
-              className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:ring-2 focus:ring-blue-500 focus:outline-none"
+              className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:ring-2 focus:ring-ring focus:outline-none"
               placeholder="********"
             />
             {errors.password ? (
@@ -232,7 +232,7 @@ function RegisterPageContent() {
             <input
               type="password"
               {...register("confirmPassword")}
-              className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:ring-2 focus:ring-blue-500 focus:outline-none"
+              className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:ring-2 focus:ring-ring focus:outline-none"
               placeholder="********"
             />
             {errors.confirmPassword ? (
@@ -249,7 +249,7 @@ function RegisterPageContent() {
           <button
             type="submit"
             disabled={isSubmitting || tokenBlocking}
-            className="w-full rounded-lg bg-blue-600 py-2.5 text-sm font-medium text-white transition-colors hover:bg-blue-700 disabled:opacity-50"
+            className="w-full rounded-lg bg-primary py-2.5 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/80 disabled:opacity-50"
           >
             {isSubmitting
               ? "Creating account..."
