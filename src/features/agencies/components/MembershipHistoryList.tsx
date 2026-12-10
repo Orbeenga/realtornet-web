@@ -509,7 +509,7 @@ export function TimelineHeader({
           />
         ) : (
           <div
-            className={`flex shrink-0 items-center justify-center rounded-full bg-blue-100 font-semibold text-blue-700 dark:bg-blue-950 dark:text-blue-200 ${
+            className={`flex shrink-0 items-center justify-center rounded-full bg-muted font-semibold text-muted-foreground ${
               layout === "hero" ? "h-20 w-20 text-2xl" : "h-12 w-12 text-sm"
             }`}
           >
