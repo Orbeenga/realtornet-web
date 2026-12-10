@@ -82,6 +82,11 @@ export default function LoginForm() {
             <PairAmbientText text="Account created. Sign in to continue." tone="success" size="sm" />
           </div>
         ) : null}
+        {searchParams.get("passwordReset") === "true" ? (
+          <div className="mb-5">
+            <PairAmbientText text="Password reset. You can now sign in with your new password." tone="success" size="sm" />
+          </div>
+        ) : null}
         {credentialStripped ? (
           <div className="mb-5">
             <PairAmbientText
@@ -145,6 +150,11 @@ export default function LoginForm() {
           </button>
         </form>
         <p className="mt-6 text-sm text-gray-500">
+          <Link href="/forgot-password" className="font-medium text-blue-600 hover:underline">
+            Forgot your password?
+          </Link>
+        </p>
+        <p className="mt-2 text-sm text-gray-500">
           New here?{" "}
           <Link href="/register" className="font-medium text-blue-600 hover:underline">
             Create an account
