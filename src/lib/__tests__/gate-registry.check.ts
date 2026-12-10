@@ -250,6 +250,13 @@ const UNGATED_ALLOWLIST: Record<string, string> = {
   useReorderPropertyImages: "[form] image manager drag-drop",
   useUpdateImageMetadata: "[form] image manager metadata",
   useSyncPropertyAmenities: "[form] amenity checkbox sync",
+  useVerifyEmail: "[form] verify-email code form",
+  useResendVerificationCode: "[form] verify resend button",
+  useForgotPassword: "[form] forgot-password email form",
+  useResetPassword: "[form] reset-password code form",
+  useRequestEmailChange: "[form] profile email-change form",
+  useConfirmEmailChange: "[form] profile email-change confirm form",
+  useUpdateUserPassword: "[form] profile password form",
   // Micro tier (no confirm sane).
   useAddFavorite: "[micro] favorite toggle",
   useRemoveFavorite: "[micro] favorite toggle",
