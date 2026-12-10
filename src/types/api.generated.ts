@@ -6846,6 +6846,8 @@ export interface components {
             portfolio_details?: string | null;
             /** Reapplication Message */
             reapplication_message?: string | null;
+            /** Reapplied From Request Id */
+            reapplied_from_request_id?: number | null;
             /** Review Message */
             review_message?: string | null;
             /** Review Response */
