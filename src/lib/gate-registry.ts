@@ -1062,7 +1062,7 @@ export const GATE_REGISTRY: Record<GateActionKind, ActionGateSpec> = {
     dialog: true,
     confirmLabel: "Send nudge",
     migrated: true,
-    note: "No note field: endpoint takes no body. Budget-gated by visibility (dormant rows with nudges_remaining); the terminal no-op returns 200 nudged=false and the caller toasts it honestly. Not destructive: a bell ping, blue final.",
+    note: "No note field: endpoint takes no body. Budget-gated by visibility (dormant rows with nudges_remaining); the terminal no-op returns 200 nudged=false and the caller toasts it honestly. Not destructive: a bell ping, grey final.",
   },
 };
 

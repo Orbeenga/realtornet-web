@@ -739,7 +739,7 @@ assert(
     GATE_REGISTRY.member_nudge.destructive !== true &&
     GATE_REGISTRY.member_nudge.endpoint ===
       "POST /api/v1/agencies/{agencyId}/agents/{membershipId}/nudge/",
-  "copy: member nudge body+primary verbatim (blue final — a bell ping, not destructive)",
+  "copy: member nudge body+primary verbatim (grey final — a bell ping, not destructive)",
 );
 // Nudge surface: the button renders on dormant roster rows with budget
 // (hidden at terminal), the Inactive tab lists the dormant union
