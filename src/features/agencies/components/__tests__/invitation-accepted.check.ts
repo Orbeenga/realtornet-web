@@ -96,23 +96,24 @@ assert(
   "accepted card all-quiet resolves null",
 );
 
-// 2b. Accepted-card path (ruling c): the path is known by definition, so
-//     the active member sentence carries it on Accepted cards — both
-//     viewers, win or no win. Non-active standings and unflagged cards
-//     never take it (§1/§2 flagless asserts are the negative controls).
+// 2b. Membership path (resolver-resolved, never hardcoded): cards pass
+//     the resolveMembershipPath verdict, so the active member sentence
+//     carries its channel on path-bearing cards — both viewers, win or
+//     no win. Non-active standings and pathless cards never take it
+//     (§1/§2 flagless asserts are the negative controls).
 assert(
   composeRecordAmbient({
     scanned: resolvePairWinScan({ downstream: [], rowKind: "invitation" }),
     standing: ACTIVE,
     ...SEEKER,
     membershipPath: "accepted-invitation",
-  })?.text === "You are now a member of Beta through the accepted invitation." &&
+  })?.text === "You are now a member of Beta through accepted invitation." &&
     composeRecordAmbient({
       scanned: resolvePairWinScan({ downstream: [], rowKind: "invitation" }),
       standing: ACTIVE,
       ...AGENCY,
       membershipPath: "accepted-invitation",
-    })?.text === "Zed is now a member through the accepted invitation.",
+    })?.text === "Zed is now a member through accepted invitation.",
   "accepted card without downstream names the path on the member sentence",
 );
 assert(
@@ -122,7 +123,7 @@ assert(
     ...AGENCY,
     membershipPath: "accepted-invitation",
   })?.text ===
-    "This invitation was resolved in Accepted. Zed is now a member through the accepted invitation.",
+    "This invitation was resolved in Accepted. Zed is now a member through accepted invitation.",
   "accepted card with a win keeps scan first, path on the member sentence",
 );
 assert(

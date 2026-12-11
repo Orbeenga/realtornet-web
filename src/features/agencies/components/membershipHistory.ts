@@ -11,6 +11,7 @@ import {
 import {
   membershipCloseWording,
   type LiveStanding,
+  type MembershipPath,
   type OpenPairItem,
   type RequestCloseWording,
 } from "@/lib/request-qualifier-vocabulary";
@@ -1376,6 +1377,45 @@ export function resolveDownstreamResolution(
   if (latest.action === "reinstated") return "reinstated";
   if (latest.action === "approved") return "approved";
   return null;
+}
+
+/* Shared membership-path resolution lives HERE ONLY (canonical
+   membershipHistory module). Maps a pair-history feed to the channel
+   its membership came through: the latest granting audit wins, an
+   invitation link decides the invitation arm (same discriminator as
+   resolveDownstreamResolution), and the approval arm refines by its
+   anchoring join row (U-051 split order) with a coarse fallback. Null
+   means say nothing: no feed, no granting audit, or legacy rows. Cards
+   hold a loading skeleton until feeds settle, so a null from an
+   unloaded feed never renders as a verdict. */
+export function resolveMembershipPath(
+  feed: MembershipTimelineEntry[] | null | undefined,
+  match: { agency_id?: number | null; user_id?: number | null },
+  rows: ApprovalOriginRow[],
+): MembershipPath | null {
+  if (feed == null || feed.length === 0) return null;
+  const granting = feed.filter((entry) => {
+    if (entry.source_type !== "audit_event") return false;
+    if (match.agency_id != null && entry.agency_id != null && entry.agency_id !== match.agency_id) {
+      return false;
+    }
+    if (match.user_id != null && entry.user_id != null && entry.user_id !== match.user_id) {
+      return false;
+    }
+    return entry.action === "joined" || entry.action === "approved" || entry.action === "reinstated";
+  });
+  if (granting.length === 0) return null;
+  const latest = [...granting].sort(
+    (a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime(),
+  )[0];
+  if (latest == null) return null;
+  if (latest.action === "reinstated") return "reinstated";
+  if (latest.invitation_id != null) return "accepted-invitation";
+  const origin = resolveApprovalOrigin(findAnchorRow(latest, rows), feed);
+  if (origin === "reapplication") return "approved-reapplication";
+  if (origin === "reactivation") return "approved-reactivation";
+  if (origin === "reconsideration") return "approved-reconsideration";
+  return "approved-request";
 }
 
 /* Per-row ambient-resolution precedence lives HERE ONLY (one order).

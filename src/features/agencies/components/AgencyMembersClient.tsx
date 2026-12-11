@@ -106,6 +106,7 @@ import {
   resolveJoinCardPairResolution,
   resolveJoinExpiredPairResolution,
   resolveMembershipDecisionToast,
+  resolveMembershipPath,
   resolveDualLiveRoute,
   resolveMembershipStandingAmbient,
   resolveOpenPairItem,
@@ -2394,7 +2395,14 @@ export function AgencyMembersClient() {
                       viewerIsApplicant: false,
                       seekerName: member?.displayName ?? group.inviteeName,
                       agencyName: dashboardAgencyName,
-                      membershipPath: "accepted-invitation",
+                      membershipPath: resolveMembershipPath(
+                        group.invitations.flatMap(
+                          (invitation) =>
+                            acceptedHistoryByInvitationId.get(invitation.invitation_id) ?? [],
+                        ),
+                        { agency_id: agencyId, user_id: group.userId },
+                        joinRequests,
+                      ),
                       openItem: openItemForUser(group.userId),
                     });
                     return (
@@ -2732,6 +2740,14 @@ export function AgencyMembersClient() {
                       viewerIsApplicant: false,
                       seekerName,
                       agencyName: dashboardAgencyName,
+                      membershipPath: resolveMembershipPath(
+                        group.invitations.flatMap(
+                          (invitation) =>
+                            withdrawnMemberHistoryByInvitationId.get(invitation.invitation_id) ?? [],
+                        ),
+                        { agency_id: agencyId, user_id: group.userId },
+                        joinRequests,
+                      ),
                       openItem: openItemForUser(group.userId),
                     });
                     return (

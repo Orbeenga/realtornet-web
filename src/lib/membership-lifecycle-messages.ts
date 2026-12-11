@@ -3,6 +3,7 @@ import {
   standingSentenceFor,
   standingSuggestionFor,
   type LiveStanding,
+  type MembershipPath,
   type OpenPairItem,
 } from "./request-qualifier-vocabulary";
 
@@ -839,11 +840,12 @@ export function composeRecordAmbient(input: {
   agencyName?: string | null;
   seekerName?: string | null;
   tabContent?: string | { text: string; tone: AmbientTextTone } | null;
-  /* Accepted-card path (ruling c): invitation-Accepted cards pass
-     "accepted-invitation" so an active member sentence names its path.
-     Flows into standingSentenceFor via the shared viewer bag; every
-     other card leaves it unset. */
-  membershipPath?: "accepted-invitation" | null;
+  /* Membership path (resolver-resolved, never hardcoded): invitation
+     cards pass the resolveMembershipPath verdict so an active member
+     sentence names its channel. Flows into standingSentenceFor via the
+     shared viewer bag; gates and cards without a pair feed leave it
+     unset. */
+  membershipPath?: MembershipPath | null;
   /* Live route for the pair (item 3): when set, the suggestion slot
      guides to it instead of the standing default. Resolved per card by
      resolveOpenPairItem; gates leave it unset (no pair context). */

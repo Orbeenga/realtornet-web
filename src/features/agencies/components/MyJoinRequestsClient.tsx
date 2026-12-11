@@ -43,6 +43,7 @@ import {
   resolveJoinCardPairResolution,
   resolveJoinExpiredPairResolution,
   resolveDualLiveRoute,
+  resolveMembershipPath,
   resolveMembershipStandingAmbient,
   resolveOpenPairItem,
   resolvePairWinScan,
@@ -946,7 +947,11 @@ export function MyJoinRequestsClient() {
                     standing,
                     viewerIsApplicant: true,
                     agencyName: group.agencyName,
-                    membershipPath: "accepted-invitation",
+                    membershipPath: resolveMembershipPath(
+                      historyQuery.data ?? [],
+                      { agency_id: group.agencyId, user_id: user?.user_id ?? null },
+                      requests,
+                    ),
                     openItem: openItemForAgency(group.agencyId),
                   });
                   return (
@@ -1283,6 +1288,11 @@ export function MyJoinRequestsClient() {
                     standing,
                     viewerIsApplicant: true,
                     agencyName: group.agencyName,
+                    membershipPath: resolveMembershipPath(
+                      historyQuery.data ?? [],
+                      { agency_id: group.agencyId, user_id: user?.user_id ?? null },
+                      requests,
+                    ),
                     openItem: openItemForAgency(group.agencyId),
                   });
                   return (
