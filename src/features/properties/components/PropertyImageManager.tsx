@@ -3,7 +3,7 @@
 import { useRef, useState } from "react";
 import { ApiError } from "@/lib/api/client";
 import { notify } from "@/lib/toast";
-import { Button, Card, CardBody, CardHeader } from "@/components";
+import { Button, Card, CardBody, CardHeader, FormError } from "@/components";
 import { ConfirmDestructiveDialog } from "@/components/ui/ConfirmDestructiveDialog";
 import { useGatedAction } from "@/hooks/useGatedAction";
 import { emptyGate1Context } from "@/lib/gate-registry";
@@ -139,9 +139,7 @@ export function PropertyImageManager({
   if (isError) {
     const errorContent = (
       <div className="space-y-3">
-        <p className="text-sm text-red-600 dark:text-red-300">
-          We could not load this listing&apos;s images right now.
-        </p>
+        <FormError error="We could not load this listing's images right now." size="sm" />
         <Button type="button" variant="secondary" onClick={() => void refetch()}>
           Try again
         </Button>

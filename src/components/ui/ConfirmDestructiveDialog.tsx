@@ -10,7 +10,7 @@
    add a second dialog for a new surface, register the action and let the
    runner drive this one. */
 
-import { Button } from "@/components";
+import { Button, FormError } from "@/components";
 import {
   Dialog,
   DialogContent,
@@ -120,11 +120,7 @@ export function ConfirmDestructiveDialog({
                 />
               )}
             </label>
-            {errors[field.kind] ? (
-              <p role="alert" className="text-sm text-red-600 dark:text-red-400">
-                {errors[field.kind]}
-              </p>
-            ) : null}
+            <FormError error={errors[field.kind]} size="sm" />
           </div>
         ))}
         {(step.echo ?? [])

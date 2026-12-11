@@ -5,7 +5,7 @@ import Link from "next/link";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
-import { Button, Card, CardBody, Input } from "@/components";
+import { Button, Card, CardBody, FormError, Input } from "@/components";
 import { useApplyForAgency } from "@/features/agencies/hooks";
 import { useAuth } from "@/features/auth/AuthContext";
 import { ApiError } from "@/lib/api/client";
@@ -247,11 +247,7 @@ export function AgencyApplyForm() {
               className="min-h-24 w-full rounded-md border border-input bg-transparent px-3 py-2 text-sm shadow-xs outline-none transition-[color,box-shadow] focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50"
               {...register("address")}
             />
-            {errors.address?.message ? (
-              <p className="text-xs text-red-600" role="alert">
-                {errors.address.message}
-              </p>
-            ) : null}
+            <FormError error={errors.address?.message} />
           </div>
 
           <Input
@@ -272,18 +268,10 @@ export function AgencyApplyForm() {
               className="min-h-32 w-full rounded-md border border-input bg-transparent px-3 py-2 text-sm shadow-xs outline-none transition-[color,box-shadow] focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50"
               {...register("description")}
             />
-            {errors.description?.message ? (
-              <p className="text-xs text-red-600" role="alert">
-                {errors.description.message}
-              </p>
-            ) : null}
+            <FormError error={errors.description?.message} />
           </div>
 
-          {errors.root?.message ? (
-            <p className="text-sm text-red-600" role="alert">
-              {errors.root.message}
-            </p>
-          ) : null}
+          <FormError error={errors.root?.message} size="sm" />
 
           <Button type="submit" loading={applyForAgency.isPending}>
             Submit application

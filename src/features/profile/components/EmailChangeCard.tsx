@@ -6,6 +6,16 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { Button, Card, CardBody } from "@/components";
 import { Input } from "@/components/Input";
 import {
+  Dialog,
+  DialogClose,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from "@/components/ui/dialog";
+import {
   useConfirmEmailChange,
   useRequestEmailChange,
 } from "@/features/auth/hooks";
@@ -19,6 +29,7 @@ import { PairAmbientText } from "@/features/agencies/components/MembershipHistor
 import { notify } from "@/lib/toast";
 
 export function EmailChangeCard({ currentEmail }: { currentEmail: string }) {
+  const [dialogOpen, setDialogOpen] = useState(false);
   const [requestedEmail, setRequestedEmail] = useState<string | null>(null);
   const [doneMessage, setDoneMessage] = useState<string | null>(null);
   const request = useRequestEmailChange();
@@ -51,6 +62,7 @@ export function EmailChangeCard({ currentEmail }: { currentEmail: string }) {
       const data = await confirm.mutateAsync(values);
       setDoneMessage(data.message);
       setRequestedEmail(null);
+      setDialogOpen(false);
       requestForm.reset();
       confirmForm.reset();
       notify.success(data.message);
@@ -80,37 +92,69 @@ export function EmailChangeCard({ currentEmail }: { currentEmail: string }) {
           <PairAmbientText text={doneMessage} tone="success" size="sm" />
         ) : null}
 
-        <form onSubmit={requestForm.handleSubmit(onRequest)} noValidate className="space-y-4">
-          <Input
-            label="New email address"
-            autoComplete="email"
-            hint="e.g. you@example.com"
-            error={requestForm.formState.errors.new_email?.message}
-            {...requestForm.register("new_email")}
-          />
-          <Button type="submit" loading={request.isPending}>
-            Send verification code
-          </Button>
-        </form>
-
-        {requestedEmail ? (
-          <form onSubmit={confirmForm.handleSubmit(onConfirm)} noValidate className="space-y-4">
-            <p className="text-sm text-gray-500 dark:text-gray-400">
-              Enter the code sent to {requestedEmail}.
-            </p>
-            <Input
-              label="Confirmation code"
-              inputMode="numeric"
-              maxLength={6}
-              autoComplete="one-time-code"
-              error={confirmForm.formState.errors.code?.message}
-              {...confirmForm.register("code")}
-            />
-            <Button type="submit" loading={confirm.isPending}>
-              Confirm email change
-            </Button>
-          </form>
-        ) : null}
+        {/* Email entry is click-to-open (same canonical dialog pattern as
+            the agency invite tab): the textbox lives in the dialog, never
+            inline-preset on the card. Both phases stay in the dialog; the
+            card keeps only the trigger and the completion note. */}
+        <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
+          <DialogTrigger render={<Button type="button">Change email</Button>} />
+          <DialogContent finalFocus={false}>
+            <DialogHeader>
+              <DialogTitle>Change email</DialogTitle>
+              <DialogDescription>
+                {requestedEmail
+                  ? `Enter the code sent to ${requestedEmail}.`
+                  : "Enter the new address. A verification code will be sent to it first."}
+              </DialogDescription>
+            </DialogHeader>
+            {requestedEmail ? (
+              <form
+                id="email-confirm-form"
+                onSubmit={confirmForm.handleSubmit(onConfirm)}
+                noValidate
+                className="space-y-4"
+              >
+                <Input
+                  label="Confirmation code"
+                  inputMode="numeric"
+                  maxLength={6}
+                  autoComplete="one-time-code"
+                  error={confirmForm.formState.errors.code?.message}
+                  {...confirmForm.register("code")}
+                />
+              </form>
+            ) : (
+              <form
+                id="email-change-form"
+                onSubmit={requestForm.handleSubmit(onRequest)}
+                noValidate
+                className="space-y-4"
+              >
+                <Input
+                  label="New email address"
+                  autoComplete="email"
+                  hint="e.g. you@example.com"
+                  error={requestForm.formState.errors.new_email?.message}
+                  {...requestForm.register("new_email")}
+                />
+              </form>
+            )}
+            <DialogFooter>
+              <DialogClose render={<Button type="button" variant="secondary" />}>
+                Cancel
+              </DialogClose>
+              {requestedEmail ? (
+                <Button type="submit" form="email-confirm-form" loading={confirm.isPending}>
+                  Confirm email change
+                </Button>
+              ) : (
+                <Button type="submit" form="email-change-form" loading={request.isPending}>
+                  Send verification code
+                </Button>
+              )}
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
       </CardBody>
     </Card>
   );

@@ -5,6 +5,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
+import { FormError } from "@/components";
 import { useResetPassword } from "@/features/auth/hooks";
 import {
   resetPasswordSchema,
@@ -85,7 +86,7 @@ function ResetPasswordContent() {
               autoComplete="email"
             />
             {errors.email ? (
-              <p className="mt-1 text-xs text-red-600">{errors.email.message}</p>
+              <FormError error={errors.email.message} />
             ) : null}
           </div>
           <div>
@@ -103,7 +104,7 @@ function ResetPasswordContent() {
               autoComplete="one-time-code"
             />
             {errors.code ? (
-              <p className="mt-1 text-xs text-red-600">{errors.code.message}</p>
+              <FormError error={errors.code.message} />
             ) : null}
           </div>
           <div>
@@ -119,7 +120,7 @@ function ResetPasswordContent() {
               autoComplete="new-password"
             />
             {errors.newPassword ? (
-              <p className="mt-1 text-xs text-red-600">{errors.newPassword.message}</p>
+              <FormError error={errors.newPassword.message} />
             ) : null}
           </div>
           <div>
@@ -135,7 +136,7 @@ function ResetPasswordContent() {
               autoComplete="new-password"
             />
             {errors.confirmPassword ? (
-              <p className="mt-1 text-xs text-red-600">{errors.confirmPassword.message}</p>
+              <FormError error={errors.confirmPassword.message} />
             ) : null}
           </div>
           {serverError ? (

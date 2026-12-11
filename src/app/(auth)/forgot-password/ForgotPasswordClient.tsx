@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
+import { FormError } from "@/components";
 import { useForgotPassword } from "@/features/auth/hooks";
 import {
   forgotPasswordSchema,
@@ -76,9 +77,7 @@ export default function ForgotPasswordClient() {
                 placeholder="you@example.com"
                 autoComplete="email"
               />
-              {errors.email ? (
-                <p className="mt-1 text-xs text-red-600">{errors.email.message}</p>
-              ) : null}
+              <FormError error={errors.email?.message} />
             </div>
             {serverError ? (
               <PairAmbientText text={serverError} tone="danger" size="sm" role="alert" />

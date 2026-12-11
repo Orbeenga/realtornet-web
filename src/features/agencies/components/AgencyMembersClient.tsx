@@ -12,6 +12,7 @@ import {
   CardBody,
   EmptyState,
   ErrorState,
+  FormError,
   Input,
   LoadingState,
 } from "@/components";
@@ -2284,7 +2285,7 @@ export function AgencyMembersClient() {
                   onSubmit={(event) => void handleSubmit(handleInvite)(event)}
                 >
                   <Input label="Agent email" type="email" placeholder="agent@example.com" error={errors.email?.message} {...register("email")} />
-                  {errors.root?.message ? <p className="text-sm text-red-600" role="alert">{errors.root.message}</p> : null}
+                  <FormError error={errors.root?.message} size="sm" />
                 </form>
                 <DialogFooter>
                   <DialogClose render={<Button type="button" variant="secondary" />}>Cancel</DialogClose>

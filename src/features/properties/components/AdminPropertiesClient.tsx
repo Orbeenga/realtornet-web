@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { Badge, Button, Card, CardBody, EmptyState, ErrorState, Input, LoadingState } from "@/components";
+import { Badge, Button, Card, CardBody, EmptyState, ErrorState, FormError, Input, LoadingState } from "@/components";
 import {
   Dialog,
   DialogClose,
@@ -73,7 +73,7 @@ function ListingEventHistory({ propertyId }: { propertyId: number }) {
   }
 
   if (eventsQuery.isError) {
-    return <p className="text-sm text-red-600">Could not load event history.</p>;
+    return <FormError error="Could not load event history." size="sm" />;
   }
 
   const events = eventsQuery.data ?? [];

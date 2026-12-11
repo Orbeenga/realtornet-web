@@ -5,6 +5,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
+import { FormError } from "@/components";
 import { useAuth } from "@/features/auth/AuthContext";
 import { getPostLoginPath } from "@/features/auth/navigation";
 import { getSafeNextPath, stripCredentialParams } from "@/features/auth/safeRedirect";
@@ -112,11 +113,7 @@ export default function LoginForm() {
               placeholder="you@example.com"
               autoComplete="email"
             />
-            {errors.email ? (
-              <p id="email-error" className="mt-1 text-xs text-red-600" role="alert">
-                {errors.email.message}
-              </p>
-            ) : null}
+            <FormError error={errors.email?.message} id="email-error" />
           </div>
           <div>
             <label htmlFor="password" className="mb-1 block text-sm font-medium text-gray-700">
@@ -132,11 +129,7 @@ export default function LoginForm() {
               placeholder="********"
               autoComplete="current-password"
             />
-            {errors.password ? (
-              <p id="password-error" className="mt-1 text-xs text-red-600" role="alert">
-                {errors.password.message}
-              </p>
-            ) : null}
+            <FormError error={errors.password?.message} id="password-error" />
           </div>
           {serverError ? (
             <PairAmbientText text={serverError} tone="danger" size="sm" role="alert" />

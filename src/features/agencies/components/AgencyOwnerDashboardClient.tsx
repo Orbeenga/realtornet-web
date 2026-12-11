@@ -26,6 +26,7 @@ import {
   Button,
   EmptyState,
   ErrorState,
+  FormError,
   Input,
 } from "@/components";
 import {
@@ -770,9 +771,7 @@ export function AgencyOwnerDashboardClient() {
                 {...agencyProfileForm.register("description")}
               />
             </label>
-            {agencyProfileForm.formState.errors.root?.message ? (
-              <p className="text-sm text-red-600" role="alert">{agencyProfileForm.formState.errors.root.message}</p>
-            ) : null}
+            <FormError error={agencyProfileForm.formState.errors.root?.message} size="sm" />
             <div className="flex flex-wrap gap-2">
               <Button type="submit" loading={updateAgencyProfile.isPending}>Save profile</Button>
               <Button type="button" variant="secondary" onClick={handleCancelAgencyProfileEdit}>Cancel</Button>

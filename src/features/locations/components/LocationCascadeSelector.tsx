@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import { FormError } from "@/components";
 import {
   useLocationCities,
   useLocationNeighborhoods,
@@ -387,7 +388,7 @@ export function LocationCascadeSelector({
         </p>
       ) : null}
 
-      {error ? <p className="text-xs text-red-600">{error}</p> : null}
+      <FormError error={error} />
     </div>
   );
 }
