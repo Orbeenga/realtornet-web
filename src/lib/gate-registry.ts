@@ -709,8 +709,20 @@ export const GATE_REGISTRY: Record<GateActionKind, ActionGateSpec> = {
     endpoint: "PATCH /api/v1/agencies/{agencyId}/join-requests/{requestId}/reject",
     gate1: [],
     steps: [
-      fieldsStep([reasonField("Reason", "Reason for rejecting (required)")]),
-      reviewStep("Reject", ["reason"]),
+      {
+        id: "fields",
+        fields: [reasonField("Reason", "Reason for rejecting (required)")],
+        bodyTemplate:
+          "Confirm application rejection for {name}. A reason is required and will be visible to the applicant.",
+        primaryLabel: "Proceed",
+      },
+      {
+        id: "review",
+        fields: [],
+        echo: ["reason"],
+        bodyTemplate: "The application from {name} will be rejected.",
+        primaryLabel: "Reject",
+      },
     ],
     dialog: true,
     destructive: true,
@@ -904,13 +916,24 @@ export const GATE_REGISTRY: Record<GateActionKind, ActionGateSpec> = {
     endpoint: "POST /api/v1/agencies/{agencyId}/agents/{membershipId}/review-request/",
     gate1: [membershipReviewStatusCheck, membershipReviewPendingCheck],
     steps: [
-      fieldsStep([messageField("Message", "Explain why this decision should be reviewed")]),
-      reviewStep("Send request", ["message"]),
+      {
+        id: "fields",
+        fields: [messageField("Message", "Explain why this decision should be reviewed")],
+        bodyTemplate: "Explain why this decision should be reviewed. The agency will see it with your {kind}.",
+        primaryLabel: "Proceed",
+      },
+      {
+        id: "review",
+        fields: [],
+        echo: ["message"],
+        bodyTemplate: "Your {kind} will be sent.",
+        primaryLabel: "Send request",
+      },
     ],
     dialog: true,
     confirmLabel: "Send request",
     migrated: true,
-    note: "Seeker review requests on Suspended/Left/Revoked tabs (Profile C per lead ruling; mirrors reconsideration_request). Gate-1 runs standing-then-pending: live status must still equal the tab, and the served pending id plus feed-derived unresolved appeals block with one toast. Server emits structured pending_exists (pending duplicate + active/blocked refuses, kind=review_request); the caller mapError reads the envelope message verbatim — the kind noun would misname all three, so no stale-view noun mapping here.",
+    note: "Seeker review requests on Suspended/Left/Revoked tabs (Profile C per lead ruling; mirrors reconsideration_request). Gate-1 runs standing-then-pending: live status must still equal the tab, and the served pending id plus feed-derived unresolved appeals block with one toast. Server emits structured pending_exists (pending duplicate + active/blocked refuses, kind=review_request); the caller mapError reads the envelope message verbatim — the kind noun would misname all three, so no stale-view noun mapping here. Step bodies carry the {kind} token (review/appeal/rejoin per gate) so neither step renders silent.",
   },
   block_membership: {
     action: "block_membership",
@@ -946,8 +969,20 @@ export const GATE_REGISTRY: Record<GateActionKind, ActionGateSpec> = {
     endpoint: "PATCH /api/v1/agencies/{agencyId}/agents/{membershipId}/unblock",
     gate1: [],
     steps: [
-      fieldsStep([reasonField("Reason", "Reason for unblocking (required)")]),
-      reviewStep("Unblock", ["reason"]),
+      {
+        id: "fields",
+        fields: [reasonField("Reason", "Reason for unblocking (required)")],
+        bodyTemplate:
+          "Confirm unblock for {name}. A reason is required and will be visible in membership history.",
+        primaryLabel: "Proceed",
+      },
+      {
+        id: "review",
+        fields: [],
+        echo: ["reason"],
+        bodyTemplate: "{name} will be unblocked.",
+        primaryLabel: "Unblock",
+      },
     ],
     dialog: true,
     confirmLabel: "Unblock",

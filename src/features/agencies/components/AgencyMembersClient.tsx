@@ -3192,11 +3192,12 @@ export function AgencyMembersClient() {
       />
       <ConfirmDestructiveDialog
         {...unblockGate.dialogProps}
-        tokens={{}}
-        description={
+        tokens={
           unblockGate.seed === null
-            ? undefined
-            : `Confirm this action for ${unblockGate.seed.agentName}. A reason is required and will be visible in membership history.`
+            ? {}
+            : {
+                name: unblockGate.seed.agentName,
+              }
         }
       />
 
@@ -3280,11 +3281,14 @@ export function AgencyMembersClient() {
       />
       <ConfirmDestructiveDialog
         {...rejectGate.dialogProps}
-        tokens={{}}
-        description={
+        tokens={
           rejectGate.seed === null
-            ? undefined
-            : `Confirm this action for ${joinRequests.find((r) => r.join_request_id === rejectGate.seed)?.seeker_name ?? "the applicant"}. A reason is required and will be visible to the applicant.`
+            ? {}
+            : {
+                name:
+                  joinRequests.find((r) => r.join_request_id === rejectGate.seed)?.seeker_name ??
+                  "the applicant",
+              }
         }
       />
 

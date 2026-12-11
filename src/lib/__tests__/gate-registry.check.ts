@@ -1627,6 +1627,77 @@ assert(
   "stale-view: non-C actions fall back to server-verbatim",
 );
 
+// Step-2 copy never repeats step 1: two-step specs carry their own review
+// line (spec bodyTemplate or caller reviewDescription), so the review step
+// never falls back to the fields-step description.
+for (const noun of ["review", "appeal", "rejoin"]) {
+  const fields = resolveCopyTemplate(
+    stepBody(GATE_REGISTRY.membership_review_request, "fields") ?? "",
+    { kind: noun },
+  );
+  const review = resolveCopyTemplate(
+    stepBody(GATE_REGISTRY.membership_review_request, "review") ?? "",
+    { kind: noun },
+  );
+  assert(
+    fields !== "" &&
+      review !== "" &&
+      fields !== review &&
+      !fields.includes("{") &&
+      !review.includes("{"),
+    `review-request steps render distinct brace-free copy for ${noun}`,
+  );
+}
+assert(
+  resolveCopyTemplate(
+    stepBody(GATE_REGISTRY.membership_review_request, "review") ?? "",
+    { kind: "appeal" },
+  ) === "Your appeal will be sent.",
+  "review-request review step names the action outcome",
+);
+{
+  const seekerCards = readFileSync(
+    join(process.cwd(), "src", "features", "agencies", "components", "MyJoinRequestsClient.tsx"),
+    "utf8",
+  );
+  const start = seekerCards.indexOf("reconsiderGate.dialogProps");
+  const end = seekerCards.indexOf("/>", start);
+  const block = start === -1 || end === -1 ? "" : seekerCards.slice(start, end);
+  assert(
+    block.includes("reviewDescription=") &&
+      block.includes("Your reconsideration request will be sent to"),
+    "reconsider dialog passes its own step-2 line (no step-1 repeat)",
+  );
+}
+
+// Action-aware decision copy lives in the specs (decline_review precedent):
+// reject and unblock name their action per step, and no call site overrides
+// them with the generic "Confirm this action" line.
+assert(
+  resolveCopyTemplate(stepBody(GATE_REGISTRY.reject_join, "fields") ?? "", { name: "Zed" }) ===
+    "Confirm application rejection for Zed. A reason is required and will be visible to the applicant." &&
+    resolveCopyTemplate(stepBody(GATE_REGISTRY.reject_join, "review") ?? "", { name: "Zed" }) ===
+      "The application from Zed will be rejected." &&
+    resolveCopyTemplate(stepBody(GATE_REGISTRY.unblock_membership, "fields") ?? "", {
+      name: "Zed",
+    }) ===
+      "Confirm unblock for Zed. A reason is required and will be visible in membership history." &&
+    resolveCopyTemplate(stepBody(GATE_REGISTRY.unblock_membership, "review") ?? "", {
+      name: "Zed",
+    }) === "Zed will be unblocked.",
+  "reject/unblock specs name their action on both steps",
+);
+{
+  const agencyCards = readFileSync(
+    join(process.cwd(), "src", "features", "agencies", "components", "AgencyMembersClient.tsx"),
+    "utf8",
+  );
+  assert(
+    !agencyCards.includes("Confirm this action for"),
+    "no call site overrides decision copy with the generic line",
+  );
+}
+
 if (failures > 0) {
   console.error(`\n${failures} gate-registry check(s) failed.`);
   process.exit(1);

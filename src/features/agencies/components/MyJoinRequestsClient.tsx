@@ -2315,11 +2315,18 @@ export function MyJoinRequestsClient() {
             ? undefined
             : `Ask ${rejectedRequestGroups.find((g) => g.agencyId === reconsiderGate.seed?.agencyId)?.agencyName ?? "the agency"} to reconsider your rejected application. Include a message. They'll see it with your request.`
         }
+        reviewDescription={(() => {
+          const agency =
+            reconsiderGate.seed === null
+              ? "the agency"
+              : (rejectedRequestGroups.find((g) => g.agencyId === reconsiderGate.seed?.agencyId)?.agencyName ?? "the agency");
+          return `Your reconsideration request will be sent to ${agency}.`;
+        })()}
       />
-      <ConfirmDestructiveDialog {...membershipReviewGate.dialogProps} tokens={{}} />
-      <ConfirmDestructiveDialog {...appealGate.dialogProps} tokens={{}} />
-      <ConfirmDestructiveDialog {...rejoinGate.dialogProps} tokens={{}} />
-      <ConfirmDestructiveDialog {...inactiveReviewGate.dialogProps} tokens={{}} />
+      <ConfirmDestructiveDialog {...membershipReviewGate.dialogProps} tokens={{ kind: "review" }} />
+      <ConfirmDestructiveDialog {...appealGate.dialogProps} tokens={{ kind: "appeal" }} />
+      <ConfirmDestructiveDialog {...rejoinGate.dialogProps} tokens={{ kind: "rejoin" }} />
+      <ConfirmDestructiveDialog {...inactiveReviewGate.dialogProps} tokens={{ kind: "review" }} />
       <ConfirmDestructiveDialog
         {...cancelGate.dialogProps}
         tokens={{}}
