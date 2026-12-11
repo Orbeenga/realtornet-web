@@ -22,6 +22,7 @@ import {
 } from "../MembershipHistoryList";
 import {
   annotateApprovalOrigins,
+  annotateInvitationAcceptContext,
   resolveApprovalOrigin,
 } from "../membershipHistory";
 import { isLegacyMachineReason } from "@/lib/membership-lifecycle-messages";
@@ -497,6 +498,59 @@ assert(
 assert(
   resolveHistoryReasonText(entry({ source_type: "audit_event", action: "withdrawn" }), []) === null,
   "missing reason suppresses",
+);
+
+// Invitation-accept context fallback: bare legacy accepts (no
+// invitation_id) in a proven invitation-only pair take the invitation
+// arm; multipath and join-only pairs keep the default.
+assert(
+  resolveTimelineLabel(
+    entry({ source_type: "audit_event", action: "joined", invitationContext: true }),
+  ) === "Invitation accepted",
+  "flagged legacy accept renders Invitation accepted",
+);
+assert(
+  resolveTimelineLabel(
+    entry({
+      source_type: "audit_event",
+      action: "joined",
+      invitationContext: true,
+      user_id: 7,
+      actor_id: 2,
+    }),
+  ) === "Restored",
+  "flagged queue-accept keeps the Restored rule",
+);
+assert(
+  resolveTimelineLabel(entry({ source_type: "audit_event", action: "joined" })) ===
+    "Application approved",
+  "unflagged bare accept keeps the Application approved default",
+);
+const bareAccept = histEntry({ source_type: "audit_event", action: "joined" });
+const inviteProof = histEntry({ source_type: "audit_event", action: "invited", invitation_id: 7 });
+const joinProof = histEntry({ source_type: "join_request" });
+const flagged = annotateInvitationAcceptContext([bareAccept, inviteProof]);
+assert(
+  (flagged[0] as { invitationContext?: boolean }).invitationContext === true &&
+    flagged[1] === inviteProof,
+  "invitation-only feeds flag bare accepts, stamped rows pass through",
+);
+assert(
+  annotateInvitationAcceptContext([bareAccept]) [0] === bareAccept,
+  "feeds without invitation lifecycle pass through untouched",
+);
+assert(
+  annotateInvitationAcceptContext([bareAccept, inviteProof, joinProof])[0] === bareAccept,
+  "multipath pairs stay unflagged (genuinely ambiguous)",
+);
+
+// Live invite-audit machine reason suppresses (it restates the label).
+assert(
+  resolveHistoryReasonText(
+    entry({ source_type: "audit_event", action: "invited", reason: "Agency invitation sent" }),
+    [],
+  ) === null,
+  "agency invitation sent reason suppresses under Invitation sent",
 );
 
 if (failures > 0) {

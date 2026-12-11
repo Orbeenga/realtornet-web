@@ -25,6 +25,7 @@ import {
 import {
   REACTIVATION_ACCEPTED_AUDIT_REASON,
   annotateApprovalOrigins,
+  annotateInvitationAcceptContext,
   formatMembershipDate,
   isMultipathSupersededReason,
   isReactivationFlavoredClose,
@@ -210,6 +211,7 @@ export function resolveTimelineLabel(
     reapplied_from_request_id?: number | null;
     approvalOrigin?: ApprovalOrigin | null;
     reactivationAccepted?: boolean;
+    invitationContext?: boolean;
     closeWording?: AutoCloseWording;
   },
   labelScope?: TimelineLabelScope | null,
@@ -243,7 +245,10 @@ export function resolveTimelineLabel(
       return entry.action === "withdrawn" ? "Invitation auto-closed" : "Application auto-closed";
     }
     if (entry.action === "joined" || entry.action === "approved") {
-      if (entry.invitation_id != null) {
+      // invitationContext (annotated upstream): a bare accept in a proven
+      // invitation-only pair — legacy pre-stamping row or deleted-invitation
+      // SET NULL — takes the invitation arm exactly like a stamped row.
+      if (entry.invitation_id != null || entry.invitationContext === true) {
         // Reactivation accepted (staging findings a/c): an accept landing
         // strictly after its invitation's reactivation request resolves
         // the reactivation — name it, whoever acted. Three words outside
@@ -710,8 +715,12 @@ export function MembershipTimeline({
     return <EmptyState title={emptyTitle} description={emptyDescription} />;
   }
 
-  const entries =
-    originRows == null ? history : annotateApprovalOrigins(history, originRows, history);
+  // Invitation-accept context annotates here (shared choke point, both
+  // tiers): bare legacy accepts in invitation-only pairs take the
+  // invitation arm on every surface, not just the History tab.
+  const entries = annotateInvitationAcceptContext(
+    originRows == null ? history : annotateApprovalOrigins(history, originRows, history),
+  );
 
   if (tier === "simple") {
     // Newest-first like the rich tier (U-054 §3: all timelines render

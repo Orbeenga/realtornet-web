@@ -549,6 +549,32 @@ export function annotateApprovalOrigins(
   });
 }
 
+export type MembershipTimelineEntryWithInvitationContext = MembershipTimelineEntry & {
+  invitationContext?: boolean;
+};
+
+/* Invitation-accept context annotation lives HERE ONLY (one fallback).
+   Legacy invitation accepts (pre-invitation_id stamping) and accepts whose
+   invitation row was deleted (SET NULL) reach the labeler as bare
+   joined/approved audits, which default to "Application approved". When the
+   feed proves an invitation-only pair — invitation lifecycle rows present,
+   zero join_request rows — those bare accepts are invitation accepts.
+   Multipath pairs (both lifecycles) stay unflagged: genuinely ambiguous,
+   and the default is preserved. Pure: returns new objects, never mutates. */
+export function annotateInvitationAcceptContext(
+  entries: MembershipTimelineEntry[],
+): MembershipTimelineEntryWithInvitationContext[] {
+  const hasInvitationLifecycle = entries.some((entry) => entry.invitation_id != null);
+  if (!hasInvitationLifecycle) return entries;
+  const hasApplicationLifecycle = entries.some((entry) => entry.source_type === "join_request");
+  if (hasApplicationLifecycle) return entries;
+  return entries.map((entry) => {
+    if (entry.action !== "joined" && entry.action !== "approved") return entry;
+    if (entry.invitation_id != null) return entry;
+    return { ...entry, invitationContext: true };
+  });
+}
+
 /* Backend acceptance constant (accept-reactivation audit reason): the
    only marker of a genuine "reactivated" audit. Everything else on
    that action is a legacy reapply artifact (pre-split writer). */
