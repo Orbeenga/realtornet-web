@@ -78,6 +78,7 @@ import {
   annotateCloseWording,
   annotateReactivationAcceptedJoins,
   countDistinctEntities,
+  dedupeReapplyTwins,
   getApprovedDownstreamEvents,
   getApprovedRequestCycleHistory,
   getInvitationDecisionResults,
@@ -452,7 +453,7 @@ function AgencyMemberHistoryGroup({
       <MembershipTimeline
         tier="rich"
         entity="person"
-        history={annotateCloseWording(annotateReactivationAcceptedJoins(feed.data ?? [], invitations ?? []), { memberStatus: member.status, reviews })}
+        history={dedupeReapplyTwins(annotateCloseWording(annotateReactivationAcceptedJoins(feed.data ?? [], invitations ?? []), { memberStatus: member.status, reviews }))}
         originRows={originRows}
         isLoading={feed.isLoading}
         isError={feed.isError}

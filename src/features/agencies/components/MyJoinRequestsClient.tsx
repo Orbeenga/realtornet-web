@@ -14,6 +14,7 @@ import {
   annotateCloseWording,
   annotateReactivationAcceptedJoins,
   countDistinctEntities,
+  dedupeReapplyTwins,
   getApprovedDownstreamEvents,
   getApprovedRequestCycleHistory,
   getInvitationDecisionResults,
@@ -141,7 +142,7 @@ function SeekerAgencyHistoryGroup({
         tier="rich"
         entity="agency"
         verified={agency.is_verified}
-        history={annotateCloseWording(annotateReactivationAcceptedJoins(feed.data ?? [], invitations ?? []), { memberStatus: agency.status })}
+        history={dedupeReapplyTwins(annotateCloseWording(annotateReactivationAcceptedJoins(feed.data ?? [], invitations ?? []), { memberStatus: agency.status }))}
         originRows={originRows}
         isLoading={feed.isLoading}
         isError={feed.isError}
