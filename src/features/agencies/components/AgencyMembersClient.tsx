@@ -1885,7 +1885,7 @@ export function AgencyMembersClient() {
                           href={resolvePersonProfileHref(member?.profileId)}
                         />
                         <div className="rounded-lg bg-gray-50 p-3 text-sm leading-6 dark:bg-gray-950/40">
-                          <div className="flex flex-wrap items-center gap-2 font-medium">
+                          <div className="flex flex-wrap items-center gap-2">
                             <p className="text-gray-900 dark:text-white">
                               {reviewQueueEventLine(primaryRequest)}
                             </p>
@@ -1936,7 +1936,7 @@ export function AgencyMembersClient() {
                             >
                               <div className="flex flex-wrap items-start justify-between gap-2">
                                 <div>
-                                  <div className="flex flex-wrap items-center gap-2 font-medium">
+                                  <div className="flex flex-wrap items-center gap-2">
                                     <span className="text-gray-900 dark:text-white">
                                       {reviewQueueEventLine(req)}
                                     </span>
