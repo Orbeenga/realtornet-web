@@ -2501,7 +2501,16 @@ export function resolveCumulativeRequestLifecycleTimeline(
     };
     // Submitted anchor. Per-cycle messages ride the canonical verbatim slots
     // (rendered by the rich tier); values are raw, never prefixed — canonical
-    // parity with every other timeline surface.
+    // parity with every other timeline surface. Cycle attribution is
+    // cancellation-rooted (U-048): a cycle opens at its cancel decision and
+    // closes on the reapply, so an initial submission never carries a
+    // number and a reapply inherits its parent's. A parent missing from
+    // the lineage fails safe to bare (same as backend-unnumbered rows).
+    const submitCycleNumber =
+      request.reapplied_from_request_id == null
+        ? null
+        : (lineage.find((row) => row.join_request_id === request.reapplied_from_request_id)
+            ?.cycle_number ?? null);
     entries.push({
       source_type: "join_request",
       author_role: "seeker",
@@ -2509,7 +2518,7 @@ export function resolveCumulativeRequestLifecycleTimeline(
       cover_note: request.cover_note ?? null,
       portfolio_details: request.portfolio_details ?? null,
       reapplication_message: request.reapplication_message ?? null,
-      cycle_number: request.cycle_number ?? null,
+      cycle_number: submitCycleNumber,
       reapplied_from_request_id: request.reapplied_from_request_id ?? null,
       // Lineage marker covers message-less legacy reapplies (same pending row).
       isPendingReapply:
