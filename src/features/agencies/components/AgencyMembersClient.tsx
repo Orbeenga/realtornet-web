@@ -65,6 +65,7 @@ import {
   resolvePairAmbient,
   resolvePairAmbientForRecords,
   resolvePriorInvitationContextLine,
+  splitRecordScan,
 } from "@/lib/membership-lifecycle-messages";
 import {
   LEGACY_UNKNOWN_QUALIFIER,
@@ -2605,12 +2606,15 @@ export function AgencyMembersClient() {
                                 invitation.status === "expired",
                             },
                     );
+                    const scanSplit = splitRecordScan(resolved);
                     const ambient = composeRecordAmbient({
-                      scanned: resolved?.ambient ?? null,
+                      scanned: scanSplit.scanned,
                       standing,
                       viewerIsApplicant: false,
                       seekerName,
                       agencyName: dashboardAgencyName,
+                      tabContent: scanSplit.tabContent,
+                      yieldRoute: scanSplit.yieldRoute,
                       openItem: openItemForUser(group.userId),
                     });
                     return (
@@ -2734,8 +2738,9 @@ export function AgencyMembersClient() {
                               standing,
                             },
                     );
+                    const scanSplit = splitRecordScan(resolved);
                     const ambient = composeRecordAmbient({
-                      scanned: resolved?.ambient ?? null,
+                      scanned: scanSplit.scanned,
                       standing,
                       viewerIsApplicant: false,
                       seekerName,
@@ -2748,6 +2753,8 @@ export function AgencyMembersClient() {
                         { agency_id: agencyId, user_id: group.userId },
                         joinRequests,
                       ),
+                      tabContent: scanSplit.tabContent,
+                      yieldRoute: scanSplit.yieldRoute,
                       openItem: openItemForUser(group.userId),
                     });
                     return (

@@ -617,7 +617,7 @@ export interface PairAmbientInput {
 export function resolvePairAmbientForRecords<T>(
   rows: T[],
   buildInput: (row: T) => PairAmbientInput | null,
-): { ambient: { text: string; tone: AmbientTextTone }; row: T } | null {
+): { ambient: PairAmbientResult; row: T } | null {
   for (const row of rows) {
     const built = buildInput(row);
     if (built == null) continue;
@@ -625,6 +625,30 @@ export function resolvePairAmbientForRecords<T>(
     if (ambient != null) return { ambient, row };
   }
   return null;
+}
+
+/* Scan/narrative slot split lives HERE ONLY (one splitter). Expired
+   and withdrawn invitation cards lead with standing: a resolved
+   verdict stays in the scan slot (first), while the kind narrative
+   moves to tab content (last) with its route preserved for guide
+   yield. Null stays null on every slot. */
+export function splitRecordScan(resolved: {
+  ambient: PairAmbientResult;
+  row: { ambientResolution?: string | null };
+} | null): {
+  scanned: PairAmbientResult | null;
+  tabContent: { text: string; tone: AmbientTextTone } | null;
+  yieldRoute: PairAmbientRouteKind | null;
+} {
+  if (resolved == null) return { scanned: null, tabContent: null, yieldRoute: null };
+  if (resolved.row.ambientResolution != null) {
+    return { scanned: resolved.ambient, tabContent: null, yieldRoute: null };
+  }
+  return {
+    scanned: null,
+    tabContent: { text: resolved.ambient.text, tone: resolved.ambient.tone },
+    yieldRoute: resolved.ambient.routeKind ?? null,
+  };
 }
 
 /* Live-route kind a scan narrates (subset of OpenPairItem kinds): set
@@ -812,7 +836,10 @@ export function resolvePairAmbient(input: PairAmbientInput): PairAmbientResult |
    unknown — never a guess, never none), the standing-gated
    suggestion (only actions the server permits), and triggered tab
    content last. Every slot is optional; all-quiet resolves null and
-   the paragraph does not render. Tone rides the scan. */
+   the paragraph does not render. Tone rides the scan. Expired and
+   withdrawn invitation cards split verdict scans from kind narratives
+   (splitRecordScan): verdicts lead in scan, narratives close in tab
+   content with the route preserved for guide yield. */
 /* Combiner tone precedence lives HERE ONLY (one rule). The paragraph
    tone is the max severity across its contributors — scan tone,
    tab-content tone, and standing-derived tone — so a cooler caution or
@@ -858,13 +885,18 @@ export function composeRecordAmbient(input: {
      lets record tabs redirect or suppress the generic apply-any-time
      default. Unset everywhere else; default behavior preserved. */
   recordTab?: "cancelled" | "rejected" | "expired" | null;
+  /* Yield route without scan text (record-tab slot split): when a card
+     moves kind narrative to tab content, it passes the narrative's
+     route here so the same-kind guide still yields. Unset everywhere
+     else; scan-carried routes take precedence. */
+  yieldRoute?: PairAmbientRouteKind | null;
 }): { text: string; tone: AmbientTextTone } | null {
   const tabText = typeof input.tabContent === "string" ? input.tabContent : (input.tabContent?.text ?? null);
   /* Same-kind yield: when the scan already narrates the pair's live
      route, the guide stands down instead of restating the pending
      state (the card's own record needs no pointer to itself). */
-  const guideYielded =
-    input.scanned?.routeKind != null && input.scanned.routeKind === input.openItem?.kind;
+  const narratedRoute = input.scanned?.routeKind ?? input.yieldRoute ?? null;
+  const guideYielded = narratedRoute != null && narratedRoute === input.openItem?.kind;
   const parts = [
     input.scanned?.text ?? null,
     standingSentenceFor(input.standing, input),

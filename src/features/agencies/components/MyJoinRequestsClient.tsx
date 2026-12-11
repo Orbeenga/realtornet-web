@@ -79,6 +79,7 @@ import {
   resolveReactivatedPendingSeekerText,
   resolvePairAmbient,
   resolvePairAmbientForRecords,
+  splitRecordScan,
 } from "@/lib/membership-lifecycle-messages";
 import { qualifierFor, requesterCtaFor, resolveLiveStanding, standingSentenceFor } from "@/lib/request-qualifier-vocabulary";
 
@@ -1148,11 +1149,14 @@ export function MyJoinRequestsClient() {
                               invitation.status === "expired",
                           },
                   );
+                  const scanSplit = splitRecordScan(resolved);
                   const ambient = composeRecordAmbient({
-                    scanned: resolved?.ambient ?? null,
+                    scanned: scanSplit.scanned,
                     standing,
                     viewerIsApplicant: true,
                     agencyName: group.agencyName,
+                    tabContent: scanSplit.tabContent,
+                    yieldRoute: scanSplit.yieldRoute,
                     openItem: openItemForAgency(group.agencyId),
                   });
                   return (
@@ -1283,8 +1287,9 @@ export function MyJoinRequestsClient() {
                               !invitation.interest_expressed_at,
                           },
                   );
+                  const scanSplit = splitRecordScan(resolved);
                   const ambient = composeRecordAmbient({
-                    scanned: resolved?.ambient ?? null,
+                    scanned: scanSplit.scanned,
                     standing,
                     viewerIsApplicant: true,
                     agencyName: group.agencyName,
@@ -1293,6 +1298,8 @@ export function MyJoinRequestsClient() {
                       { agency_id: group.agencyId, user_id: user?.user_id ?? null },
                       requests,
                     ),
+                    tabContent: scanSplit.tabContent,
+                    yieldRoute: scanSplit.yieldRoute,
                     openItem: openItemForAgency(group.agencyId),
                   });
                   return (
