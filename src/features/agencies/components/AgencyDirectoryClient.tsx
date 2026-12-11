@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from "react";
 import Link from "next/link";
-import { Badge, Button, Card, CardBody, EmptyState, ErrorState, Skeleton } from "@/components";
+import { AgencyAvatar, Badge, Button, Card, CardBody, EmptyState, ErrorState, Skeleton } from "@/components";
 import { SearchInput } from "@/components/search/SearchInput";
 import { useAgencies } from "@/features/agencies/hooks";
 import { isVerifiedAgency } from "@/features/agencies/lib/verification";
@@ -10,17 +10,7 @@ import type { Agency } from "@/types";
 
 const PAGE_SIZE = 9;
 
-function getInitials(name: string) {
-  return name
-    .split(/\s+/)
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((part) => part[0]?.toUpperCase() ?? "")
-    .join("");
-}
-
 function AgencyDirectoryCard({ agency }: { agency: Agency }) {
-  const initials = getInitials(agency.name);
   const hasPropertyCount =
     agency.property_count !== null && agency.property_count !== undefined;
   const hasAgentCount = agency.agent_count !== null && agency.agent_count !== undefined;
@@ -29,14 +19,7 @@ function AgencyDirectoryCard({ agency }: { agency: Agency }) {
     <Card hoverable className="h-full">
       <CardBody className="flex h-full flex-col gap-5">
         <div className="flex items-start gap-4">
-          <div className="flex h-14 w-14 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-muted text-base font-semibold text-muted-foreground">
-            {agency.logo_url ? (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img src={agency.logo_url} alt={agency.name} className="h-full w-full object-cover" />
-            ) : (
-              initials || "AG"
-            )}
-          </div>
+          <AgencyAvatar name={agency.name} logoUrl={agency.logo_url} size="md" />
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-2">
               <h2 className="line-clamp-1 text-base font-semibold text-gray-900 dark:text-white">

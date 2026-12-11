@@ -137,20 +137,27 @@ assert(
 const empty = resolveCumulativeRequestLifecycleTimeline([], { kind: "rejected" });
 assert(empty.entries.length === 0 && empty.terminal === false, "empty group yields no entries and non-terminal");
 
-// 8. Per-entry cycle attribution is preserved (both rows of a numbered pair
-//    carry N; unnumbered rows carry null and render no label).
+// 8. Cycle attribution is cancellation-rooted (U-048): the number opens
+//    at the cancel decision and closes on the reapply — the initial
+//    submission stays bare, and unnumbered rows carry null.
 const numbered = resolveCumulativeRequestLifecycleTimeline(
   [
-    request({ join_request_id: 40, status: "cancelled", decided_at: "2026-09-02T10:00:00Z", cycle_number: 2 }),
-    request({ join_request_id: 41, status: "cancelled", submitted_at: "2026-09-10T10:00:00Z", created_at: "2026-09-10T10:00:00Z", decided_at: "2026-09-11T10:00:00Z" }),
+    request({ join_request_id: 40, status: "cancelled", submitted_at: "2026-09-01T10:00:00Z", created_at: "2026-09-01T10:00:00Z", decided_at: "2026-09-02T10:00:00Z", cycle_number: 2 }),
+    request({ join_request_id: 41, status: "pending", submitted_at: "2026-09-10T10:00:00Z", created_at: "2026-09-10T10:00:00Z", reapplied_from_request_id: 40 }),
   ],
   { kind: "cancelled" },
 );
 const numberedRows = numbered.entries.filter((e) => e.cycle_number === 2);
-assert(numberedRows.length === 2, "both rows of a numbered pair carry its cycle number");
+assert(numberedRows.length === 2, "cancel decision plus its reapply carry the cycle number");
 assert(
-  numbered.entries.filter((e) => e.cycle_number == null).length === 2,
-  "unpaired rows carry null cycle (no label renders)",
+  numberedRows.every((e) => e.action === "cancelled" || e.reapplied_from_request_id === 40),
+  "the numbered rows are the cancel and the reapply that closes it",
+);
+assert(
+  numbered.entries.filter(
+    (e) => e.source_type === "join_request" && e.reapplied_from_request_id == null,
+  ).every((e) => e.cycle_number == null),
+  "initial submissions never carry a cycle number",
 );
 
 // 9. Timeline keys stay unique without backend ids (null-decided_at cancel

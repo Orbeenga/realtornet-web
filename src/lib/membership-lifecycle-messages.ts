@@ -36,6 +36,10 @@ interface JoinRequestIdentity {
 const LEGACY_MACHINE_REASONS: ReadonlySet<string> = new Set([
   "Agency reapply approved",
   "Agency invitation accepted",
+  // Live writer, not legacy: the invite endpoint stamps this on every
+  // invited audit. It restates the "Invitation sent" label verbatim, so
+  // it suppresses exactly like the legacy machine strings.
+  "Agency invitation sent",
 ]);
 
 export function isLegacyMachineReason(text: string | null | undefined): boolean {

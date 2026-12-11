@@ -1,20 +1,11 @@
 import Link from "next/link";
 import type { Agent } from "@/types";
-import { Badge } from "@/components";
+import { AgencyAvatar, Badge, PersonAvatar } from "@/components";
 import { useAgencyProfile } from "@/features/agencies/hooks";
 
 interface PropertyAgentPanelProps {
   agent?: Agent | null;
   ownerUserId: number;
-}
-
-function getInitials(value: string) {
-  return value
-    .split(/\s+/)
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((part) => part[0]?.toUpperCase() ?? "")
-    .join("");
 }
 
 export function PropertyAgentPanel({
@@ -23,10 +14,8 @@ export function PropertyAgentPanel({
 }: PropertyAgentPanelProps) {
   const displayName = agent?.company_name ?? "Listing agent";
   const subtitle = agent?.specialization ?? "Property specialist";
-  const initials = getInitials(displayName || "Agent");
   const agencyQuery = useAgencyProfile(agent?.agency_id ?? "");
   const agency = agencyQuery.data;
-  const agencyInitials = agency ? getInitials(agency.name) : "";
 
   return (
     <section className="space-y-5">
@@ -35,9 +24,7 @@ export function PropertyAgentPanel({
       </h2>
 
       <div className="flex items-center gap-4">
-        <div className="flex h-14 w-14 items-center justify-center rounded-full bg-muted text-base font-semibold text-muted-foreground">
-          {initials || "AG"}
-        </div>
+        <PersonAvatar name={displayName || "Agent"} size="lg" />
         <div>
           <p className="text-base font-semibold text-gray-900 dark:text-white">
             {displayName}
@@ -91,20 +78,7 @@ export function PropertyAgentPanel({
 
       {agency ? (
         <div className="flex items-center gap-3 rounded-xl border border-gray-200 px-3 py-2 dark:border-gray-800">
-          <div className="flex h-10 w-10 items-center justify-center overflow-hidden rounded-full bg-muted text-xs font-semibold text-muted-foreground">
-            {agency.logo_url ? (
-              <>
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img
-                  src={agency.logo_url}
-                  alt={agency.name}
-                  className="h-full w-full object-cover"
-                />
-              </>
-            ) : (
-              agencyInitials || "AG"
-            )}
-          </div>
+          <AgencyAvatar name={agency.name} logoUrl={agency.logo_url} size="sm" />
           <div className="min-w-0">
             <p className="text-xs font-medium uppercase tracking-wide text-gray-500 dark:text-gray-400">
               Agency

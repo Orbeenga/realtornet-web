@@ -5,6 +5,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useRef, useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
+import { FormError } from "@/components";
 import { useAuth } from "@/features/auth/AuthContext";
 import { getPostSignupPath } from "@/features/auth/navigation";
 import { useAcceptAgencyInvite } from "@/features/agencies/hooks";
@@ -161,11 +162,7 @@ function RegisterPageContent() {
               className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:ring-2 focus:ring-ring focus:outline-none"
               placeholder="First name"
             />
-            {errors.first_name ? (
-              <p className="mt-1 text-xs text-red-600">
-                {errors.first_name.message}
-              </p>
-            ) : null}
+            <FormError error={errors.first_name?.message} />
           </div>
 
           <div>
@@ -178,11 +175,7 @@ function RegisterPageContent() {
               className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:ring-2 focus:ring-ring focus:outline-none"
               placeholder="Last name"
             />
-            {errors.last_name ? (
-              <p className="mt-1 text-xs text-red-600">
-                {errors.last_name.message}
-              </p>
-            ) : null}
+            <FormError error={errors.last_name?.message} />
           </div>
 
           <div>
@@ -201,9 +194,7 @@ function RegisterPageContent() {
                 Locked to the invitation address.
               </p>
             ) : null}
-            {errors.email ? (
-              <p className="mt-1 text-xs text-red-600">{errors.email.message}</p>
-            ) : null}
+            <FormError error={errors.email?.message} />
           </div>
 
           <div>
@@ -216,11 +207,7 @@ function RegisterPageContent() {
               className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:ring-2 focus:ring-ring focus:outline-none"
               placeholder="********"
             />
-            {errors.password ? (
-              <p className="mt-1 text-xs text-red-600">
-                {errors.password.message}
-              </p>
-            ) : null}
+            <FormError error={errors.password?.message} />
           </div>
 
           <input type="hidden" {...register("user_role")} value="buyer" />
@@ -235,11 +222,7 @@ function RegisterPageContent() {
               className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:ring-2 focus:ring-ring focus:outline-none"
               placeholder="********"
             />
-            {errors.confirmPassword ? (
-              <p className="mt-1 text-xs text-red-600">
-                {errors.confirmPassword.message}
-              </p>
-            ) : null}
+            <FormError error={errors.confirmPassword?.message} />
           </div>
 
           {serverError ? (

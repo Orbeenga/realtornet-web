@@ -12,6 +12,7 @@ import {
   CardBody,
   EmptyState,
   ErrorState,
+  FormError,
   Input,
   LoadingState,
 } from "@/components";
@@ -1885,7 +1886,7 @@ export function AgencyMembersClient() {
                           href={resolvePersonProfileHref(member?.profileId)}
                         />
                         <div className="rounded-lg bg-gray-50 p-3 text-sm leading-6 dark:bg-gray-950/40">
-                          <div className="flex flex-wrap items-center gap-2 font-medium">
+                          <div className="flex flex-wrap items-center gap-2">
                             <p className="text-gray-900 dark:text-white">
                               {reviewQueueEventLine(primaryRequest)}
                             </p>
@@ -1936,7 +1937,7 @@ export function AgencyMembersClient() {
                             >
                               <div className="flex flex-wrap items-start justify-between gap-2">
                                 <div>
-                                  <div className="flex flex-wrap items-center gap-2 font-medium">
+                                  <div className="flex flex-wrap items-center gap-2">
                                     <span className="text-gray-900 dark:text-white">
                                       {reviewQueueEventLine(req)}
                                     </span>
@@ -2284,7 +2285,7 @@ export function AgencyMembersClient() {
                   onSubmit={(event) => void handleSubmit(handleInvite)(event)}
                 >
                   <Input label="Agent email" type="email" placeholder="agent@example.com" error={errors.email?.message} {...register("email")} />
-                  {errors.root?.message ? <p className="text-sm text-red-600" role="alert">{errors.root.message}</p> : null}
+                  <FormError error={errors.root?.message} size="sm" />
                 </form>
                 <DialogFooter>
                   <DialogClose render={<Button type="button" variant="secondary" />}>Cancel</DialogClose>
@@ -3192,11 +3193,12 @@ export function AgencyMembersClient() {
       />
       <ConfirmDestructiveDialog
         {...unblockGate.dialogProps}
-        tokens={{}}
-        description={
+        tokens={
           unblockGate.seed === null
-            ? undefined
-            : `Confirm this action for ${unblockGate.seed.agentName}. A reason is required and will be visible in membership history.`
+            ? {}
+            : {
+                name: unblockGate.seed.agentName,
+              }
         }
       />
 
@@ -3280,11 +3282,14 @@ export function AgencyMembersClient() {
       />
       <ConfirmDestructiveDialog
         {...rejectGate.dialogProps}
-        tokens={{}}
-        description={
+        tokens={
           rejectGate.seed === null
-            ? undefined
-            : `Confirm this action for ${joinRequests.find((r) => r.join_request_id === rejectGate.seed)?.seeker_name ?? "the applicant"}. A reason is required and will be visible to the applicant.`
+            ? {}
+            : {
+                name:
+                  joinRequests.find((r) => r.join_request_id === rejectGate.seed)?.seeker_name ??
+                  "the applicant",
+              }
         }
       />
 

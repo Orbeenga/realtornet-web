@@ -3,7 +3,7 @@
 import { Fragment, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { AlertCircle, CheckCircle2, Info, XCircle, type LucideIcon } from "lucide-react";
-import { Badge, Button, EmptyState, ErrorState, LoadingState, Skeleton } from "@/components";
+import { Badge, Button, EmptyState, ErrorState, LoadingState, PersonAvatar, Skeleton } from "@/components";
 import {
   isLegacyMachineReason,
   resolveMachineCloseReasonText,
@@ -25,6 +25,7 @@ import {
 import {
   REACTIVATION_ACCEPTED_AUDIT_REASON,
   annotateApprovalOrigins,
+  annotateInvitationAcceptContext,
   formatMembershipDate,
   isMultipathSupersededReason,
   isReactivationFlavoredClose,
@@ -210,6 +211,7 @@ export function resolveTimelineLabel(
     reapplied_from_request_id?: number | null;
     approvalOrigin?: ApprovalOrigin | null;
     reactivationAccepted?: boolean;
+    invitationContext?: boolean;
     closeWording?: AutoCloseWording;
   },
   labelScope?: TimelineLabelScope | null,
@@ -243,7 +245,10 @@ export function resolveTimelineLabel(
       return entry.action === "withdrawn" ? "Invitation auto-closed" : "Application auto-closed";
     }
     if (entry.action === "joined" || entry.action === "approved") {
-      if (entry.invitation_id != null) {
+      // invitationContext (annotated upstream): a bare accept in a proven
+      // invitation-only pair — legacy pre-stamping row or deleted-invitation
+      // SET NULL — takes the invitation arm exactly like a stamped row.
+      if (entry.invitation_id != null || entry.invitationContext === true) {
         // Reactivation accepted (staging findings a/c): an accept landing
         // strictly after its invitation's reactivation request resolves
         // the reactivation — name it, whoever acted. Three words outside
@@ -455,11 +460,6 @@ export function TimelineHeader({
       false/undefined, so existing headers without it are untouched. */
   dormant?: boolean;
 }) {
-  const initials = name
-    .split(/\s+/)
-    .slice(0, 2)
-    .map((part) => part[0]?.toUpperCase() ?? "")
-    .join("");
   // Mailto fallback: first whitespace-delimited token, since member email
   // lines may carry a phone suffix ("email - phone"). Agency names never
   // mailto (no agency email concept).
@@ -491,22 +491,7 @@ export function TimelineHeader({
       ) : null}
       {/* --- Canonical item 1: entity header (normal flow) --- */}
       {entity === "person" ? (
-        avatarUrl ? (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img
-            src={avatarUrl}
-            alt=""
-            className={`shrink-0 rounded-full object-cover ${layout === "hero" ? "h-20 w-20" : "h-12 w-12"}`}
-          />
-        ) : (
-          <div
-            className={`flex shrink-0 items-center justify-center rounded-full bg-muted font-semibold text-muted-foreground ${
-              layout === "hero" ? "h-20 w-20 text-2xl" : "h-12 w-12 text-sm"
-            }`}
-          >
-            {initials}
-          </div>
-        )
+        <PersonAvatar name={name} avatarUrl={avatarUrl} size={layout === "hero" ? "xl" : "md"} />
       ) : null}
       <div className={`min-w-0 space-y-1 text-sm text-gray-600 dark:text-gray-400${applicationStatus ? " pr-24" : ""}`}>
         <div className="flex flex-wrap items-start gap-x-2 gap-y-1">
@@ -730,8 +715,12 @@ export function MembershipTimeline({
     return <EmptyState title={emptyTitle} description={emptyDescription} />;
   }
 
-  const entries =
-    originRows == null ? history : annotateApprovalOrigins(history, originRows, history);
+  // Invitation-accept context annotates here (shared choke point, both
+  // tiers): bare legacy accepts in invitation-only pairs take the
+  // invitation arm on every surface, not just the History tab.
+  const entries = annotateInvitationAcceptContext(
+    originRows == null ? history : annotateApprovalOrigins(history, originRows, history),
+  );
 
   if (tier === "simple") {
     // Newest-first like the rich tier (U-054 §3: all timelines render

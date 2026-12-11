@@ -4,7 +4,7 @@ import { useMemo } from "react";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
-import { Badge, Button, Card, CardBody, EmptyState, ErrorState, Input } from "@/components";
+import { Badge, Button, Card, CardBody, EmptyState, ErrorState, FormError, Input } from "@/components";
 import { useAuth } from "@/features/auth/AuthContext";
 import { normalizeAppRole } from "@/features/auth/navigation";
 import { ApiError } from "@/lib/api/client";
@@ -77,11 +77,7 @@ function ReviewForm({
           placeholder="Share what future clients should know"
           {...register("comment")}
         />
-        {errors.comment?.message ? (
-          <p className="text-xs text-red-600" role="alert">
-            {errors.comment.message}
-          </p>
-        ) : null}
+        <FormError error={errors.comment?.message} />
       </div>
       <div className="flex flex-wrap gap-2">
         <Button type="submit" loading={isSubmitting}>

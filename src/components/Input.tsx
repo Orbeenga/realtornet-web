@@ -4,6 +4,7 @@ import { forwardRef, type InputHTMLAttributes } from "react";
 import { Input as ShadcnInput } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { cn } from "@/lib/utils";
+import { FormError } from "./FormError";
 
 interface InputProps extends InputHTMLAttributes<HTMLInputElement> {
   label?: string;
@@ -43,11 +44,7 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(
             {hint}
           </p>
         ) : null}
-        {error ? (
-          <p id={`${inputId}-error`} className="text-xs text-red-600" role="alert">
-            {error}
-          </p>
-        ) : null}
+        <FormError error={error} id={`${inputId}-error`} />
       </div>
     );
   },

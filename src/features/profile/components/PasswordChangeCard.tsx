@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Button, Card, CardBody, CardFooter } from "@/components";
@@ -55,6 +56,14 @@ export function PasswordChangeCard() {
             error={form.formState.errors.current_password?.message}
             {...form.register("current_password")}
           />
+          {/* Lost-password escape (same flow as login): the OTP reset needs
+              no session, so logged-in users who lost the current password
+              recover here instead of logging out first. */}
+          <div className="flex justify-end">
+            <Link href="/forgot-password" className="text-sm font-medium text-primary hover:underline">
+              Forgot your password?
+            </Link>
+          </div>
           <div className="grid gap-5 sm:grid-cols-2">
             <Input
               label="New password"

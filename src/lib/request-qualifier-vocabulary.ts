@@ -228,8 +228,9 @@ export function standingSuggestionFor(
     dual?: { direction: "request" | "offer"; record: "application" | "invitation" } | null;
     /* Record-tab context: on request-lifecycle record tabs (cancelled /
        rejected / expired), the generic apply-any-time default would point
-       past the record's own return path, so record tabs redirect (cancelled)
-       or suppress (rejected / expired) it. Unset everywhere else. */
+       past the record's own return path, so record tabs redirect
+       (cancelled / rejected) or suppress (expired) it. Unset
+       everywhere else. */
     recordTab?: "cancelled" | "rejected" | "expired" | null;
   },
 ): string | null {
@@ -297,6 +298,12 @@ export function standingSuggestionFor(
       return viewerIsApplicant
         ? `You can reapply to ${agency} from the Cancelled tab.`
         : `${seeker} can reapply from the Cancelled tab.`;
+    }
+    if (options.recordTab === "rejected") {
+      const seeker = options?.seekerName ?? "This seeker";
+      return viewerIsApplicant
+        ? "You can request reconsideration from the Rejected tab."
+        : `${seeker} can request reconsideration from the Rejected tab.`;
     }
     return null;
   }

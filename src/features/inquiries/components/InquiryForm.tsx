@@ -7,7 +7,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { useAuth } from "@/features/auth/AuthContext";
 import { getInquiryNavigationConfig } from "@/features/auth/navigation";
 import { useSubmitInquiry } from "@/features/inquiries/hooks";
-import { Button } from "@/components";
+import { Button, FormError } from "@/components";
 import { PairAmbientText } from "@/features/agencies/components/MembershipHistoryList";
 import { notify } from "@/lib/toast";
 import { ApiError } from "@/lib/api/client";
@@ -120,11 +120,7 @@ export function InquiryForm({ propertyId }: InquiryFormProps) {
             className="w-full rounded-xl border border-input bg-background px-3 py-2 text-sm shadow-xs transition outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50 dark:bg-input/30"
             placeholder="Hi, I would like to know if this property is still available and when I can schedule a viewing."
           />
-          {errors.message ? (
-            <p className="text-xs text-red-600" role="alert">
-              {errors.message.message}
-            </p>
-          ) : null}
+          <FormError error={errors.message?.message} />
         </div>
 
         {errors.root ? (

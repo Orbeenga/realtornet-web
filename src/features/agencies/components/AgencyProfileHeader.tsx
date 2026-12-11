@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { Badge, Button, Card, CardBody } from "@/components";
+import { AgencyAvatar, Badge, Button, Card, CardBody } from "@/components";
 import { ConfirmDestructiveDialog } from "@/components/ui/ConfirmDestructiveDialog";
 import { PairAmbientText } from "@/features/agencies/components/MembershipHistoryList";
 import { useGatedAction } from "@/hooks/useGatedAction";
@@ -29,17 +29,7 @@ interface AgencyProfileHeaderProps {
   agency: Agency;
 }
 
-function getInitials(name: string) {
-  return name
-    .split(/\s+/)
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((part) => part[0]?.toUpperCase() ?? "")
-    .join("");
-}
-
 export function AgencyProfileHeader({ agency }: AgencyProfileHeaderProps) {
-  const initials = getInitials(agency.name);
   const { user, loading } = useAuth();
   const [submittedReviewRequest, setSubmittedReviewRequest] = useState(false);
   const role = normalizeAppRole(getStoredJwtRole() ?? user?.user_role);
@@ -235,20 +225,7 @@ export function AgencyProfileHeader({ agency }: AgencyProfileHeaderProps) {
     <>
       <Card>
         <CardBody className="flex flex-col gap-6 p-6 md:flex-row md:items-start">
-          <div className="flex h-20 w-20 items-center justify-center overflow-hidden rounded-2xl bg-muted text-2xl font-semibold text-muted-foreground">
-            {agency.logo_url ? (
-              <>
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img
-                  src={agency.logo_url}
-                  alt={agency.name}
-                  className="h-full w-full object-cover"
-                />
-              </>
-            ) : (
-              initials
-            )}
-          </div>
+          <AgencyAvatar name={agency.name} logoUrl={agency.logo_url} size="xl" />
 
           <div className="min-w-0 flex-1 space-y-4">
             <div className="flex flex-col justify-between gap-3 lg:flex-row lg:items-start">

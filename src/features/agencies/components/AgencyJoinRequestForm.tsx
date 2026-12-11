@@ -5,7 +5,7 @@ import { useEffect, useState } from "react";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm, useWatch } from "react-hook-form";
 import { z } from "zod";
-import { Button, Card, CardBody, EmptyState, ErrorState, Input, LoadingState } from "@/components";
+import { Button, Card, CardBody, EmptyState, ErrorState, FormError, Input, LoadingState } from "@/components";
 import {
   Dialog,
   DialogContent,
@@ -467,11 +467,7 @@ export function AgencyJoinRequestForm({ agencyId }: AgencyJoinRequestFormProps) 
               placeholder="Tell the agency why you want to join their roster."
               {...register("cover_note")}
             />
-            {errors.cover_note?.message ? (
-              <p className="text-xs text-red-600" role="alert">
-                {errors.cover_note.message}
-              </p>
-            ) : null}
+            <FormError error={errors.cover_note?.message} />
           </div>
 
           <div className="space-y-2">
@@ -485,18 +481,10 @@ export function AgencyJoinRequestForm({ agencyId }: AgencyJoinRequestFormProps) 
               placeholder="Share your experience, coverage areas, specialties, or links the agency should review."
               {...register("portfolio_details")}
             />
-            {errors.portfolio_details?.message ? (
-              <p className="text-xs text-red-600" role="alert">
-                {errors.portfolio_details.message}
-              </p>
-            ) : null}
+            <FormError error={errors.portfolio_details?.message} />
           </div>
 
-          {errors.root?.message ? (
-            <p className="text-sm text-red-600" role="alert">
-              {errors.root.message}
-            </p>
-          ) : null}
+          <FormError error={errors.root?.message} size="sm" />
 
           <div className="flex flex-wrap gap-3">
             <Button type="submit" loading={createJoinRequest.isPending}>

@@ -5,6 +5,7 @@ import { useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
+import { FormError } from "@/components";
 import { useAuth } from "@/features/auth/AuthContext";
 import {
   useResendVerificationCode,
@@ -143,7 +144,7 @@ function VerifyEmailContent() {
                 autoComplete="email"
               />
               {errors.email ? (
-                <p className="mt-1 text-xs text-red-600">{errors.email.message}</p>
+                <FormError error={errors.email.message} />
               ) : null}
             </div>
             <div>
@@ -161,7 +162,7 @@ function VerifyEmailContent() {
                 autoComplete="one-time-code"
               />
               {errors.code ? (
-                <p className="mt-1 text-xs text-red-600">{errors.code.message}</p>
+                <FormError error={errors.code.message} />
               ) : null}
             </div>
             {resendMessage ? (

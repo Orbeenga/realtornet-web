@@ -31,6 +31,7 @@ import {
   CardBody,
   CardHeader,
   ErrorState,
+  FormError,
   Input,
   LoadingState,
 } from "@/components";
@@ -288,7 +289,7 @@ export function ListingForm({
               placeholder="Describe the property, its location, and standout features."
             />
             {errors.description ? (
-              <p className="text-xs text-red-600">{errors.description.message}</p>
+              <FormError error={errors.description.message} />
             ) : null}
           </div>
 
@@ -346,7 +347,7 @@ export function ListingForm({
                 ))}
               </select>
               {errors.listing_type ? (
-                <p className="text-xs text-red-600">{errors.listing_type.message}</p>
+                <FormError error={errors.listing_type.message} />
               ) : null}
             </div>
 
@@ -365,7 +366,7 @@ export function ListingForm({
                 ))}
               </select>
               {errors.listing_status ? (
-                <p className="text-xs text-red-600">{errors.listing_status.message}</p>
+                <FormError error={errors.listing_status.message} />
               ) : null}
             </div>
           </div>
@@ -433,11 +434,7 @@ export function ListingForm({
                   </option>
                 ))}
               </select>
-              {errors.property_type_id ? (
-                <p className="text-xs text-red-600">
-                  {errors.property_type_id.message}
-                </p>
-              ) : null}
+              <FormError error={errors.property_type_id?.message} />
             </div>
 
             <div className="w-full sm:w-[260px]">
