@@ -2,6 +2,8 @@ export { Button } from "./Button";
 export { Spinner } from "./Spinner";
 export { Input } from "./Input";
 export { FormError } from "./FormError";
+export { AgencyAvatar, PersonAvatar, avatarInitials } from "./avatars";
+export type { AgencyAvatarSize, PersonAvatarSize } from "./avatars";
 export { Badge } from "./Badge";
 export { Card, CardBody, CardFooter, CardHeader } from "./Card";
 export { Skeleton, PropertyCardSkeleton, AgentCardSkeleton } from "./Skeleton";

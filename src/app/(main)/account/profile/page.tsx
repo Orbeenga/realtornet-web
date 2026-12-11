@@ -10,6 +10,7 @@ import {
   CardFooter,
   ErrorState,
   LoadingState,
+  PersonAvatar,
 } from "@/components";
 import { Input } from "@/components/Input";
 import { useUserProfile } from "@/hooks/useUserProfile";
@@ -309,17 +310,17 @@ export default function AccountProfilePage() {
                 Upload a profile photo so other users can recognize your account.
               </p>
               <div className="flex flex-col gap-6 pt-4 sm:flex-row sm:items-start">
-                <div className="flex h-28 w-28 items-center justify-center overflow-hidden rounded-full bg-gray-100 text-sm font-semibold text-gray-500 dark:bg-gray-800 dark:text-gray-300">
-                  {avatarUrl ? (
-                    // eslint-disable-next-line @next/next/no-img-element
-                    <img src={avatarUrl} alt="Profile avatar preview" className="h-full w-full object-cover" />
-                  ) : (
-                    <span>
-                      {userQuery.data.first_name?.[0]}
-                      {userQuery.data.last_name?.[0]}
-                    </span>
-                  )}
-                </div>
+                <PersonAvatar
+                  size="2xl"
+                  avatarUrl={avatarUrl}
+                  alt="Profile avatar preview"
+                  name={
+                    [userQuery.data.first_name, userQuery.data.last_name]
+                      .filter(Boolean)
+                      .join(" ")
+                      .trim() || "User"
+                  }
+                />
 
                 <div className="flex-1 space-y-3">
                   <Input

@@ -12,27 +12,12 @@ import {
   normalizeAppRole,
   publicNavLinks,
 } from "@/features/auth/navigation";
+import { PersonAvatar } from "./avatars";
 import { useMyProfile } from "@/features/profile/hooks";
 import { useBodyScrollLock } from "@/hooks/useBodyScrollLock";
 import { getStoredJwtPayload } from "@/lib/jwt";
 import { cn } from "@/lib/utils";
 import { NotificationBell } from "@/features/notifications/components/NotificationBell";
-
-function getInitials(input: {
-  firstName?: string | null;
-  lastName?: string | null;
-  email?: string | null;
-}) {
-  const name = [input.firstName, input.lastName].filter(Boolean).join(" ").trim();
-  const source = name || input.email || "User";
-
-  return source
-    .split(/\s+/)
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((part) => part[0]?.toUpperCase() ?? "")
-    .join("");
-}
 
 export function Navbar() {
   const pathname = usePathname();
@@ -184,22 +169,17 @@ export function Navbar() {
                   onClick={() => setIsAccountMenuOpen((current) => !current)}
                   className="flex items-center gap-2 rounded-full py-1 pr-2 pl-1 transition focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
                 >
-                  <span className="flex h-9 w-9 items-center justify-center overflow-hidden rounded-full bg-muted text-xs font-semibold text-muted-foreground">
-                    {avatarUrl ? (
-                      // eslint-disable-next-line @next/next/no-img-element
-                      <img
-                        src={avatarUrl}
-                        alt=""
-                        className="h-full w-full object-cover"
-                      />
-                    ) : (
-                      getInitials({
-                        firstName: user.first_name,
-                        lastName: user.last_name,
-                        email: user.email,
-                      })
-                    )}
-                  </span>
+                  <PersonAvatar
+                    as="span"
+                    size="xs"
+                    avatarUrl={avatarUrl}
+                    name={
+                      [user.first_name, user.last_name]
+                        .filter(Boolean)
+                        .join(" ")
+                        .trim() || user.email || "User"
+                    }
+                  />
                   <span className="hidden max-w-[10rem] truncate text-sm font-medium text-gray-700 md:inline dark:text-gray-200">
                     {displayName}
                   </span>

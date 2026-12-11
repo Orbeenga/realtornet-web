@@ -3,7 +3,7 @@
 import { Fragment, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { AlertCircle, CheckCircle2, Info, XCircle, type LucideIcon } from "lucide-react";
-import { Badge, Button, EmptyState, ErrorState, LoadingState, Skeleton } from "@/components";
+import { Badge, Button, EmptyState, ErrorState, LoadingState, PersonAvatar, Skeleton } from "@/components";
 import {
   isLegacyMachineReason,
   resolveMachineCloseReasonText,
@@ -455,11 +455,6 @@ export function TimelineHeader({
       false/undefined, so existing headers without it are untouched. */
   dormant?: boolean;
 }) {
-  const initials = name
-    .split(/\s+/)
-    .slice(0, 2)
-    .map((part) => part[0]?.toUpperCase() ?? "")
-    .join("");
   // Mailto fallback: first whitespace-delimited token, since member email
   // lines may carry a phone suffix ("email - phone"). Agency names never
   // mailto (no agency email concept).
@@ -491,22 +486,7 @@ export function TimelineHeader({
       ) : null}
       {/* --- Canonical item 1: entity header (normal flow) --- */}
       {entity === "person" ? (
-        avatarUrl ? (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img
-            src={avatarUrl}
-            alt=""
-            className={`shrink-0 rounded-full object-cover ${layout === "hero" ? "h-20 w-20" : "h-12 w-12"}`}
-          />
-        ) : (
-          <div
-            className={`flex shrink-0 items-center justify-center rounded-full bg-muted font-semibold text-muted-foreground ${
-              layout === "hero" ? "h-20 w-20 text-2xl" : "h-12 w-12 text-sm"
-            }`}
-          >
-            {initials}
-          </div>
-        )
+        <PersonAvatar name={name} avatarUrl={avatarUrl} size={layout === "hero" ? "xl" : "md"} />
       ) : null}
       <div className={`min-w-0 space-y-1 text-sm text-gray-600 dark:text-gray-400${applicationStatus ? " pr-24" : ""}`}>
         <div className="flex flex-wrap items-start gap-x-2 gap-y-1">
