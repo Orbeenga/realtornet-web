@@ -65,6 +65,7 @@ import {
   resolvePairAmbient,
   resolvePairAmbientForRecords,
   resolvePriorInvitationContextLine,
+  splitRecordScan,
 } from "@/lib/membership-lifecycle-messages";
 import {
   LEGACY_UNKNOWN_QUALIFIER,
@@ -77,6 +78,7 @@ import {
   annotateCloseWording,
   annotateReactivationAcceptedJoins,
   countDistinctEntities,
+  dedupeReapplyTwins,
   getApprovedDownstreamEvents,
   getApprovedRequestCycleHistory,
   getInvitationDecisionResults,
@@ -106,6 +108,7 @@ import {
   resolveJoinCardPairResolution,
   resolveJoinExpiredPairResolution,
   resolveMembershipDecisionToast,
+  resolveMembershipPath,
   resolveDualLiveRoute,
   resolveMembershipStandingAmbient,
   resolveOpenPairItem,
@@ -450,7 +453,7 @@ function AgencyMemberHistoryGroup({
       <MembershipTimeline
         tier="rich"
         entity="person"
-        history={annotateCloseWording(annotateReactivationAcceptedJoins(feed.data ?? [], invitations ?? []), { memberStatus: member.status, reviews })}
+        history={dedupeReapplyTwins(annotateCloseWording(annotateReactivationAcceptedJoins(feed.data ?? [], invitations ?? []), { memberStatus: member.status, reviews }))}
         originRows={originRows}
         isLoading={feed.isLoading}
         isError={feed.isError}
@@ -2394,7 +2397,14 @@ export function AgencyMembersClient() {
                       viewerIsApplicant: false,
                       seekerName: member?.displayName ?? group.inviteeName,
                       agencyName: dashboardAgencyName,
-                      membershipPath: "accepted-invitation",
+                      membershipPath: resolveMembershipPath(
+                        group.invitations.flatMap(
+                          (invitation) =>
+                            acceptedHistoryByInvitationId.get(invitation.invitation_id) ?? [],
+                        ),
+                        { agency_id: agencyId, user_id: group.userId },
+                        joinRequests,
+                      ),
                       openItem: openItemForUser(group.userId),
                     });
                     return (
@@ -2597,12 +2607,15 @@ export function AgencyMembersClient() {
                                 invitation.status === "expired",
                             },
                     );
+                    const scanSplit = splitRecordScan(resolved);
                     const ambient = composeRecordAmbient({
-                      scanned: resolved?.ambient ?? null,
+                      scanned: scanSplit.scanned,
                       standing,
                       viewerIsApplicant: false,
                       seekerName,
                       agencyName: dashboardAgencyName,
+                      tabContent: scanSplit.tabContent,
+                      yieldRoute: scanSplit.yieldRoute,
                       openItem: openItemForUser(group.userId),
                     });
                     return (
@@ -2726,12 +2739,23 @@ export function AgencyMembersClient() {
                               standing,
                             },
                     );
+                    const scanSplit = splitRecordScan(resolved);
                     const ambient = composeRecordAmbient({
-                      scanned: resolved?.ambient ?? null,
+                      scanned: scanSplit.scanned,
                       standing,
                       viewerIsApplicant: false,
                       seekerName,
                       agencyName: dashboardAgencyName,
+                      membershipPath: resolveMembershipPath(
+                        group.invitations.flatMap(
+                          (invitation) =>
+                            withdrawnMemberHistoryByInvitationId.get(invitation.invitation_id) ?? [],
+                        ),
+                        { agency_id: agencyId, user_id: group.userId },
+                        joinRequests,
+                      ),
+                      tabContent: scanSplit.tabContent,
+                      yieldRoute: scanSplit.yieldRoute,
                       openItem: openItemForUser(group.userId),
                     });
                     return (

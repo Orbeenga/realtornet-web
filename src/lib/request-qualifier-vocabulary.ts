@@ -123,6 +123,29 @@ export function resolveLiveStanding(input: {
   return { kind: "known", standing: input.row.status };
 }
 
+/* Membership-path vocabulary lives HERE ONLY (one table). Every active
+   member sentence that names its channel reads the fragment from this
+   table, never a local string. Nouns follow the U-051 qualifier words
+   (invitation, request, reapplication, reactivation, reconsideration,
+   reinstatement) so the channel reads the same everywhere; the table
+   owns the exact fragment so wording cannot drift per card. */
+export type MembershipPath =
+  | "accepted-invitation"
+  | "approved-request"
+  | "approved-reapplication"
+  | "approved-reactivation"
+  | "approved-reconsideration"
+  | "reinstated";
+
+const MEMBERSHIP_PATH_PHRASES: Record<MembershipPath, string> = {
+  "accepted-invitation": "through accepted invitation",
+  "approved-request": "through approved request",
+  "approved-reapplication": "through approved reapplication",
+  "approved-reactivation": "through approved reactivation",
+  "approved-reconsideration": "through approved reconsideration",
+  "reinstated": "through reinstatement",
+};
+
 /** Standing sentence per standing per viewer (second ambient line).
     Active keeps the existing member sentence verbatim; every other
     known standing names itself; unknown returns null (quiet while
@@ -133,11 +156,13 @@ export function standingSentenceFor(
     viewerIsApplicant: boolean;
     agencyName?: string | null;
     seekerName?: string | null;
-    /* Accepted-card path (ruling c): on invitation-Accepted cards the path
-       is known by definition, so the active member sentence carries it.
-       Every other caller leaves this unset (gates especially — a Gate-1
-       toast never names a card path). */
-    membershipPath?: "accepted-invitation" | null;
+    /* Membership path (resolver-resolved, never hardcoded): cards pass
+       the resolveMembershipPath verdict for the pair, so the active
+       member sentence names its channel. Null (legacy rows, feed not
+       ready) renders the bare sentence — never a guess. Gates
+       especially leave this unset — a Gate-1 toast never names a card
+       path. */
+    membershipPath?: MembershipPath | null;
   },
 ): string | null {
   const agency = viewer.agencyName ?? "the agency";
@@ -149,7 +174,9 @@ export function standingSentenceFor(
       : `${seeker} has no membership with ${agency}.`;
   }
   if (standing.standing === "active") {
-    const path = viewer.membershipPath === "accepted-invitation" ? " through the accepted invitation" : "";
+    const phrase =
+      viewer.membershipPath == null ? "" : (MEMBERSHIP_PATH_PHRASES[viewer.membershipPath] ?? "");
+    const path = phrase === "" ? "" : ` ${phrase}`;
     return viewer.viewerIsApplicant
       ? `You are now a member of ${agency}${path}.`
       : `${seeker} is now a member${path}.`;

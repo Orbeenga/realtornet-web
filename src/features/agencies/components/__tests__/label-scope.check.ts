@@ -93,7 +93,7 @@ for (const branch of branches) {
 // 3. History mounts omit scope (mixed surfaces stay qualified): the
 //    window around each History mount holds the mount but no scope.
 const historyAnchor =
-  "history={annotateCloseWording(annotateReactivationAcceptedJoins(feed.data ?? [], invitations ?? [])";
+  "history={dedupeReapplyTwins(annotateCloseWording(annotateReactivationAcceptedJoins(feed.data ?? [], invitations ?? [])";
 for (const [name, source] of [["agency", agencySource], ["seeker", seekerSource]] as const) {
   const at = source.indexOf(historyAnchor);
   assert(at !== -1, `${name} History mount found`);

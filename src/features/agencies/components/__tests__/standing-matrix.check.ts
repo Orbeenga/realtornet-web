@@ -14,6 +14,7 @@ import {
   composeRecordAmbient,
   resolvePairAmbient,
   resolveStatusBadge,
+  splitRecordScan,
 } from "@/lib/membership-lifecycle-messages";
 import {
   resolveLiveStanding,
@@ -384,10 +385,11 @@ assert(
 );
 
 // 10b. Invitation-expired route kinds: the narration arms (an
-//     outstanding request) carry the reactivation route, so the
-//     combiner yields the same-kind guide instead of restating the
-//     pending state; the initial arm names no pending route and
-//     carries none, so a live route on another row still guides.
+//     outstanding request) carry the reactivation route, and the
+//     split preserves it for yield while the narrative closes in
+//     tab content (standing first); the initial arm names no
+//     pending route and carries none, so a live route on another
+//     row still guides.
 const INV_OFFERED_AGENCY = resolvePairAmbient({
   kind: "invitation-expired",
   viewerIsApplicant: false,
@@ -401,18 +403,22 @@ assert(
   INV_OFFERED_AGENCY?.routeKind === "reactivation",
   "yield: invitation-expired offer scans carry the reactivation route",
 );
-const INV_OFFERED_COMBINED = composeRecordAmbient({
-  scanned: INV_OFFERED_AGENCY,
-  standing: NONE,
-  viewerIsApplicant: false,
-  agencyName: "Beta",
-  seekerName: "Zed",
-  openItem: { kind: "reactivation", record: "invitation", awaitingViewer: false },
-});
+const INV_OFFERED_COMBINED =
+  INV_OFFERED_AGENCY == null
+    ? null
+    : composeRecordAmbient({
+        ...splitRecordScan({ ambient: INV_OFFERED_AGENCY, row: { ambientResolution: null } }),
+        standing: NONE,
+        viewerIsApplicant: false,
+        agencyName: "Beta",
+        seekerName: "Zed",
+        openItem: { kind: "reactivation", record: "invitation", awaitingViewer: false },
+      });
 assert(
   INV_OFFERED_COMBINED?.text ===
-    "Request is pending a response from Zed. Zed has no membership with Beta.",
-  "yield: invitation offer card renders scan plus standing only (no third line)",
+    "Zed has no membership with Beta. Request is pending a response from Zed." &&
+    INV_OFFERED_COMBINED?.tone === "caution",
+  "yield: invitation offer card renders standing plus narrative (guide still yielded)",
 );
 const INV_REQUESTED_AGENCY = resolvePairAmbient({
   kind: "invitation-expired",
@@ -423,18 +429,23 @@ const INV_REQUESTED_AGENCY = resolvePairAmbient({
   requestedBy: 7,
   inviteeId: 7,
 });
+const INV_REQUESTED_AGENCY_COMBINED =
+  INV_REQUESTED_AGENCY == null
+    ? null
+    : composeRecordAmbient({
+        ...splitRecordScan({ ambient: INV_REQUESTED_AGENCY, row: { ambientResolution: null } }),
+        standing: NONE,
+        viewerIsApplicant: false,
+        agencyName: "Beta",
+        seekerName: "Zed",
+        openItem: { kind: "reactivation", record: "invitation", awaitingViewer: true },
+      });
 assert(
   INV_REQUESTED_AGENCY?.routeKind === "reactivation" &&
-    composeRecordAmbient({
-      scanned: INV_REQUESTED_AGENCY,
-      standing: NONE,
-      viewerIsApplicant: false,
-      agencyName: "Beta",
-      seekerName: "Zed",
-      openItem: { kind: "reactivation", record: "invitation", awaitingViewer: true },
-    })?.text ===
-      "Zed has requested to reactivate their expired invitation. Respond to it in Review Requests. Zed has no membership with Beta.",
-  "yield: agency requested card renders scan plus standing only (no third line)",
+    INV_REQUESTED_AGENCY_COMBINED?.text ===
+      "Zed has no membership with Beta. Zed has requested to reactivate their expired invitation. Respond to it in Review Requests." &&
+    INV_REQUESTED_AGENCY_COMBINED?.tone === "caution",
+  "yield: agency requested card renders standing plus narrative (guide still yielded)",
 );
 const INV_REQUESTED_SEEKER = resolvePairAmbient({
   kind: "invitation-expired",
@@ -444,16 +455,22 @@ const INV_REQUESTED_SEEKER = resolvePairAmbient({
   requestedBy: 7,
   inviteeId: 7,
 });
+const INV_REQUESTED_SEEKER_COMBINED =
+  INV_REQUESTED_SEEKER == null
+    ? null
+    : composeRecordAmbient({
+        ...splitRecordScan({ ambient: INV_REQUESTED_SEEKER, row: { ambientResolution: null } }),
+        standing: NONE,
+        viewerIsApplicant: true,
+        agencyName: "Beta",
+        openItem: { kind: "reactivation", record: "invitation", awaitingViewer: false },
+      });
 assert(
   INV_REQUESTED_SEEKER?.routeKind === "reactivation" &&
-    composeRecordAmbient({
-      scanned: INV_REQUESTED_SEEKER,
-      standing: NONE,
-      viewerIsApplicant: true,
-      agencyName: "Beta",
-      openItem: { kind: "reactivation", record: "invitation", awaitingViewer: false },
-    })?.text === "Your request is pending a response from Beta. You have no membership with Beta.",
-  "yield: seeker requested card renders scan plus standing only (no third line)",
+    INV_REQUESTED_SEEKER_COMBINED?.text ===
+      "You have no membership with Beta. Your request is pending a response from Beta." &&
+    INV_REQUESTED_SEEKER_COMBINED?.tone === "caution",
+  "yield: seeker requested card renders standing plus narrative (guide still yielded)",
 );
 const INV_INITIAL_AGENCY = resolvePairAmbient({
   kind: "invitation-expired",
@@ -461,17 +478,144 @@ const INV_INITIAL_AGENCY = resolvePairAmbient({
   inviteeName: "Zed",
   invitationStatus: "expired",
 });
+const INV_INITIAL_AGENCY_COMBINED =
+  INV_INITIAL_AGENCY == null
+    ? null
+    : composeRecordAmbient({
+        ...splitRecordScan({ ambient: INV_INITIAL_AGENCY, row: { ambientResolution: null } }),
+        standing: NONE,
+        viewerIsApplicant: false,
+        agencyName: "Beta",
+        seekerName: "Zed",
+        openItem: { kind: "invitation", record: "invitation", awaitingViewer: false },
+      });
 assert(
   INV_INITIAL_AGENCY?.routeKind === undefined &&
-    composeRecordAmbient({
-      scanned: INV_INITIAL_AGENCY,
-      standing: NONE,
-      viewerIsApplicant: false,
-      agencyName: "Beta",
-      seekerName: "Zed",
-      openItem: { kind: "invitation", record: "invitation", awaitingViewer: false },
-    })?.text?.endsWith("Zed has a pending invitation awaiting your decision.") === true,
-  "yield: initial arm carries no route, so a live route elsewhere still guides",
+    INV_INITIAL_AGENCY_COMBINED?.text ===
+      "Zed has no membership with Beta. Zed has a pending invitation awaiting your decision. Invitation to Zed has expired. Request them to reactivate it." &&
+    INV_INITIAL_AGENCY_COMBINED?.tone === "caution",
+  "yield: initial arm carries no route, so a live route elsewhere still guides (standing first)",
+);
+
+// 10c. Record-tab slot split: resolved verdicts stay in scan (first);
+//     kind narratives close in tab content with the route preserved
+//     for yield. Withdrawn mirrors expired exactly.
+const INV_RESOLVED_SCAN = resolvePairAmbient({
+  kind: "resolved",
+  resolution: "accepted",
+  rowKind: "invitation",
+  viewerIsApplicant: false,
+});
+const INV_RESOLVED_COMBINED =
+  INV_RESOLVED_SCAN == null
+    ? null
+    : composeRecordAmbient({
+        ...splitRecordScan({ ambient: INV_RESOLVED_SCAN, row: { ambientResolution: "accepted" } }),
+        standing: { kind: "known", standing: "active" },
+        viewerIsApplicant: false,
+        agencyName: "Beta",
+        seekerName: "Zed",
+      });
+assert(
+  INV_RESOLVED_COMBINED?.text === "This invitation was resolved in Accepted. Zed is now a member.",
+  "split: resolved verdicts stay first on record tabs",
+);
+const WD_INTEREST_SEEKER = resolvePairAmbient({
+  kind: "invitation-withdrawn",
+  viewerIsApplicant: true,
+  agencyName: "Beta",
+  interestAt: "2026-12-01T10:00:00Z",
+});
+const WD_INTEREST_SEEKER_COMBINED =
+  WD_INTEREST_SEEKER == null
+    ? null
+    : composeRecordAmbient({
+        ...splitRecordScan({ ambient: WD_INTEREST_SEEKER, row: { ambientResolution: null } }),
+        standing: NONE,
+        viewerIsApplicant: true,
+        agencyName: "Beta",
+        openItem: { kind: "invitation", record: "invitation", awaitingViewer: false },
+      });
+assert(
+  WD_INTEREST_SEEKER?.routeKind === "invitation" &&
+    WD_INTEREST_SEEKER_COMBINED?.text ===
+      "You have no membership with Beta. Your expression of interest is awaiting a response from Beta." &&
+    WD_INTEREST_SEEKER_COMBINED?.tone === "caution",
+  "split: withdrawn interest seeker renders standing plus narrative (guide still yielded)",
+);
+const WD_INTEREST_AGENCY = resolvePairAmbient({
+  kind: "invitation-withdrawn",
+  viewerIsApplicant: false,
+  inviteeName: "Zed",
+  interestAt: "2026-12-01T10:00:00Z",
+});
+const WD_INTEREST_AGENCY_COMBINED =
+  WD_INTEREST_AGENCY == null
+    ? null
+    : composeRecordAmbient({
+        ...splitRecordScan({ ambient: WD_INTEREST_AGENCY, row: { ambientResolution: null } }),
+        standing: NONE,
+        viewerIsApplicant: false,
+        agencyName: "Beta",
+        seekerName: "Zed",
+        openItem: { kind: "invitation", record: "invitation", awaitingViewer: true },
+      });
+assert(
+  WD_INTEREST_AGENCY?.routeKind === "invitation" &&
+    WD_INTEREST_AGENCY_COMBINED?.text ===
+      "Zed has no membership with Beta. Zed has expressed interest in their withdrawn invitation. Respond to it in Review Requests." &&
+    WD_INTEREST_AGENCY_COMBINED?.tone === "caution",
+  "split: withdrawn interest agency renders standing plus narrative (guide still yielded)",
+);
+const WD_PLAIN_SEEKER = resolvePairAmbient({
+  kind: "invitation-withdrawn",
+  viewerIsApplicant: true,
+  agencyName: "Beta",
+});
+const WD_PLAIN_SEEKER_COMBINED =
+  WD_PLAIN_SEEKER == null
+    ? null
+    : composeRecordAmbient({
+        ...splitRecordScan({ ambient: WD_PLAIN_SEEKER, row: { ambientResolution: null } }),
+        standing: NONE,
+        viewerIsApplicant: true,
+        agencyName: "Beta",
+        openItem: { kind: "invitation", record: "invitation", awaitingViewer: false },
+      });
+assert(
+  WD_PLAIN_SEEKER?.routeKind === undefined &&
+    WD_PLAIN_SEEKER_COMBINED?.text ===
+      "You have no membership with Beta. You have a pending invitation from Beta. Find it in the Pending tab. Beta has withdrawn their invitation to you. You can express interest." &&
+    WD_PLAIN_SEEKER_COMBINED?.tone === "neutral",
+  "split: withdrawn plain seeker guides a live route elsewhere (standing first)",
+);
+const WD_PLAIN_AGENCY = resolvePairAmbient({
+  kind: "invitation-withdrawn",
+  viewerIsApplicant: false,
+  inviteeName: "Zed",
+});
+const WD_PLAIN_AGENCY_COMBINED =
+  WD_PLAIN_AGENCY == null
+    ? null
+    : composeRecordAmbient({
+        ...splitRecordScan({ ambient: WD_PLAIN_AGENCY, row: { ambientResolution: null } }),
+        standing: NONE,
+        viewerIsApplicant: false,
+        agencyName: "Beta",
+        seekerName: "Zed",
+        openItem: { kind: "invitation", record: "invitation", awaitingViewer: true },
+      });
+assert(
+  WD_PLAIN_AGENCY?.routeKind === undefined &&
+    WD_PLAIN_AGENCY_COMBINED?.text ===
+      "Zed has no membership with Beta. Zed has a pending invitation awaiting your decision. Zed can see their withdrawn invitation. They can express interest." &&
+    WD_PLAIN_AGENCY_COMBINED?.tone === "neutral",
+  "split: withdrawn plain agency guides a live route elsewhere (standing first)",
+);
+const SPLIT_NULL = splitRecordScan(null);
+assert(
+  SPLIT_NULL.scanned === null && SPLIT_NULL.tabContent === null && SPLIT_NULL.yieldRoute === null,
+  "split: null stays null on every slot",
 );
 
 // 11. Dual-live convergence guidance (item 7 allow-and-converge): an

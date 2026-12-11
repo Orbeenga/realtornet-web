@@ -11,6 +11,7 @@ import {
 import {
   membershipCloseWording,
   type LiveStanding,
+  type MembershipPath,
   type OpenPairItem,
   type RequestCloseWording,
 } from "@/lib/request-qualifier-vocabulary";
@@ -466,7 +467,11 @@ export function getApprovedRequestCycleHistory(
     (entry) => !isPreCycleRow(entry, request.reactivation_accepted_at != null),
   );
 
-  return annotateApprovalOrigins(scoped, [request], history);
+  // Reapply twins drop here too: an approved reapply selects both its
+  // join row and its audit twin, which render identically (same echo
+  // as History feeds). The join row survives; ambient scans read raw
+  // feeds, never this composer, so no signal is lost.
+  return dedupeReapplyTwins(annotateApprovalOrigins(scoped, [request], history));
 }
 
 /* Approval origin (U-053 verb rule). Derived per approved entry from its
@@ -513,7 +518,10 @@ function findAnchorRow(
     if (row.user_id != null && entry.user_id != null && row.user_id !== entry.user_id) continue;
     if (row.agency_id != null && entry.agency_id != null && row.agency_id !== entry.agency_id) continue;
     if (!row.decided_at) continue;
-    if (Math.abs(new Date(entry.timestamp).getTime() - new Date(row.decided_at).getTime()) > 5_000) {
+    if (
+      Math.abs(new Date(entry.timestamp).getTime() - new Date(row.decided_at).getTime()) >
+      ANCHOR_MATCH_WINDOW_MS
+    ) {
       continue;
     }
     return row;
@@ -539,6 +547,82 @@ export function annotateApprovalOrigins(
     const origin = resolveApprovalOrigin(findAnchorRow(entry, rows), history);
     return origin == null ? entry : { ...entry, approvalOrigin: origin };
   });
+}
+
+/* Backend acceptance constant (accept-reactivation audit reason): the
+   only marker of a genuine "reactivated" audit. Everything else on
+   that action is a legacy reapply artifact (pre-split writer). */
+export const REACTIVATION_ACCEPTED_AUDIT_REASON =
+  "Applicant accepted reactivation of expired join request";
+
+/* Same-decision instant window: rows written by one endpoint call share
+   a transaction instant (or land microseconds apart); rows from
+   different cycles never land this close. Shared by anchor matching
+   and twin pairing. */
+const ANCHOR_MATCH_WINDOW_MS = 5_000;
+
+/* Reapply-submission predicate lives HERE ONLY (one rule). A join row
+   is a reapply submission by lineage (set by the reapply endpoint) or
+   by message (the reapply endpoint is its sole writer, so presence
+   alone marks the row — covers pre-lineage rows too). The timeline
+   labeler and the twin dedupe read this together, so a row renders
+   "reapplied" exactly when it can pair. */
+export function isReapplySubmission(entry: {
+  reapplied_from_request_id?: number | null;
+  reapplication_message?: string | null;
+}): boolean {
+  return entry.reapplied_from_request_id != null || entry.reapplication_message != null;
+}
+
+/* Shared reapply-twin dedupe lives HERE ONLY (canonical membershipHistory
+   module). A reapply writes TWO feed rows for ONE event — the join row
+   (lineage, cycle, message) and its audit twin (action "reapplied", or
+   legacy "reactivated" with a non-marker reason; same message verbatim,
+   same transaction instant) — and both render the identical label, so
+   History echoes. Callers pass pair-scoped feeds; the audit twin drops
+   and the strictly richer join row survives, so no event is lost.
+   Pairing is greedy nearest-instant within the window, one audit per
+   join: a genuine backend double-write still renders (visible defect),
+   never silently hides. Pagination caveat: pairing runs over the LOADED
+   set — a twin split across a page boundary renders until "Load more"
+   heals it. */
+export function dedupeReapplyTwins(
+  entries: MembershipTimelineEntry[],
+): MembershipTimelineEntry[] {
+  const audits = entries.filter(
+    (entry) =>
+      entry.source_type === "audit_event" &&
+      (entry.action === "reapplied" ||
+        (entry.action === "reactivated" &&
+          entry.reason != null &&
+          entry.reason !== REACTIVATION_ACCEPTED_AUDIT_REASON)),
+  );
+  if (audits.length === 0) return entries;
+  const joins = entries.filter(
+    (entry) => entry.source_type === "join_request" && isReapplySubmission(entry),
+  );
+  if (joins.length === 0) return entries;
+  const pairedJoin = new Set<MembershipTimelineEntry>();
+  const dropAudit = new Set<MembershipTimelineEntry>();
+  for (const audit of audits) {
+    const auditTime = new Date(audit.timestamp).getTime();
+    let best: MembershipTimelineEntry | null = null;
+    let bestDiff = Number.POSITIVE_INFINITY;
+    for (const join of joins) {
+      if (pairedJoin.has(join)) continue;
+      const diff = Math.abs(new Date(join.timestamp).getTime() - auditTime);
+      if (diff <= ANCHOR_MATCH_WINDOW_MS && diff < bestDiff) {
+        best = join;
+        bestDiff = diff;
+      }
+    }
+    if (best != null) {
+      pairedJoin.add(best);
+      dropAudit.add(audit);
+    }
+  }
+  if (dropAudit.size === 0) return entries;
+  return entries.filter((entry) => !dropAudit.has(entry));
 }
 
 /* Shared invitation column timeline lives HERE ONLY (canonical
@@ -1376,6 +1460,45 @@ export function resolveDownstreamResolution(
   if (latest.action === "reinstated") return "reinstated";
   if (latest.action === "approved") return "approved";
   return null;
+}
+
+/* Shared membership-path resolution lives HERE ONLY (canonical
+   membershipHistory module). Maps a pair-history feed to the channel
+   its membership came through: the latest granting audit wins, an
+   invitation link decides the invitation arm (same discriminator as
+   resolveDownstreamResolution), and the approval arm refines by its
+   anchoring join row (U-051 split order) with a coarse fallback. Null
+   means say nothing: no feed, no granting audit, or legacy rows. Cards
+   hold a loading skeleton until feeds settle, so a null from an
+   unloaded feed never renders as a verdict. */
+export function resolveMembershipPath(
+  feed: MembershipTimelineEntry[] | null | undefined,
+  match: { agency_id?: number | null; user_id?: number | null },
+  rows: ApprovalOriginRow[],
+): MembershipPath | null {
+  if (feed == null || feed.length === 0) return null;
+  const granting = feed.filter((entry) => {
+    if (entry.source_type !== "audit_event") return false;
+    if (match.agency_id != null && entry.agency_id != null && entry.agency_id !== match.agency_id) {
+      return false;
+    }
+    if (match.user_id != null && entry.user_id != null && entry.user_id !== match.user_id) {
+      return false;
+    }
+    return entry.action === "joined" || entry.action === "approved" || entry.action === "reinstated";
+  });
+  if (granting.length === 0) return null;
+  const latest = [...granting].sort(
+    (a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime(),
+  )[0];
+  if (latest == null) return null;
+  if (latest.action === "reinstated") return "reinstated";
+  if (latest.invitation_id != null) return "accepted-invitation";
+  const origin = resolveApprovalOrigin(findAnchorRow(latest, rows), feed);
+  if (origin === "reapplication") return "approved-reapplication";
+  if (origin === "reactivation") return "approved-reactivation";
+  if (origin === "reconsideration") return "approved-reconsideration";
+  return "approved-request";
 }
 
 /* Per-row ambient-resolution precedence lives HERE ONLY (one order).

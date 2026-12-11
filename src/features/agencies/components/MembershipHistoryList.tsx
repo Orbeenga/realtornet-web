@@ -23,10 +23,12 @@ import {
   type RequestOrigin,
 } from "@/lib/request-qualifier-vocabulary";
 import {
+  REACTIVATION_ACCEPTED_AUDIT_REASON,
   annotateApprovalOrigins,
   formatMembershipDate,
   isMultipathSupersededReason,
   isReactivationFlavoredClose,
+  isReapplySubmission,
   resolveMultipathResolution,
   timelineEntryKey,
   type ApprovalOrigin,
@@ -203,11 +205,6 @@ export function resolveHistoryReasonText(
   });
 }
 
-/* Backend acceptance constant (accept-reactivation audit reason): the
-   only marker of a genuine "reactivated" audit. Everything else on
-   that action is a legacy reapply artifact (pre-split writer). */
-const REACTIVATION_ACCEPTED_AUDIT_REASON = "Applicant accepted reactivation of expired join request";
-
 export function resolveTimelineLabel(
   entry: MembershipTimelineEntry & {
     reapplied_from_request_id?: number | null;
@@ -341,13 +338,7 @@ export function resolveTimelineLabel(
     return raw.charAt(0).toUpperCase() + raw.slice(1);
   }
   if (entry.source_type === "join_request") {
-    // Reapply detection is two-signal: lineage (set by the reapply
-    // endpoint, carried by History feeds) or the reapply message (the
-    // reapply endpoint is its sole writer, so presence alone marks the
-    // row — covers pre-lineage rows too).
-    return entry.reapplied_from_request_id != null || entry.reapplication_message != null
-      ? "Application reapplied"
-      : "Application submitted";
+    return isReapplySubmission(entry) ? "Application reapplied" : "Application submitted";
   }
   // Linked review rows ARE reconsideration appeals: the reconsideration POST is
   // the sole flow creating join-linked review rows (it 400s non-rejected

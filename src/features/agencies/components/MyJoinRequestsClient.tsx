@@ -14,6 +14,7 @@ import {
   annotateCloseWording,
   annotateReactivationAcceptedJoins,
   countDistinctEntities,
+  dedupeReapplyTwins,
   getApprovedDownstreamEvents,
   getApprovedRequestCycleHistory,
   getInvitationDecisionResults,
@@ -43,6 +44,7 @@ import {
   resolveJoinCardPairResolution,
   resolveJoinExpiredPairResolution,
   resolveDualLiveRoute,
+  resolveMembershipPath,
   resolveMembershipStandingAmbient,
   resolveOpenPairItem,
   resolvePairWinScan,
@@ -78,6 +80,7 @@ import {
   resolveReactivatedPendingSeekerText,
   resolvePairAmbient,
   resolvePairAmbientForRecords,
+  splitRecordScan,
 } from "@/lib/membership-lifecycle-messages";
 import { qualifierFor, requesterCtaFor, resolveLiveStanding, standingSentenceFor } from "@/lib/request-qualifier-vocabulary";
 
@@ -139,7 +142,7 @@ function SeekerAgencyHistoryGroup({
         tier="rich"
         entity="agency"
         verified={agency.is_verified}
-        history={annotateCloseWording(annotateReactivationAcceptedJoins(feed.data ?? [], invitations ?? []), { memberStatus: agency.status })}
+        history={dedupeReapplyTwins(annotateCloseWording(annotateReactivationAcceptedJoins(feed.data ?? [], invitations ?? []), { memberStatus: agency.status }))}
         originRows={originRows}
         isLoading={feed.isLoading}
         isError={feed.isError}
@@ -946,7 +949,11 @@ export function MyJoinRequestsClient() {
                     standing,
                     viewerIsApplicant: true,
                     agencyName: group.agencyName,
-                    membershipPath: "accepted-invitation",
+                    membershipPath: resolveMembershipPath(
+                      historyQuery.data ?? [],
+                      { agency_id: group.agencyId, user_id: user?.user_id ?? null },
+                      requests,
+                    ),
                     openItem: openItemForAgency(group.agencyId),
                   });
                   return (
@@ -1143,11 +1150,14 @@ export function MyJoinRequestsClient() {
                               invitation.status === "expired",
                           },
                   );
+                  const scanSplit = splitRecordScan(resolved);
                   const ambient = composeRecordAmbient({
-                    scanned: resolved?.ambient ?? null,
+                    scanned: scanSplit.scanned,
                     standing,
                     viewerIsApplicant: true,
                     agencyName: group.agencyName,
+                    tabContent: scanSplit.tabContent,
+                    yieldRoute: scanSplit.yieldRoute,
                     openItem: openItemForAgency(group.agencyId),
                   });
                   return (
@@ -1278,11 +1288,19 @@ export function MyJoinRequestsClient() {
                               !invitation.interest_expressed_at,
                           },
                   );
+                  const scanSplit = splitRecordScan(resolved);
                   const ambient = composeRecordAmbient({
-                    scanned: resolved?.ambient ?? null,
+                    scanned: scanSplit.scanned,
                     standing,
                     viewerIsApplicant: true,
                     agencyName: group.agencyName,
+                    membershipPath: resolveMembershipPath(
+                      historyQuery.data ?? [],
+                      { agency_id: group.agencyId, user_id: user?.user_id ?? null },
+                      requests,
+                    ),
+                    tabContent: scanSplit.tabContent,
+                    yieldRoute: scanSplit.yieldRoute,
                     openItem: openItemForAgency(group.agencyId),
                   });
                   return (
