@@ -732,8 +732,9 @@ assert(
 // 12. Record-tab suggestion redirect (cancelled/rejected/expired): on
 //     request-lifecycle record tabs the generic apply-any-time default
 //     would point past the record's own return path. Cancelled redirects
-//     to the reapply pointer; rejected/expired suppress (their tab
-//     content carries the return path). Unset recordTab preserves §3.
+//     to the reapply pointer, rejected to the reconsideration pointer;
+//     expired suppresses (its tab content carries the return path).
+//     Unset recordTab preserves §3.
 assert(
   standingSuggestionFor(NONE, true, { agencyName: "Beta", recordTab: "cancelled" }) ===
     "You can reapply to Beta from the Cancelled tab." &&
@@ -741,11 +742,16 @@ assert(
       "Zed can reapply from the Cancelled tab." &&
     standingSuggestionFor(INACTIVE, true, { agencyName: "Beta", recordTab: "cancelled" }) ===
       "You can reapply to Beta from the Cancelled tab." &&
-    standingSuggestionFor(NONE, true, { agencyName: "Beta", recordTab: "rejected" }) === null &&
+    standingSuggestionFor(NONE, true, { agencyName: "Beta", recordTab: "rejected" }) ===
+      "You can request reconsideration from the Rejected tab." &&
+    standingSuggestionFor(NONE, false, { seekerName: "Zed", recordTab: "rejected" }) ===
+      "Zed can request reconsideration from the Rejected tab." &&
+    standingSuggestionFor(INACTIVE, true, { agencyName: "Beta", recordTab: "rejected" }) ===
+      "You can request reconsideration from the Rejected tab." &&
     standingSuggestionFor(NONE, true, { agencyName: "Beta", recordTab: "expired" }) === null &&
     standingSuggestionFor(REVOKED, true, { agencyName: "Beta", recordTab: "cancelled" }) ===
       "You can request a review from the Revoked tab.",
-  "recordTab: cancelled redirects, rejected/expired suppress, other standings untouched",
+  "recordTab: cancelled/rejected redirect, expired suppresses, other standings untouched",
 );
 const RECORD_COMBINED = composeRecordAmbient({
   scanned: null,
@@ -758,6 +764,19 @@ assert(
   RECORD_COMBINED?.text ===
     "You have no membership with Beta. You can reapply to Beta from the Cancelled tab.",
   "recordTab: combiner emits sentence plus reapply pointer, never the bypass default",
+);
+const RECORD_REJECTED = composeRecordAmbient({
+  scanned: null,
+  standing: NONE,
+  viewerIsApplicant: false,
+  agencyName: "Beta",
+  seekerName: "Zed",
+  recordTab: "rejected",
+});
+assert(
+  RECORD_REJECTED?.text ===
+    "Zed has no membership with Beta. Zed can request reconsideration from the Rejected tab.",
+  "recordTab: rejected combiner emits sentence plus reconsideration pointer",
 );
 
 if (failures > 0) {
