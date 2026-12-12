@@ -254,11 +254,16 @@ export function MyJoinRequestsClient() {
   const acceptReactivation = useAcceptJoinRequestReactivation();
   const reapplyJoinRequest = useReapplyAgencyJoinRequest();
 
-  // Registry Profile B (U-052): reason, then confirm. No Gate 1.
+  // Registry Profile B (U-052): optional reason, then confirm. No Gate 1.
+  // Blank sends no body (self-directed withdrawal needs no justification).
   const cancelGate = useGatedAction<number>("cancel_join", {
     buildContext: () => emptyGate1Context(user?.user_id ?? null, true),
-    invoke: (requestId, values) =>
-      cancelJoinRequest.mutateAsync({ requestId, reason: values.reason }),
+    invoke: (requestId, values) => {
+      const reason = values.reason.trim();
+      return cancelJoinRequest.mutateAsync(
+        reason ? { requestId, reason } : { requestId },
+      );
+    },
     title: "Cancel join request",
     cancelLabel: "Keep",
     successToast: "Join request cancelled",

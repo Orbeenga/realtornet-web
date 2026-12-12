@@ -157,14 +157,20 @@ export function useCancelAgencyJoinRequest() {
   const queryClient = useQueryClient();
 
   return useMutation({
-    mutationFn: ({ requestId, reason }: { requestId: number; reason: string }) =>
-      apiClient<AgencyJoinRequestResponse>(
+    mutationFn: ({
+      requestId,
+      reason,
+    }: {
+      requestId: number;
+      reason?: string | null;
+    }) => {
+      const payload =
+        reason != null && reason !== "" ? { reason } : undefined;
+      return apiClient<AgencyJoinRequestResponse>(
         `/api/v1/join-requests/${requestId}/cancel/`,
-        {
-          method: "PATCH",
-          body: JSON.stringify({ reason }),
-        },
-      ),
+        payload ? { method: "PATCH", body: JSON.stringify(payload) } : { method: "PATCH" },
+      );
+    },
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: ["myAgencyJoinRequests"] });
     },
