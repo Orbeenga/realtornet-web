@@ -128,8 +128,8 @@ const GUIDE_CASES: Array<[OpenPairItem, string, string]> = [
   ],
   [
     { kind: "reactivation", record: "application", awaitingViewer: false },
-    "Your reactivation request is waiting for Beta.",
-    "Reactivation offer is awaiting a response from Zed.",
+    "Your reactivation request is pending a response from Beta.",
+    "Reactivation offer is pending a response from Zed.",
   ],
 ];
 for (const [openItem, seeker, agency] of GUIDE_CASES) {
@@ -356,7 +356,7 @@ const YIELDED = composeRecordAmbient({
 });
 assert(
   YIELDED?.text ===
-    "Request is pending a response from Zed. Zed has no membership with Beta.",
+    "Reactivation offer is pending a response from Zed. Zed has no membership with Beta.",
   "yield: agency offer card renders scan plus standing only (no third line)",
 );
 const YIELDED_REVOKED = composeRecordAmbient({
@@ -416,7 +416,7 @@ const INV_OFFERED_COMBINED =
       });
 assert(
   INV_OFFERED_COMBINED?.text ===
-    "Zed has no membership with Beta. Request is pending a response from Zed." &&
+    "Zed has no membership with Beta. Reactivation offer is pending a response from Zed." &&
     INV_OFFERED_COMBINED?.tone === "caution",
   "yield: invitation offer card renders standing plus narrative (guide still yielded)",
 );
@@ -468,7 +468,7 @@ const INV_REQUESTED_SEEKER_COMBINED =
 assert(
   INV_REQUESTED_SEEKER?.routeKind === "reactivation" &&
     INV_REQUESTED_SEEKER_COMBINED?.text ===
-      "You have no membership with Beta. Your request is pending a response from Beta." &&
+      "You have no membership with Beta. Your reactivation request is pending a response from Beta." &&
     INV_REQUESTED_SEEKER_COMBINED?.tone === "caution",
   "yield: seeker requested card renders standing plus narrative (guide still yielded)",
 );
@@ -539,7 +539,7 @@ const WD_INTEREST_SEEKER_COMBINED =
 assert(
   WD_INTEREST_SEEKER?.routeKind === "invitation" &&
     WD_INTEREST_SEEKER_COMBINED?.text ===
-      "You have no membership with Beta. Your expression of interest is awaiting a response from Beta." &&
+      "You have no membership with Beta. Your expression of interest is pending a response from Beta." &&
     WD_INTEREST_SEEKER_COMBINED?.tone === "caution",
   "split: withdrawn interest seeker renders standing plus narrative (guide still yielded)",
 );

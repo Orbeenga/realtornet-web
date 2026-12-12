@@ -150,6 +150,21 @@ const MEMBERSHIP_PATH_PHRASES: Record<MembershipPath, string> = {
     Active keeps the existing member sentence verbatim; every other
     known standing names itself; unknown returns null (quiet while
     unloaded — never a guess, never none). */
+/* Locked reactivation subjects (one source — same-tab resolvers and the
+   cross-tab standingSuggestionFor guide share them, so Expired and
+   Withdrawn can never drift apart again): agency-offered waits name the
+   offer, seeker-requested waits name the request, for both expired
+   applications and expired invitations. */
+export const REACTIVATION_OFFER_SUBJECT = "Reactivation offer";
+export const REACTIVATION_REQUEST_SUBJECT = "Your reactivation request";
+
+/** Canonical pending-counterparty predicate: every wait-for-the-other-side
+   line renders as "{subject} is pending a response from {counterparty}." —
+   never alternating with "awaiting a response from" or "is waiting for". */
+export function pendingResponseFrom(subject: string, counterparty: string): string {
+  return `${subject} is pending a response from ${counterparty}.`;
+}
+
 export function standingSentenceFor(
   standing: LiveStanding,
   viewer: {
@@ -276,11 +291,11 @@ export function standingSuggestionFor(
     if (viewerIsApplicant) {
       return openItem.awaitingViewer
         ? `You have a pending reactivation from ${agency}. Find it in the Pending tab.`
-        : `Your reactivation request is waiting for ${agency}.`;
+        : pendingResponseFrom(REACTIVATION_REQUEST_SUBJECT, agency);
     }
     return openItem.awaitingViewer
       ? `${seeker} reactivated their expired ${noun}. Find it in the Review Requests tab.`
-      : `Reactivation offer is awaiting a response from ${seeker}.`;
+      : pendingResponseFrom(REACTIVATION_OFFER_SUBJECT, seeker);
   }
   if (
     guideYielded &&

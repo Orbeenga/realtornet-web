@@ -302,7 +302,7 @@ assert(
 );
 assert(
   resolveInvitationExpiredRequestedSeekerText({ agencyName: "Apine Real Estate" }) ===
-    "Your request is pending a response from Apine Real Estate.",
+    "Your reactivation request is pending a response from Apine Real Estate.",
   "expired requested seeker ambient is verbatim",
 );
 assert(
@@ -317,7 +317,7 @@ assert(
 );
 assert(
   resolveInvitationExpiredOfferedAgencyText({ name: "Invitee" }) ===
-    "Request is pending a response from Invitee.",
+    "Reactivation offer is pending a response from Invitee.",
   "expired offered agency ambient is verbatim",
 );
 
@@ -334,7 +334,7 @@ assert(
 );
 assert(
   resolveInvitationWithdrawnInterestSeekerText({ agencyName: "Apine Real Estate" }) ===
-    "Your expression of interest is awaiting a response from Apine Real Estate.",
+    "Your expression of interest is pending a response from Apine Real Estate.",
   "withdrawn interest seeker ambient is verbatim",
 );
 
@@ -881,7 +881,7 @@ assert(
       viewerIsApplicant: false,
       stage: "agency_requested",
       seekerName: "Zed",
-    })?.text === "Request is pending a response from Zed.",
+    })?.text === "Reactivation offer is pending a response from Zed.",
   "unconsumed agency_requested keeps its pending wording (control)",
 );
 assert(

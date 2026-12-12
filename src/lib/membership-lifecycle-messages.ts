@@ -1,5 +1,8 @@
 import {
+  pendingResponseFrom,
   qualifierFor,
+  REACTIVATION_OFFER_SUBJECT,
+  REACTIVATION_REQUEST_SUBJECT,
   standingSentenceFor,
   standingSuggestionFor,
   type LiveStanding,
@@ -212,7 +215,7 @@ export function resolveInvitationPendingAgencyText(params: {
   name?: string | null;
 }): string {
   const name = params.name ?? "the invitee";
-  return `Invitation is pending a response from ${name}.`;
+  return pendingResponseFrom("Invitation", name);
 }
 
 /* Seeker Pending description (invitation contract): the event restated
@@ -261,7 +264,7 @@ export function resolveInvitationWithdrawnInterestSeekerText(params: {
   agencyName?: string | null;
 }): string {
   const agency = params.agencyName ?? "The agency";
-  return `Your expression of interest is awaiting a response from ${agency}.`;
+  return pendingResponseFrom("Your expression of interest", agency);
 }
 
 /* Expired matrix ambients (invitation contract): initial, requested
@@ -286,7 +289,7 @@ export function resolveInvitationExpiredRequestedSeekerText(params: {
   agencyName?: string | null;
 }): string {
   const agency = params.agencyName ?? "The agency";
-  return `Your request is pending a response from ${agency}.`;
+  return pendingResponseFrom(REACTIVATION_REQUEST_SUBJECT, agency);
 }
 
 export function resolveInvitationExpiredRequestedAgencyText(params: {
@@ -307,7 +310,7 @@ export function resolveInvitationExpiredOfferedAgencyText(params: {
   name?: string | null;
 }): string {
   const name = params.name ?? "the invitee";
-  return `Request is pending a response from ${name}.`;
+  return pendingResponseFrom(REACTIVATION_OFFER_SUBJECT, name);
 }
 
 /* Prior-outreach context line (rejected-then-apply, item 2): a derived
@@ -389,8 +392,8 @@ export function resolveRevokedReviewNotice(params: {
    - Agency Cancelled tab: "New" marker + "{seeker} has reapplied their cancelled
      application. Respond to it in Review Requests." rendered ABOVE the pending
      reapply's "Application submitted" row (mirrors the Revoked-tab review notice).
-   - Seeker Cancelled tab: "Your reapplication to {agency} is pending response."
-     rendered BELOW the pending reapply's "Application submitted" row.
+   - Seeker Cancelled tab: "Your reapplication is pending a response from
+     {agency}." rendered BELOW the pending reapply's "Application submitted" row.
    Both discharge when the pending request resolves (no pending row → no notice).
    Text derives here only — components render, never hardcode. */
 export function resolveReapplyPendingNotice(params: {
@@ -406,7 +409,7 @@ export function resolveReapplyPendingSeekerAmbient(params: {
   agencyName?: string | null;
 }): { text: string; tone: AmbientTextTone } {
   return {
-    text: `Your reapplication to ${params.agencyName ?? "this agency"} is pending a response.`,
+    text: pendingResponseFrom("Your reapplication", params.agencyName ?? "this agency"),
     tone: "caution",
   };
 }
@@ -713,7 +716,7 @@ export function resolvePairAmbient(input: PairAmbientInput): PairAmbientResult |
               : { text: `${agency} has requested to reactivate your expired application.`, tone: "caution" };
             break;
           case "seeker_requested":
-            base = { text: `Request is pending a response from ${input.agencyName ?? "the agency"}.`, tone: "caution" };
+            base = { text: pendingResponseFrom(REACTIVATION_REQUEST_SUBJECT, input.agencyName ?? "the agency"), tone: "caution" };
             break;
           default:
             base = {
@@ -730,7 +733,7 @@ export function resolvePairAmbient(input: PairAmbientInput): PairAmbientResult |
           case "agency_requested":
             base = input.reactivationConsumed === true
               ? { text: "This reactivation has expired again and is closed.", tone: "danger" }
-              : { text: `Request is pending a response from ${input.seekerName ?? "the applicant"}.`, tone: "caution" };
+              : { text: pendingResponseFrom(REACTIVATION_OFFER_SUBJECT, input.seekerName ?? "the applicant"), tone: "caution" };
             break;
           case "seeker_requested":
             base = { text: `${qualifierFor("expired-application")} request from ${seeker} is pending in review requests for a decision.`, tone: "caution" };
