@@ -543,6 +543,20 @@ assert(
   annotateInvitationAcceptContext([bareAccept, inviteProof, joinProof])[0] === bareAccept,
   "multipath pairs stay unflagged (genuinely ambiguous)",
 );
+// Item 5: the legacy Naomi shape — invited + bare joined, zero stamps,
+// zero join rows — flags via the invite-signal fallback; a join row
+// anywhere still keeps it quiet.
+const naomiInvited = histEntry({ source_type: "audit_event", action: "invited", timestamp: "2026-06-26T10:00:00Z" });
+const naomiJoined = histEntry({ source_type: "audit_event", action: "joined", timestamp: "2026-06-27T10:00:00Z" });
+assert(
+  (annotateInvitationAcceptContext([naomiInvited, naomiJoined])[1] as { invitationContext?: boolean })
+    .invitationContext === true,
+  "unstamped invited-then-joined flags via the invite signal",
+);
+assert(
+  annotateInvitationAcceptContext([naomiInvited, naomiJoined, joinProof])[1] === naomiJoined,
+  "invite signal plus join rows stays unflagged (ambiguous)",
+);
 
 // Live invite-audit machine reason suppresses (it restates the label).
 assert(

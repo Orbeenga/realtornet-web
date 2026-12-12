@@ -961,6 +961,7 @@ export function MyJoinRequestsClient() {
                       historyQuery.data ?? [],
                       { agency_id: group.agencyId, user_id: user?.user_id ?? null },
                       requests,
+                      invitations.filter((invitation) => invitation.agency_id === group.agencyId),
                     ),
                     openItem: openItemForAgency(group.agencyId),
                   });
@@ -1306,6 +1307,7 @@ export function MyJoinRequestsClient() {
                       historyQuery.data ?? [],
                       { agency_id: group.agencyId, user_id: user?.user_id ?? null },
                       requests,
+                      invitations.filter((invitation) => invitation.agency_id === group.agencyId),
                     ),
                     tabContent: scanSplit.tabContent,
                     yieldRoute: scanSplit.yieldRoute,

@@ -2416,6 +2416,7 @@ export function AgencyMembersClient() {
                         ),
                         { agency_id: agencyId, user_id: group.userId },
                         joinRequests,
+                        group.invitations,
                       ),
                       openItem: openItemForUser(group.userId),
                     });
@@ -2765,6 +2766,7 @@ export function AgencyMembersClient() {
                         ),
                         { agency_id: agencyId, user_id: group.userId },
                         joinRequests,
+                        group.invitations,
                       ),
                       tabContent: scanSplit.tabContent,
                       yieldRoute: scanSplit.yieldRoute,

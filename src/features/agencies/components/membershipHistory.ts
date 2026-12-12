@@ -553,25 +553,71 @@ export type MembershipTimelineEntryWithInvitationContext = MembershipTimelineEnt
   invitationContext?: boolean;
 };
 
+/* Legacy invitation-accept inference lives HERE ONLY (one rule, three
+   consumers: the History annotator, resolveMembershipPath, and
+   resolveDownstreamResolution). A bare granting audit (joined/approved,
+   invitation_id null — pre-stamping rows, or SET NULL after the
+   invitation row was deleted) is an invitation accept when Rule B or
+   Rule A proves it, in that order; anything else stays quiet and the
+   caller's existing default is preserved (never a guess):
+   - Rule B (authoritative): an accepted invitation row matches the
+     grant within the anchor window — exact for that event even when
+     unrelated join rows exist elsewhere in the pair's history.
+   - Rule A (last fallback): an invite signal (stamped lifecycle rows,
+     or an invited/sent event preceding the grant) plus no join anchor.
+     With join rows in hand the anchor check is exact (findAnchorRow);
+     entries-only callers prove invitation-only coarsely (zero
+     join_request rows — multipath pairs stay quiet). */
+export interface InvitationAcceptRow {
+  invitation_id?: number | null;
+  agency_id?: number | null;
+  invited_user_id?: number | null;
+  accepted_at?: string | null;
+}
+export function isLegacyInvitationAccept(
+  entry: MembershipTimelineEntry,
+  feed: MembershipTimelineEntry[],
+  options?: {
+    invitations?: InvitationAcceptRow[];
+    joinRows?: ApprovalOriginRow[];
+  },
+): boolean {
+  if (entry.action !== "joined" && entry.action !== "approved") return false;
+  if (entry.invitation_id != null) return false;
+  const grantMs = new Date(entry.timestamp).getTime();
+  for (const row of options?.invitations ?? []) {
+    if (row.accepted_at == null) continue;
+    if (row.agency_id != null && entry.agency_id != null && row.agency_id !== entry.agency_id) continue;
+    if (row.invited_user_id != null && entry.user_id != null && row.invited_user_id !== entry.user_id) continue;
+    if (Math.abs(grantMs - new Date(row.accepted_at).getTime()) > ANCHOR_MATCH_WINDOW_MS) continue;
+    return true;
+  }
+  const invitedPrecedes =
+    feed.some((other) => other.invitation_id != null) ||
+    feed.some(
+      (other) =>
+        (other.action === "invited" || other.action === "sent") &&
+        new Date(other.timestamp).getTime() < grantMs,
+    );
+  if (!invitedPrecedes) return false;
+  if (options?.joinRows != null) return findAnchorRow(entry, options.joinRows) == null;
+  return !feed.some((other) => other.source_type === "join_request");
+}
+
 /* Invitation-accept context annotation lives HERE ONLY (one fallback).
    Legacy invitation accepts (pre-invitation_id stamping) and accepts whose
    invitation row was deleted (SET NULL) reach the labeler as bare
-   joined/approved audits, which default to "Application approved". When the
-   feed proves an invitation-only pair — invitation lifecycle rows present,
-   zero join_request rows — those bare accepts are invitation accepts.
-   Multipath pairs (both lifecycles) stay unflagged: genuinely ambiguous,
-   and the default is preserved. Pure: returns new objects, never mutates. */
+   joined/approved audits, which default to "Application approved". The
+   shared inference flags the provable ones; multipath pairs stay
+   unflagged and the default is preserved. Pure: returns new objects,
+   never mutates. */
 export function annotateInvitationAcceptContext(
   entries: MembershipTimelineEntry[],
 ): MembershipTimelineEntryWithInvitationContext[] {
-  const hasInvitationLifecycle = entries.some((entry) => entry.invitation_id != null);
-  if (!hasInvitationLifecycle) return entries;
-  const hasApplicationLifecycle = entries.some((entry) => entry.source_type === "join_request");
-  if (hasApplicationLifecycle) return entries;
   return entries.map((entry) => {
     if (entry.action !== "joined" && entry.action !== "approved") return entry;
     if (entry.invitation_id != null) return entry;
-    return { ...entry, invitationContext: true };
+    return isLegacyInvitationAccept(entry, entries) ? { ...entry, invitationContext: true } : entry;
   });
 }
 
@@ -1481,7 +1527,8 @@ export function resolveDownstreamResolution(
   )[0];
   if (latest == null) return null;
   if (latest.action === "joined") {
-    return latest.invitation_id != null ? "accepted" : "approved";
+    if (latest.invitation_id != null) return "accepted";
+    return isLegacyInvitationAccept(latest, downstream) ? "accepted" : "approved";
   }
   if (latest.action === "reinstated") return "reinstated";
   if (latest.action === "approved") return "approved";
@@ -1492,7 +1539,8 @@ export function resolveDownstreamResolution(
    membershipHistory module). Maps a pair-history feed to the channel
    its membership came through: the latest granting audit wins, an
    invitation link decides the invitation arm (same discriminator as
-   resolveDownstreamResolution), and the approval arm refines by its
+   resolveDownstreamResolution), legacy bare accepts infer through the
+   shared invitation-accept rule, and the approval arm refines by its
    anchoring join row (U-051 split order) with a coarse fallback. Null
    means say nothing: no feed, no granting audit, or legacy rows. Cards
    hold a loading skeleton until feeds settle, so a null from an
@@ -1501,6 +1549,7 @@ export function resolveMembershipPath(
   feed: MembershipTimelineEntry[] | null | undefined,
   match: { agency_id?: number | null; user_id?: number | null },
   rows: ApprovalOriginRow[],
+  invitations?: InvitationAcceptRow[],
 ): MembershipPath | null {
   if (feed == null || feed.length === 0) return null;
   const granting = feed.filter((entry) => {
@@ -1520,6 +1569,7 @@ export function resolveMembershipPath(
   if (latest == null) return null;
   if (latest.action === "reinstated") return "reinstated";
   if (latest.invitation_id != null) return "accepted-invitation";
+  if (isLegacyInvitationAccept(latest, feed, { invitations, joinRows: rows })) return "accepted-invitation";
   const origin = resolveApprovalOrigin(findAnchorRow(latest, rows), feed);
   if (origin === "reapplication") return "approved-reapplication";
   if (origin === "reactivation") return "approved-reactivation";

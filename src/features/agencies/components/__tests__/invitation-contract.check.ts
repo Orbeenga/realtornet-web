@@ -1143,6 +1143,18 @@ assert(
     ]) === "approved",
   "latest downstream row wins regardless of input order",
 );
+assert(
+  resolveDownstreamResolution([
+    feedEntry({ id: 9, action: "invited", timestamp: "2026-06-26T10:00:00Z" }),
+    feedEntry({ id: 10, action: "joined", timestamp: "2026-06-27T10:00:00Z" }),
+  ]) === "accepted" &&
+    resolveDownstreamResolution([
+      feedEntry({ id: 11, action: "invited", timestamp: "2026-06-26T10:00:00Z" }),
+      feedEntry({ id: 12, action: "joined", timestamp: "2026-06-27T10:00:00Z" }),
+      feedEntry({ id: 13, source_type: "join_request", action: "submitted", timestamp: "2026-06-26T12:00:00Z" }),
+    ]) === "approved",
+  "legacy invited-then-joined downstream resolves accepted; join rows keep it quiet",
+);
 const precedenceDownstream = [feedEntry({ id: 1, action: "joined", invitation_id: 9 })];
 assert(
   resolveRowAmbientResolution({ multipathResolution: "approved", sameRecordResolution: "accepted", downstream: precedenceDownstream }) === "approved" &&

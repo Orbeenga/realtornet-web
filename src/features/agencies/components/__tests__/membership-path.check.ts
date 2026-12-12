@@ -13,7 +13,7 @@ import {
   type LiveStanding,
   type MembershipPath,
 } from "@/lib/request-qualifier-vocabulary";
-import { resolveMembershipPath, type ApprovalOriginRow } from "../membershipHistory";
+import { resolveMembershipPath, type ApprovalOriginRow, type InvitationAcceptRow } from "../membershipHistory";
 import type { MembershipTimelineEntry } from "@/types";
 
 let failures = 0;
@@ -216,6 +216,56 @@ assert(
       membershipPath: "accepted-invitation",
     })?.text === "Zed is currently revoked. They can request a review.",
   "resolver reports the latest grant; standing decides the render",
+);
+
+// 2b. Legacy invitation-accept inference (item 5): a bare granting audit
+//     resolves the invitation arm when the authoritative accepted-at
+//     match (Rule B) or the last-fallback invite signal (Rule A) proves
+//     it — otherwise the coarse approved arm stands (quiet, never a
+//     guess). Rule B is exact per event; Rule A abstains on any anchor.
+const LEGACY_GRANT_TS = "2026-06-27T10:00:00Z";
+const legacyFeed = [
+  auditEntry({ id: 401, action: "invited", timestamp: "2026-06-26T10:00:00Z" }),
+  auditEntry({ id: 402, action: "joined", timestamp: LEGACY_GRANT_TS }),
+];
+function acceptedInvite(partial: Record<string, unknown>): InvitationAcceptRow {
+  return {
+    invitation_id: 55,
+    agency_id: 42,
+    invited_user_id: 7,
+    accepted_at: LEGACY_GRANT_TS,
+    ...partial,
+  };
+}
+assert(
+  resolveMembershipPath(legacyFeed, PAIR, [], [acceptedInvite({})]) === "accepted-invitation",
+  "authoritative accepted-at match resolves the invitation arm (Rule B)",
+);
+assert(
+  resolveMembershipPath(legacyFeed, PAIR, []) === "accepted-invitation",
+  "invite signal without rows resolves the invitation arm (Rule A fallback)",
+);
+assert(
+  resolveMembershipPath(legacyFeed, PAIR, [joinRow({ decided_at: LEGACY_GRANT_TS })]) === "approved-request",
+  "anchored join row wins over the invite signal (Rule A abstains)",
+);
+assert(
+  resolveMembershipPath(
+    legacyFeed,
+    PAIR,
+    [joinRow({ decided_at: LEGACY_GRANT_TS })],
+    [acceptedInvite({ accepted_at: "2026-06-27T12:00:00Z" })],
+  ) === "approved-request",
+  "off-window invitation plus anchor stays on the approved arm",
+);
+assert(
+  resolveMembershipPath(
+    [auditEntry({ id: 403, action: "joined", timestamp: LEGACY_GRANT_TS })],
+    PAIR,
+    [],
+    [acceptedInvite({ agency_id: 99 })],
+  ) === "approved-request",
+  "foreign-pair invitation never flips a signal-less grant",
 );
 
 // 3. Wiring: both invitation cards on both sides resolve through the
