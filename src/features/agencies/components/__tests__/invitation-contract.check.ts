@@ -560,6 +560,37 @@ assert(
   "agency roster rides plain-text qualifiers (no nested anchors under whole-card navigation)",
 );
 
+// 13c. Roster phone slot (item 3): phone rides a first-class TimelineHeader
+//     prop rendered under email — never concatenated into the email string
+//     (the mailto workaround retires with the overload). Private roster
+//     surfaces only: public cards keep contact in qualifiers or omit it.
+const headerSlotSource = readFileSync(
+  join(process.cwd(), "src", "features", "agencies", "components", "MembershipHistoryList.tsx"),
+  "utf8",
+);
+const membersClientSource = readFileSync(
+  join(process.cwd(), "src", "features", "agencies", "components", "AgencyMembersClient.tsx"),
+  "utf8",
+);
+assert(
+  headerSlotSource.includes("phone?: string | null") &&
+    headerSlotSource.includes('{entity === "person" && phone ? (') &&
+    !headerSlotSource.includes("email.split("),
+  "header owns a first-class phone slot; the mailto workaround is gone",
+);
+assert(
+  membersClientSource.includes("phone={agent.phone_number}") &&
+    !membersClientSource.includes(" - ${agent.phone_number}"),
+  "roster passes phone separately; the email overload is gone",
+);
+for (const [name, source] of [
+  ["directory card", directoryCardSource],
+  ["profile hero", profileHeroSource],
+  ["agency roster", agencyRosterSource],
+] as Array<[string, string]>) {
+  assert(!source.includes("phone={"), `${name} carries no phone slot (private-surface only)`);
+}
+
 // 14. Agency verification lookup (Rule 20): membership match returns its
 //     flag; missing agency or missing membership returns nothing (the
 //     header line stays off).

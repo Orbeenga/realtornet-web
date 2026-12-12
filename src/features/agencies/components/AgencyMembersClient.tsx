@@ -2019,7 +2019,8 @@ export function AgencyMembersClient() {
                           name={agent.display_name || agent.company_name || "Listing agent"}
                           role={agent.user_role}
                           status={formatMembershipStatus(agent.membership_status)}
-                          email={agent.phone_number ? `${agent.email} - ${agent.phone_number}` : agent.email}
+                          email={agent.email}
+                          phone={agent.phone_number}
                           lastSeen={agent.last_login ? fmtTimeAgo(agent.last_login) : "Never logged in"}
                           href={resolvePersonProfileHref(agent.profile_id)}
                           dormant={isRosterDormant(agent)}
@@ -2182,6 +2183,7 @@ export function AgencyMembersClient() {
                           name={agent.display_name || agent.company_name || "Listing agent"}
                           role={agent.user_role}
                           email={agent.email}
+                          phone={agent.phone_number}
                           lastSeen={agent.last_login ? fmtTimeAgo(agent.last_login) : "Never logged in"}
                           href={resolvePersonProfileHref(agent.profile_id)}
                           dormant={isRosterDormant(agent)}
@@ -2238,6 +2240,7 @@ export function AgencyMembersClient() {
                           role={agent.user_role}
                           status={formatMembershipStatus(agent.membership_status)}
                           email={agent.email}
+                          phone={agent.phone_number}
                           lastSeen={agent.last_login ? fmtTimeAgo(agent.last_login) : "Never logged in"}
                           href={resolvePersonProfileHref(agent.profile_id)}
                           qualifiers={[
@@ -2834,6 +2837,7 @@ export function AgencyMembersClient() {
                           role={agent.user_role}
                           status={formatMembershipStatus(agent.membership_status)}
                           email={agent.email}
+                          phone={agent.phone_number}
                           lastSeen={agent.last_login ? fmtTimeAgo(agent.last_login) : "Never logged in"}
                           eventCount={suspendedEvents.length > 0 ? suspendedEvents.length : undefined}
                           href={resolvePersonProfileHref(agent.profile_id)}
@@ -2919,6 +2923,7 @@ export function AgencyMembersClient() {
                           role={agent.user_role}
                           status={formatMembershipStatus(agent.membership_status)}
                           email={agent.email}
+                          phone={agent.phone_number}
                           lastSeen={agent.last_login ? fmtTimeAgo(agent.last_login) : "Never logged in"}
                           eventCount={leftEvents.length > 0 ? leftEvents.length : undefined}
                           href={resolvePersonProfileHref(agent.profile_id)}
@@ -3010,6 +3015,7 @@ export function AgencyMembersClient() {
                   role={agent.user_role}
                   status={formatMembershipStatus(agent.membership_status)}
                   email={agent.email}
+                  phone={agent.phone_number}
                   lastSeen={agent.last_login ? fmtTimeAgo(agent.last_login) : undefined}
                   qualifiers={historyMemberById.get(agent.user_id)?.qualifiers}
                   href={resolvePersonProfileHref(agent.profile_id)}
@@ -3082,6 +3088,7 @@ export function AgencyMembersClient() {
                           role={agent.user_role}
                           status={formatMembershipStatus(agent.membership_status)}
                           email={agent.email}
+                          phone={agent.phone_number}
                           lastSeen={agent.last_login ? fmtTimeAgo(agent.last_login) : "Never logged in"}
                           eventCount={blockedEvents.length > 0 ? blockedEvents.length : undefined}
                           href={resolvePersonProfileHref(agent.profile_id)}
