@@ -970,14 +970,25 @@ function fieldsOf(action: GateActionKind, id: GateStepId) {
 }
 
 assert(
-  validateStepFields(fieldsOf("reapply", "fields"), EMPTY).message ===
-    "Enter a message before continuing.",
-  "Gate 2: blank message blocks with canonical copy",
+  Object.keys(validateStepFields(fieldsOf("reapply", "fields"), EMPTY)).length === 0,
+  "Gate 2: blank reapply message passes (optional payload)",
 );
 assert(
-  validateStepFields(fieldsOf("cancel_join", "fields"), EMPTY).reason ===
-    "Enter a reason before continuing.",
-  "Gate 2: blank reason blocks with reason copy",
+  Object.keys(validateStepFields(fieldsOf("cancel_join", "fields"), EMPTY)).length === 0,
+  "Gate 2: blank cancel reason passes (optional withdrawal)",
+);
+assert(
+  fieldsOf("cancel_join", "fields").some((f) => f.kind === "reason" && !f.required),
+  "cancel_join carries the optional reason field",
+);
+assert(
+  fieldsOf("reapply", "fields").some((f) => f.kind === "message" && !f.required),
+  "reapply carries the optional message field",
+);
+assert(
+  validateStepFields(fieldsOf("reconsideration_request", "fields"), EMPTY).message ===
+    "Enter a message before continuing.",
+  "Gate 2: blank reconsideration message still blocks (adverse-decision appeal)",
 );
 assert(
   Object.keys(validateStepFields(fieldsOf("invitation_reject", "fields"), EMPTY)).length === 0,

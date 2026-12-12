@@ -81,6 +81,8 @@ interface MembershipTimelineProps {
   applicationStatus?: string;
   /** Person-entity contact line — forwarded to the canonical TimelineHeader. */
   email?: string;
+  /** Person-entity phone line — forwarded to the canonical TimelineHeader. */
+  phone?: string | null;
   /** Person-entity avatar — forwarded to the canonical TimelineHeader. */
   avatarUrl?: string | null;
   /** Extra person-entity qualifier lines — forwarded to the canonical TimelineHeader. */
@@ -415,6 +417,7 @@ export function TimelineHeader({
   lastSeen,
   applicationStatus,
   email,
+  phone,
   avatarUrl,
   qualifiers,
   href,
@@ -440,6 +443,10 @@ export function TimelineHeader({
   /** Person-entity contact line, rendered directly under the name/role row
       (agency-side member cards) before the status/event-count qualifiers. */
   email?: string;
+  /** Person-entity phone line, rendered directly under email (private
+      roster surfaces only — never on public cards). Renders nothing
+      when null/undefined. */
+  phone?: string | null;
   /** Person-entity avatar (profile photo or name initials). Canonical avatar
       block shared by all member-card headers that opt in. */
   avatarUrl?: string | null;
@@ -460,11 +467,10 @@ export function TimelineHeader({
       false/undefined, so existing headers without it are untouched. */
   dormant?: boolean;
 }) {
-  // Mailto fallback: first whitespace-delimited token, since member email
-  // lines may carry a phone suffix ("email - phone"). Agency names never
-  // mailto (no agency email concept).
-  const mailtoTarget =
-    entity === "person" && !href && email ? email.split(/\s/)[0] : undefined;
+  // Mailto fallback: email is strictly the address (phone rides its
+  // own slot), so the whole trimmed line is the target. Agency names
+  // never mailto (no agency email concept).
+  const mailtoTarget = entity === "person" && !href && email ? email.trim() : undefined;
   const mailtoHref =
     mailtoTarget != null && mailtoTarget.includes("@") ? `mailto:${mailtoTarget}` : undefined;
   /* CANONICAL SEPARATION (two distinct items, deliberately not merged):
@@ -524,6 +530,9 @@ export function TimelineHeader({
         </div>
         {entity === "person" && email ? (
           <div className="truncate text-xs text-gray-500 dark:text-gray-400">{email}</div>
+        ) : null}
+        {entity === "person" && phone ? (
+          <div className="truncate text-xs text-gray-500 dark:text-gray-400">{phone}</div>
         ) : null}
         <div className="flex flex-wrap items-center gap-x-2 text-xs text-gray-400">
           {/* U-019 contract: the status qualifier slot exists on person-entity
@@ -676,6 +685,7 @@ export function MembershipTimeline({
   labelScope,
   applicationStatus,
   email,
+  phone,
   avatarUrl,
   qualifiers,
   href,
@@ -748,6 +758,7 @@ export function MembershipTimeline({
             lastSeen={lastSeen}
             applicationStatus={applicationStatus}
             email={email}
+            phone={phone}
             avatarUrl={avatarUrl}
             qualifiers={qualifiers}
             href={href}
@@ -803,6 +814,7 @@ export function MembershipTimeline({
           lastSeen={lastSeen}
           applicationStatus={applicationStatus}
           email={email}
+          phone={phone}
           avatarUrl={avatarUrl}
           qualifiers={qualifiers}
           href={href}

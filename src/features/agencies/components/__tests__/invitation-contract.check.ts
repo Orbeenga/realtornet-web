@@ -126,9 +126,30 @@ const pendingSectionSource = readFileSync(
   "utf8",
 );
 assert(
-  pendingSectionSource.includes("resolveReactivatedPendingSeekerText({ agencyName: invitation.agency_name })") &&
+  pendingSectionSource.includes('kind: "invitation-pending-reactivated"') &&
     !pendingSectionSource.includes("Reactivation requested\n"),
   "seeker Pending expired section renders the pending description, never the history label",
+);
+// Item 6: in-tab Pending rows resolve through the dispatcher — same
+// contract primitives, caution tone, no route (direct render into
+// <PairAmbientText/>, never composed: action-tab purity).
+assert(
+  resolvePairAmbient({ kind: "invitation-pending", viewerIsApplicant: true, agencyName: "Beta" })?.text ===
+    "Beta has invited you to join their agency." &&
+    resolvePairAmbient({ kind: "invitation-pending", viewerIsApplicant: true, agencyName: "Beta" })?.tone === "caution" &&
+    resolvePairAmbient({ kind: "invitation-pending", viewerIsApplicant: false, seekerName: "Zed" })?.text ===
+      "Invitation is pending a response from Zed." &&
+    resolvePairAmbient({ kind: "invitation-pending", viewerIsApplicant: false, seekerName: "Zed" })?.routeKind === undefined &&
+    resolvePairAmbient({ kind: "invitation-pending-reactivated", viewerIsApplicant: true, agencyName: "Beta" })?.text ===
+      "Beta has reactivated your expired invitation." &&
+    resolvePairAmbient({ kind: "invitation-pending-reactivated", viewerIsApplicant: false, seekerName: "Zed" })?.text ===
+      "Invitation is pending a response from Zed." &&
+    resolvePairAmbient({ kind: "application-pending-reactivated", viewerIsApplicant: true, agencyName: "Beta" })?.text ===
+      "Beta has reactivated your expired application." &&
+    resolvePairAmbient({ kind: "application-pending-reactivated", viewerIsApplicant: true, agencyName: "Beta" })?.tone ===
+      "caution" &&
+    resolvePairAmbient({ kind: "application-pending-reactivated", viewerIsApplicant: false, agencyName: "Beta" }) === null,
+  "in-tab pending kinds resolve contract text with caution, application reactivation is seeker-only",
 );
 
 // 2. Withdrawn seeker ambient, verbatim.
@@ -302,7 +323,7 @@ assert(
 );
 assert(
   resolveInvitationExpiredRequestedSeekerText({ agencyName: "Apine Real Estate" }) ===
-    "Your request is pending a response from Apine Real Estate.",
+    "Your reactivation request is pending a response from Apine Real Estate.",
   "expired requested seeker ambient is verbatim",
 );
 assert(
@@ -317,7 +338,7 @@ assert(
 );
 assert(
   resolveInvitationExpiredOfferedAgencyText({ name: "Invitee" }) ===
-    "Request is pending a response from Invitee.",
+    "Reactivation offer is pending a response from Invitee.",
   "expired offered agency ambient is verbatim",
 );
 
@@ -334,7 +355,7 @@ assert(
 );
 assert(
   resolveInvitationWithdrawnInterestSeekerText({ agencyName: "Apine Real Estate" }) ===
-    "Your expression of interest is awaiting a response from Apine Real Estate.",
+    "Your expression of interest is pending a response from Apine Real Estate.",
   "withdrawn interest seeker ambient is verbatim",
 );
 
@@ -537,6 +558,41 @@ assert(
 assert(
   agencyRosterSource.includes("qualifiers={[") && !agencyRosterSource.includes("email={"),
   "agency roster rides plain-text qualifiers (no nested anchors under whole-card navigation)",
+);
+
+// 13c. Roster phone slot (item 3): phone rides a first-class TimelineHeader
+//     prop rendered under email — never concatenated into the email string
+//     (the mailto workaround retires with the overload). Private roster
+//     surfaces only: public cards keep contact in qualifiers or omit it.
+const headerSlotSource = readFileSync(
+  join(process.cwd(), "src", "features", "agencies", "components", "MembershipHistoryList.tsx"),
+  "utf8",
+);
+const membersClientSource = readFileSync(
+  join(process.cwd(), "src", "features", "agencies", "components", "AgencyMembersClient.tsx"),
+  "utf8",
+);
+assert(
+  headerSlotSource.includes("phone?: string | null") &&
+    headerSlotSource.includes('{entity === "person" && phone ? (') &&
+    !headerSlotSource.includes("email.split("),
+  "header owns a first-class phone slot; the mailto workaround is gone",
+);
+assert(
+  membersClientSource.includes("phone={agent.phone_number}") &&
+    !membersClientSource.includes(" - ${agent.phone_number}"),
+  "roster passes phone separately; the email overload is gone",
+);
+for (const [name, source] of [
+  ["directory card", directoryCardSource],
+  ["profile hero", profileHeroSource],
+  ["agency roster", agencyRosterSource],
+] as Array<[string, string]>) {
+  assert(!source.includes("phone={"), `${name} carries no phone slot (private-surface only)`);
+}
+assert(
+  !agencyRosterSource.includes('"Real estate agent"'),
+  "agency roster leaves specialization blank when the agent entered none",
 );
 
 // 14. Agency verification lookup (Rule 20): membership match returns its
@@ -782,7 +838,7 @@ assert(
     kind: "pending-awaiting",
     viewerIsApplicant: true,
     agencyName: "Beta",
-  })?.text === "Your reconsideration request is pending a decision from Beta. It's with Beta for a decision.",
+  })?.text === "Your reconsideration request is pending a decision from Beta.",
   "pending-awaiting copy is verbatim",
 );
 assert(
@@ -881,7 +937,7 @@ assert(
       viewerIsApplicant: false,
       stage: "agency_requested",
       seekerName: "Zed",
-    })?.text === "Request is pending a response from Zed.",
+    })?.text === "Reactivation offer is pending a response from Zed.",
   "unconsumed agency_requested keeps its pending wording (control)",
 );
 assert(
@@ -1090,6 +1146,18 @@ assert(
       feedEntry({ id: 8, action: "joined", timestamp: "2026-11-03T10:00:00Z" }),
     ]) === "approved",
   "latest downstream row wins regardless of input order",
+);
+assert(
+  resolveDownstreamResolution([
+    feedEntry({ id: 9, action: "invited", timestamp: "2026-06-26T10:00:00Z" }),
+    feedEntry({ id: 10, action: "joined", timestamp: "2026-06-27T10:00:00Z" }),
+  ]) === "accepted" &&
+    resolveDownstreamResolution([
+      feedEntry({ id: 11, action: "invited", timestamp: "2026-06-26T10:00:00Z" }),
+      feedEntry({ id: 12, action: "joined", timestamp: "2026-06-27T10:00:00Z" }),
+      feedEntry({ id: 13, source_type: "join_request", action: "submitted", timestamp: "2026-06-26T12:00:00Z" }),
+    ]) === "approved",
+  "legacy invited-then-joined downstream resolves accepted; join rows keep it quiet",
 );
 const precedenceDownstream = [feedEntry({ id: 1, action: "joined", invitation_id: 9 })];
 assert(
@@ -1768,6 +1836,47 @@ assert(
     resolveOpenPairItem({ invitations: [openOffer, openInvite], joinRequests: [], downstream: [], viewerIsApplicant: true }),
   ) === JSON.stringify({ kind: "reactivation", record: "invitation", awaitingViewer: true }),
   "actionable reactivation outranks a fresh pending",
+);
+const appealedRequest = {
+  status: "rejected",
+  user_id: 5,
+  join_request_id: 7,
+  pending_appeal: { review_request_id: 11, created_at: "2026-12-01T10:00:00Z" },
+};
+const staleStampedAppeal = {
+  ...appealedRequest,
+  reactivation_requested_at: "2026-11-20T10:00:00Z",
+  reactivation_requested_by: 5,
+};
+const freshPendingRequest = { status: "pending", user_id: 5, join_request_id: 8 };
+assert(
+  JSON.stringify(resolveOpenPairItem({ invitations: [], joinRequests: [appealedRequest], downstream: [], viewerIsApplicant: true })) ===
+    JSON.stringify({ kind: "reconsideration", record: "application", awaitingViewer: false }) &&
+    JSON.stringify(resolveOpenPairItem({ invitations: [], joinRequests: [appealedRequest], downstream: [], viewerIsApplicant: false })) ===
+      JSON.stringify({ kind: "reconsideration", record: "application", awaitingViewer: true }),
+  "pending appeal surfaces as reconsideration, decider is the agency",
+);
+assert(
+  JSON.stringify(
+    resolveOpenPairItem({ invitations: [], joinRequests: [staleStampedAppeal], downstream: [], viewerIsApplicant: false }),
+  ) === JSON.stringify({ kind: "reconsideration", record: "application", awaitingViewer: true }) &&
+    JSON.stringify(
+      resolveOpenPairItem({
+        invitations: [],
+        joinRequests: [freshPendingRequest, appealedRequest],
+        downstream: [],
+        viewerIsApplicant: false,
+      }),
+    ) === JSON.stringify({ kind: "reconsideration", record: "application", awaitingViewer: true }) &&
+    JSON.stringify(
+      resolveOpenPairItem({
+        invitations: [],
+        joinRequests: [freshPendingRequest, appealedRequest],
+        downstream: [],
+        viewerIsApplicant: true,
+      }),
+    ) === JSON.stringify({ kind: "application", record: "application", awaitingViewer: true }),
+  "appeal short-circuits stale stamps; agency decider outranks fresh pending, seeker waiter yields to it",
 );
 if (failures > 0) {
   console.error(`\n${failures} assertion(s) failed`);

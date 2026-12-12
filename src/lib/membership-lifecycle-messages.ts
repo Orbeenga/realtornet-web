@@ -1,5 +1,8 @@
 import {
+  pendingResponseFrom,
   qualifierFor,
+  REACTIVATION_OFFER_SUBJECT,
+  REACTIVATION_REQUEST_SUBJECT,
   standingSentenceFor,
   standingSuggestionFor,
   type LiveStanding,
@@ -212,7 +215,7 @@ export function resolveInvitationPendingAgencyText(params: {
   name?: string | null;
 }): string {
   const name = params.name ?? "the invitee";
-  return `Invitation is pending a response from ${name}.`;
+  return pendingResponseFrom("Invitation", name);
 }
 
 /* Seeker Pending description (invitation contract): the event restated
@@ -234,6 +237,17 @@ export function resolveReactivatedPendingSeekerText(params: {
 }): string {
   const agency = params.agencyName ?? "The agency";
   return `${agency} has reactivated your expired invitation.`;
+}
+
+/* Seeker Pending description for reactivated applications (item 6):
+   the application twin of the Rule-21 invitation text — the pending
+   state restated, no cross-tab pointer (the row lives ON Pending).
+   Text derives here only. */
+export function resolveReactivatedPendingApplicationSeekerText(params: {
+  agencyName?: string | null;
+}): string {
+  const agency = params.agencyName ?? "The agency";
+  return `${agency} has reactivated your expired application.`;
 }
 
 export function resolveInvitationWithdrawnSeekerText(params: {
@@ -261,7 +275,7 @@ export function resolveInvitationWithdrawnInterestSeekerText(params: {
   agencyName?: string | null;
 }): string {
   const agency = params.agencyName ?? "The agency";
-  return `Your expression of interest is awaiting a response from ${agency}.`;
+  return pendingResponseFrom("Your expression of interest", agency);
 }
 
 /* Expired matrix ambients (invitation contract): initial, requested
@@ -286,7 +300,7 @@ export function resolveInvitationExpiredRequestedSeekerText(params: {
   agencyName?: string | null;
 }): string {
   const agency = params.agencyName ?? "The agency";
-  return `Your request is pending a response from ${agency}.`;
+  return pendingResponseFrom(REACTIVATION_REQUEST_SUBJECT, agency);
 }
 
 export function resolveInvitationExpiredRequestedAgencyText(params: {
@@ -307,7 +321,7 @@ export function resolveInvitationExpiredOfferedAgencyText(params: {
   name?: string | null;
 }): string {
   const name = params.name ?? "the invitee";
-  return `Request is pending a response from ${name}.`;
+  return pendingResponseFrom(REACTIVATION_OFFER_SUBJECT, name);
 }
 
 /* Prior-outreach context line (rejected-then-apply, item 2): a derived
@@ -389,8 +403,8 @@ export function resolveRevokedReviewNotice(params: {
    - Agency Cancelled tab: "New" marker + "{seeker} has reapplied their cancelled
      application. Respond to it in Review Requests." rendered ABOVE the pending
      reapply's "Application submitted" row (mirrors the Revoked-tab review notice).
-   - Seeker Cancelled tab: "Your reapplication to {agency} is pending response."
-     rendered BELOW the pending reapply's "Application submitted" row.
+   - Seeker Cancelled tab: "Your reapplication is pending a response from
+     {agency}." rendered BELOW the pending reapply's "Application submitted" row.
    Both discharge when the pending request resolves (no pending row → no notice).
    Text derives here only — components render, never hardcode. */
 export function resolveReapplyPendingNotice(params: {
@@ -406,7 +420,7 @@ export function resolveReapplyPendingSeekerAmbient(params: {
   agencyName?: string | null;
 }): { text: string; tone: AmbientTextTone } {
   return {
-    text: `Your reapplication to ${params.agencyName ?? "this agency"} is pending a response.`,
+    text: pendingResponseFrom("Your reapplication", params.agencyName ?? "this agency"),
     tone: "caution",
   };
 }
@@ -559,8 +573,9 @@ export function resolveMachineCloseReasonText(
    (or null) out. Tabs render the result in the single pair-ambient slot
    and never hardcode ambient copy or branch it inline. Tones: neutral
    for plain status, caution for awaiting-action, success for resolved.
-   (Invitation Pending rows are exempt by scope ruling: per-row context
-   beside per-row CTAs, still sourced from their shared resolvers.)
+   (In-tab Pending rows resolve here too (item 6) but render direct
+   into <PairAmbientText/> — never composed, so no standing sentence
+   or cross-tab pointer lands on an action tab.)
    (Row-level tier notices, e.g. multipath supersession marks, call
    their resolvers directly — they annotate rows, not the pair slot.) */
 export type PairAmbientKind =
@@ -568,6 +583,9 @@ export type PairAmbientKind =
   | "cooldown"
   | "terminal"
   | "pending-awaiting"
+  | "invitation-pending"
+  | "invitation-pending-reactivated"
+  | "application-pending-reactivated"
   | "reactivation"
   | "invitation-expired"
   | "invitation-withdrawn"
@@ -658,7 +676,7 @@ export function splitRecordScan(resolved: {
 /* Live-route kind a scan narrates (subset of OpenPairItem kinds): set
    only where the scan text names a pending route, so the combiner can
    yield the same-kind guide instead of restating it. */
-export type PairAmbientRouteKind = "invitation" | "application" | "reactivation";
+export type PairAmbientRouteKind = "invitation" | "application" | "reactivation" | "reconsideration";
 
 export interface PairAmbientResult {
   text: string;
@@ -692,9 +710,36 @@ export function resolvePairAmbient(input: PairAmbientInput): PairAmbientResult |
     case "pending-awaiting":
       if (!input.viewerIsApplicant) return null;
       return {
-        text: `Your reconsideration request is pending a decision from ${agency}. It's with ${agency} for a decision.`,
+        text: `Your reconsideration request is pending a decision from ${agency}.`,
+        tone: "caution",
+        routeKind: "reconsideration" as const,
+      };
+    case "invitation-pending": {
+      // In-tab Pending rows (item 6): rendered ON the Pending tab
+      // beside their row CTAs, so no cross-tab pointer and no
+      // routeKind — direct render, never composed (action-tab purity).
+      const text = input.viewerIsApplicant
+        ? resolveInvitationPendingSeekerText({ agencyName: input.agencyName })
+        : resolveInvitationPendingAgencyText({ name: input.seekerName });
+      return { text, tone: "caution" };
+    }
+    case "invitation-pending-reactivated": {
+      // Agency arm reuses the fresh-pending text: an undecided
+      // reactivation IS a pending invitation from the agency's side.
+      const text = input.viewerIsApplicant
+        ? resolveReactivatedPendingSeekerText({ agencyName: input.agencyName })
+        : resolveInvitationPendingAgencyText({ name: input.seekerName });
+      return { text, tone: "caution" };
+    }
+    case "application-pending-reactivated": {
+      // Seeker-only (pending-awaiting precedent): no agency in-tab
+      // twin exists — the agency decides from Review Requests instead.
+      if (!input.viewerIsApplicant) return null;
+      return {
+        text: resolveReactivatedPendingApplicationSeekerText({ agencyName: input.agencyName }),
         tone: "caution",
       };
+    }
     case "reactivation": {
       if (input.stage == null || input.stage === "terminal") return null;
       // Actionable gates the initial arm only: its prose is
@@ -713,7 +758,7 @@ export function resolvePairAmbient(input: PairAmbientInput): PairAmbientResult |
               : { text: `${agency} has requested to reactivate your expired application.`, tone: "caution" };
             break;
           case "seeker_requested":
-            base = { text: `Request is pending a response from ${input.agencyName ?? "the agency"}.`, tone: "caution" };
+            base = { text: pendingResponseFrom(REACTIVATION_REQUEST_SUBJECT, input.agencyName ?? "the agency"), tone: "caution" };
             break;
           default:
             base = {
@@ -730,7 +775,7 @@ export function resolvePairAmbient(input: PairAmbientInput): PairAmbientResult |
           case "agency_requested":
             base = input.reactivationConsumed === true
               ? { text: "This reactivation has expired again and is closed.", tone: "danger" }
-              : { text: `Request is pending a response from ${input.seekerName ?? "the applicant"}.`, tone: "caution" };
+              : { text: pendingResponseFrom(REACTIVATION_OFFER_SUBJECT, input.seekerName ?? "the applicant"), tone: "caution" };
             break;
           case "seeker_requested":
             base = { text: `${qualifierFor("expired-application")} request from ${seeker} is pending in review requests for a decision.`, tone: "caution" };
@@ -894,6 +939,10 @@ export function composeRecordAmbient(input: {
      route here so the same-kind guide still yields. Unset everywhere
      else; scan-carried routes take precedence. */
   yieldRoute?: PairAmbientRouteKind | null;
+  /* Reconsideration closed (Rejected cards only): flows into
+     standingSuggestionFor so the rejected-tab pointer retires when
+     the pair can no longer appeal. Unset everywhere else. */
+  reconsiderationClosed?: boolean;
 }): { text: string; tone: AmbientTextTone } | null {
   const tabText = typeof input.tabContent === "string" ? input.tabContent : (input.tabContent?.text ?? null);
   /* Same-kind yield: when the scan already narrates the pair's live
@@ -911,6 +960,7 @@ export function composeRecordAmbient(input: {
       guideYielded,
       dual: input.dualLiveRoute ?? null,
       recordTab: input.recordTab ?? null,
+      reconsiderationClosed: input.reconsiderationClosed ?? false,
     }),
     tabText,
   ].filter((part): part is string => part != null);

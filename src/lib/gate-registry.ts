@@ -484,11 +484,11 @@ const applyStandingCheck: Gate1Check = {
   },
 };
 
-const messageField = (label: string, placeholder: string): GateFieldSpec => ({
+const messageField = (label: string, placeholder: string, required = true): GateFieldSpec => ({
   kind: "message",
   label,
   placeholder,
-  required: true,
+  required,
   blankError: "Enter a message before continuing.",
 });
 
@@ -764,13 +764,14 @@ export const GATE_REGISTRY: Record<GateActionKind, ActionGateSpec> = {
     endpoint: "PATCH /api/v1/join-requests/{requestId}/cancel/",
     gate1: [],
     steps: [
-      fieldsStep([reasonField("Reason", "Reason for cancelling (required)")]),
+      fieldsStep([reasonField("Reason", "Reason for cancelling (optional)", false)]),
       reviewStep("Cancel request", ["reason"]),
     ],
     dialog: true,
     destructive: true,
     confirmLabel: "Cancel request",
     migrated: true,
+    note: "Self-directed withdrawal: optional reason on step 1 (blank sends no body), echo plus consequence line on step 2. Leave stays required — it severs a live membership.",
   },
   leave_membership: {
     action: "leave_membership",
@@ -848,13 +849,14 @@ export const GATE_REGISTRY: Record<GateActionKind, ActionGateSpec> = {
     endpoint: "POST /api/v1/agencies/{agencyId}/join-requests/reapply/",
     gate1: [reapplyRoleCheck, reapplyStandingCheck],
     steps: [
-      fieldsStep([messageField("Message", "Reapplication message (required)")]),
+      fieldsStep([messageField("Message", "Reapplication message (optional)", false)]),
       reviewStep("Submit application", ["message"]),
     ],
     nudgeNoun: "reapplication",
     dialog: true,
     confirmLabel: "Submit application",
     migrated: true,
+    note: "Reapplication message is applicant payload, not an appeal — optional (backend accepts omitted body and null). Reconsideration after rejection stays required.",
   },
   agency_application: {
     action: "agency_application",

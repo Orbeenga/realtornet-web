@@ -150,6 +150,21 @@ const MEMBERSHIP_PATH_PHRASES: Record<MembershipPath, string> = {
     Active keeps the existing member sentence verbatim; every other
     known standing names itself; unknown returns null (quiet while
     unloaded — never a guess, never none). */
+/* Locked reactivation subjects (one source — same-tab resolvers and the
+   cross-tab standingSuggestionFor guide share them, so Expired and
+   Withdrawn can never drift apart again): agency-offered waits name the
+   offer, seeker-requested waits name the request, for both expired
+   applications and expired invitations. */
+export const REACTIVATION_OFFER_SUBJECT = "Reactivation offer";
+export const REACTIVATION_REQUEST_SUBJECT = "Your reactivation request";
+
+/** Canonical pending-counterparty predicate: every wait-for-the-other-side
+   line renders as "{subject} is pending a response from {counterparty}." —
+   never alternating with "awaiting a response from" or "is waiting for". */
+export function pendingResponseFrom(subject: string, counterparty: string): string {
+  return `${subject} is pending a response from ${counterparty}.`;
+}
+
 export function standingSentenceFor(
   standing: LiveStanding,
   viewer: {
@@ -192,12 +207,13 @@ export function standingSentenceFor(
 }
 
 /** A live route for the pair, resolved by resolveOpenPairItem: a fresh
-    pending invitation or application, or an undecided reactivation.
-    `awaitingViewer` marks the viewer as the decider (offers and fresh
-    pendings for seekers; requests and fresh pendings for agencies);
-    otherwise the counterparty holds it. */
+    pending invitation or application, an undecided reactivation, or a
+    pending reconsideration appeal. `awaitingViewer` marks the viewer
+    as the decider (offers and fresh pendings for seekers; requests,
+    fresh pendings, and appeals for agencies); otherwise the
+    counterparty holds it. */
 export interface OpenPairItem {
-  kind: "invitation" | "application" | "reactivation";
+  kind: "invitation" | "application" | "reactivation" | "reconsideration";
   record: "invitation" | "application";
   awaitingViewer: boolean;
 }
@@ -232,6 +248,12 @@ export function standingSuggestionFor(
        (cancelled / rejected) or suppress (expired) it. Unset
        everywhere else. */
     recordTab?: "cancelled" | "rejected" | "expired" | null;
+    /* Reconsideration closed (Rejected cards only): the pair can no
+       longer appeal (live appeal, terminal closure, or active
+       membership — mirrors the card CTA gate), so the rejected-tab
+       pointer retires instead of inviting a request the server
+       would refuse. Unset everywhere else. */
+    reconsiderationClosed?: boolean;
   },
 ): string | null {
   const openItem = options?.openItem ?? null;
@@ -273,14 +295,19 @@ export function standingSuggestionFor(
         ? `You have a pending application with ${agency}. Find it in the Pending tab.`
         : `${seeker} has a pending application awaiting your decision.`;
     }
+    if (openItem.kind === "reconsideration") {
+      return viewerIsApplicant
+        ? `Your reconsideration request is pending a decision from ${agency}.`
+        : `${seeker} requested reconsideration of their rejected application. Respond to it in Review Requests.`;
+    }
     if (viewerIsApplicant) {
       return openItem.awaitingViewer
         ? `You have a pending reactivation from ${agency}. Find it in the Pending tab.`
-        : `Your reactivation request is waiting for ${agency}.`;
+        : pendingResponseFrom(REACTIVATION_REQUEST_SUBJECT, agency);
     }
     return openItem.awaitingViewer
       ? `${seeker} reactivated their expired ${noun}. Find it in the Review Requests tab.`
-      : `Reactivation offer is awaiting a response from ${seeker}.`;
+      : pendingResponseFrom(REACTIVATION_OFFER_SUBJECT, seeker);
   }
   if (
     guideYielded &&
@@ -300,6 +327,7 @@ export function standingSuggestionFor(
         : `${seeker} can reapply from the Cancelled tab.`;
     }
     if (options.recordTab === "rejected") {
+      if (options.reconsiderationClosed === true) return null;
       const seeker = options?.seekerName ?? "This seeker";
       return viewerIsApplicant
         ? "You can request reconsideration from the Rejected tab."

@@ -12,6 +12,7 @@ import {
   type CumulativeRequestMatch,
 } from "../membershipHistory";
 import type { MembershipTimelineEntry } from "@/types";
+import { resolveHistoryReasonText } from "../MembershipHistoryList";
 
 let failures = 0;
 function assert(condition: boolean, message: string) {
@@ -63,6 +64,20 @@ const reapplyAnchor = cancelled.entries.find(
   (e) => e.source_type === "join_request" && (e as { isPendingReapply?: boolean }).isPendingReapply === true,
 );
 assert(reapplyAnchor !== undefined, "pending reapply submission row is annotated isPendingReapply");
+
+// 1c. Null cancel reason (optional-reason era): the emitter carries
+//     null through (no synthesis) and the reason line resolves null
+//     (renders nothing — no "no reason" text, no blank line).
+const nullReason = resolveCumulativeRequestLifecycleTimeline(
+  [request({ join_request_id: 5, status: "cancelled", cancel_reason: null, decided_at: "2026-09-02T10:00:00Z" })],
+  { kind: "cancelled" },
+);
+const nullReasonRow = nullReason.entries.find((e) => e.action === "cancelled");
+assert(nullReasonRow?.reason == null, "null cancel reason rides the decision row as null");
+assert(
+  nullReasonRow != null && resolveHistoryReasonText(nullReasonRow, nullReason.entries) === null,
+  "null cancel reason resolves no reason line",
+);
 
 // 1b. Message-less legacy reapply: lineage marker alone includes and annotates.
 const legacyReapply = resolveCumulativeRequestLifecycleTimeline(

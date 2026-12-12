@@ -59,7 +59,6 @@ import { declineRequestKind, emptyGate1Context, pendingExistsMessage } from "@/l
 import {
   hasExpiredHistory,
   isReactivationMarkerBlocking,
-  resolveInvitationPendingAgencyText,
   resolveInviteeName,
   resolveJoinRequestReactivationStage,
   composeRecordAmbient,
@@ -1542,6 +1541,8 @@ export function AgencyMembersClient() {
                               : null,
                             openItem: openItemForUser(group.userId),
                             recordTab: "rejected",
+                            reconsiderationClosed:
+                              cumulative.terminal || groupHasLiveAppeal || isPairActive(member?.status),
                           });
                           return ambientPendingJoinRejected ? (
                             <PairAmbientSkeleton size="xs" />
@@ -2018,7 +2019,8 @@ export function AgencyMembersClient() {
                           name={agent.display_name || agent.company_name || "Listing agent"}
                           role={agent.user_role}
                           status={formatMembershipStatus(agent.membership_status)}
-                          email={agent.phone_number ? `${agent.email} - ${agent.phone_number}` : agent.email}
+                          email={agent.email}
+                          phone={agent.phone_number}
                           lastSeen={agent.last_login ? fmtTimeAgo(agent.last_login) : "Never logged in"}
                           href={resolvePersonProfileHref(agent.profile_id)}
                           dormant={isRosterDormant(agent)}
@@ -2181,6 +2183,7 @@ export function AgencyMembersClient() {
                           name={agent.display_name || agent.company_name || "Listing agent"}
                           role={agent.user_role}
                           email={agent.email}
+                          phone={agent.phone_number}
                           lastSeen={agent.last_login ? fmtTimeAgo(agent.last_login) : "Never logged in"}
                           href={resolvePersonProfileHref(agent.profile_id)}
                           dormant={isRosterDormant(agent)}
@@ -2237,6 +2240,7 @@ export function AgencyMembersClient() {
                           role={agent.user_role}
                           status={formatMembershipStatus(agent.membership_status)}
                           email={agent.email}
+                          phone={agent.phone_number}
                           lastSeen={agent.last_login ? fmtTimeAgo(agent.last_login) : "Never logged in"}
                           href={resolvePersonProfileHref(agent.profile_id)}
                           qualifiers={[
@@ -2331,9 +2335,16 @@ export function AgencyMembersClient() {
                       {group.invitations.map((invitation) => (
                         <div key={invitation.invitation_id} className="mt-3 space-y-2">
                           <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">Sent {formatDate(invitation.created_at)}</p>
-                          <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">
-                            {resolveInvitationPendingAgencyText({ name: resolveInviteeName(invitation) })}
-                          </p>
+                          {(() => {
+                            const ambient = resolvePairAmbient({
+                              kind: "invitation-pending",
+                              viewerIsApplicant: false,
+                              seekerName: resolveInviteeName(invitation),
+                            });
+                            return ambient != null ? (
+                              <PairAmbientText text={ambient.text} tone={ambient.tone} size="xs" />
+                            ) : null;
+                          })()}
                           <div className="mt-2">
                             <Button
                               type="button"
@@ -2405,6 +2416,7 @@ export function AgencyMembersClient() {
                         ),
                         { agency_id: agencyId, user_id: group.userId },
                         joinRequests,
+                        group.invitations,
                       ),
                       openItem: openItemForUser(group.userId),
                     });
@@ -2754,6 +2766,7 @@ export function AgencyMembersClient() {
                         ),
                         { agency_id: agencyId, user_id: group.userId },
                         joinRequests,
+                        group.invitations,
                       ),
                       tabContent: scanSplit.tabContent,
                       yieldRoute: scanSplit.yieldRoute,
@@ -2826,6 +2839,7 @@ export function AgencyMembersClient() {
                           role={agent.user_role}
                           status={formatMembershipStatus(agent.membership_status)}
                           email={agent.email}
+                          phone={agent.phone_number}
                           lastSeen={agent.last_login ? fmtTimeAgo(agent.last_login) : "Never logged in"}
                           eventCount={suspendedEvents.length > 0 ? suspendedEvents.length : undefined}
                           href={resolvePersonProfileHref(agent.profile_id)}
@@ -2911,6 +2925,7 @@ export function AgencyMembersClient() {
                           role={agent.user_role}
                           status={formatMembershipStatus(agent.membership_status)}
                           email={agent.email}
+                          phone={agent.phone_number}
                           lastSeen={agent.last_login ? fmtTimeAgo(agent.last_login) : "Never logged in"}
                           eventCount={leftEvents.length > 0 ? leftEvents.length : undefined}
                           href={resolvePersonProfileHref(agent.profile_id)}
@@ -3002,6 +3017,7 @@ export function AgencyMembersClient() {
                   role={agent.user_role}
                   status={formatMembershipStatus(agent.membership_status)}
                   email={agent.email}
+                  phone={agent.phone_number}
                   lastSeen={agent.last_login ? fmtTimeAgo(agent.last_login) : undefined}
                   qualifiers={historyMemberById.get(agent.user_id)?.qualifiers}
                   href={resolvePersonProfileHref(agent.profile_id)}
@@ -3074,6 +3090,7 @@ export function AgencyMembersClient() {
                           role={agent.user_role}
                           status={formatMembershipStatus(agent.membership_status)}
                           email={agent.email}
+                          phone={agent.phone_number}
                           lastSeen={agent.last_login ? fmtTimeAgo(agent.last_login) : "Never logged in"}
                           eventCount={blockedEvents.length > 0 ? blockedEvents.length : undefined}
                           href={resolvePersonProfileHref(agent.profile_id)}

@@ -177,7 +177,7 @@ assert(
     requestedBy: 7,
     inviteeId: 7,
     actionable: false,
-  })?.text === "Your request is pending a response from Beta.",
+  })?.text === "Your reactivation request is pending a response from Beta.",
   "expired pending prose renders when not actionable",
 );
 assert(
@@ -196,7 +196,7 @@ assert(
     agencyName: "Beta",
     interestAt: "2026-11-20T10:00:00Z",
     actionable: false,
-  })?.text === "Your expression of interest is awaiting a response from Beta.",
+  })?.text === "Your expression of interest is pending a response from Beta.",
   "withdrawn interest prose renders when not actionable",
 );
 assert(
