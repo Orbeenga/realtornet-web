@@ -3713,7 +3713,7 @@ export interface paths {
          * @description Deprecated — use PATCH /{request_id}/cancel/ instead.
          *
          *     This DELETE endpoint has been replaced by PATCH /{request_id}/cancel/
-         *     which requires a reason for cancellation. See G3 migration.
+         *     (the reason is optional). See G3 migration.
          */
         delete: operations["cancel_my_join_request_deprecated_api_v1_join_requests__request_id___delete"];
         options?: never;
@@ -3738,8 +3738,9 @@ export interface paths {
          * Cancel My Join Request
          * @description Cancel a pending join request owned by the authenticated user.
          *
-         *     Requires a reason. Writes a `cancelled` audit event and notifies the
-         *     agency owner.
+         *     The reason is optional (self-directed withdrawal — industry
+         *     convention is confirm-only): omitted and blank both persist as None.
+         *     Writes a `cancelled` audit event and notifies the agency owner.
          */
         patch: operations["cancel_my_join_request_api_v1_join_requests__request_id__cancel__patch"];
         trace?: never;
@@ -5258,12 +5259,11 @@ export interface components {
         };
         /**
          * AgencyInvitationReactivationRejectRequest
-         * @description Reject-reactivation body (unified endpoint, direction-dependent rule).
+         * @description Reject-reactivation body (invitee-only endpoint).
          *
-         *     Optional at the schema level because the seeker direction is confirm-only
-         *     (invitation-refusal exception, U-052 addendum); the endpoint requires a
-         *     non-blank reason when the agency is the decider. A seeker-sent reason, if
-         *     any, is person-written and persisted (C1).
+         *     Optional throughout (invitation-refusal exception, U-052 addendum):
+         *     the endpoint has no agency direction. A seeker-sent reason, if any, is
+         *     person-written and persisted (C1).
          */
         AgencyInvitationReactivationRejectRequest: {
             /** Reason */
@@ -5404,11 +5404,11 @@ export interface components {
         };
         /**
          * AgencyJoinRequestReactivationCreate
-         * @description Reactivation-nudge body (U-038 Gate 2).
+         * @description Reactivation-nudge body (U-038 Gate 2, confirm-only since U-050).
          *
-         *     Optional server-side for backward compatibility (current callers send no
-         *     body); the shared dialog enforces a non-blank message client-side. Blank
-         *     normalizes to None, mirroring the reapplication-message validator.
+         *     Optional server-side for backward compatibility (conforming callers send
+         *     no body; a provided message is stored). Blank normalizes to None,
+         *     mirroring the reapplication-message validator.
          */
         AgencyJoinRequestReactivationCreate: {
             /** Message */
@@ -5544,6 +5544,19 @@ export interface components {
          * @enum {string}
          */
         AgencyMembershipReviewRequestStatus: "pending" | "reviewed" | "approved" | "rejected";
+        /**
+         * AgencyOptionalReasonRequest
+         * @description Optional-reason body for self-directed withdrawal (cancel).
+         *
+         *     The reason is applicant feedback, not a justification: omitted and
+         *     blank both normalize to None. Contrast AgencyDecisionRequest, which
+         *     stays required for governance/refusal actions (reject, decline,
+         *     leave, suspend, revoke, block).
+         */
+        AgencyOptionalReasonRequest: {
+            /** Reason */
+            reason?: string | null;
+        };
         /**
          * AgencyOwnershipTransferRequest
          * @description Payload for agency ownership transfer.
@@ -14152,9 +14165,9 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody: {
+        requestBody?: {
             content: {
-                "application/json": components["schemas"]["AgencyDecisionRequest"];
+                "application/json": components["schemas"]["AgencyOptionalReasonRequest"] | null;
             };
         };
         responses: {
