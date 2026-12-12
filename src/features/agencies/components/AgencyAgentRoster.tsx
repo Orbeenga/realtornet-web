@@ -60,7 +60,7 @@ export function AgencyAgentRoster({
                     name={name}
                     avatarUrl={agent.profile_image_url}
                     qualifiers={[
-                      agent.specialization ?? "Real estate agent",
+                      ...(agent.specialization ? [agent.specialization] : []),
                       agent.email,
                       ...(agent.phone_number ? [agent.phone_number] : []),
                       ...(agent.years_experience != null ? [`${agent.years_experience} years experience`] : []),

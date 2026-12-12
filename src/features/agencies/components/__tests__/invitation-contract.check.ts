@@ -590,6 +590,10 @@ for (const [name, source] of [
 ] as Array<[string, string]>) {
   assert(!source.includes("phone={"), `${name} carries no phone slot (private-surface only)`);
 }
+assert(
+  !agencyRosterSource.includes('"Real estate agent"'),
+  "agency roster leaves specialization blank when the agent entered none",
+);
 
 // 14. Agency verification lookup (Rule 20): membership match returns its
 //     flag; missing agency or missing membership returns nothing (the
