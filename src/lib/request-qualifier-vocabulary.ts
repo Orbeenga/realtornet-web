@@ -207,12 +207,13 @@ export function standingSentenceFor(
 }
 
 /** A live route for the pair, resolved by resolveOpenPairItem: a fresh
-    pending invitation or application, or an undecided reactivation.
-    `awaitingViewer` marks the viewer as the decider (offers and fresh
-    pendings for seekers; requests and fresh pendings for agencies);
-    otherwise the counterparty holds it. */
+    pending invitation or application, an undecided reactivation, or a
+    pending reconsideration appeal. `awaitingViewer` marks the viewer
+    as the decider (offers and fresh pendings for seekers; requests,
+    fresh pendings, and appeals for agencies); otherwise the
+    counterparty holds it. */
 export interface OpenPairItem {
-  kind: "invitation" | "application" | "reactivation";
+  kind: "invitation" | "application" | "reactivation" | "reconsideration";
   record: "invitation" | "application";
   awaitingViewer: boolean;
 }
@@ -247,6 +248,12 @@ export function standingSuggestionFor(
        (cancelled / rejected) or suppress (expired) it. Unset
        everywhere else. */
     recordTab?: "cancelled" | "rejected" | "expired" | null;
+    /* Reconsideration closed (Rejected cards only): the pair can no
+       longer appeal (live appeal, terminal closure, or active
+       membership — mirrors the card CTA gate), so the rejected-tab
+       pointer retires instead of inviting a request the server
+       would refuse. Unset everywhere else. */
+    reconsiderationClosed?: boolean;
   },
 ): string | null {
   const openItem = options?.openItem ?? null;
@@ -288,6 +295,11 @@ export function standingSuggestionFor(
         ? `You have a pending application with ${agency}. Find it in the Pending tab.`
         : `${seeker} has a pending application awaiting your decision.`;
     }
+    if (openItem.kind === "reconsideration") {
+      return viewerIsApplicant
+        ? `Your reconsideration request is pending a decision from ${agency}.`
+        : `${seeker} requested reconsideration of their rejected application. Respond to it in Review Requests.`;
+    }
     if (viewerIsApplicant) {
       return openItem.awaitingViewer
         ? `You have a pending reactivation from ${agency}. Find it in the Pending tab.`
@@ -315,6 +327,7 @@ export function standingSuggestionFor(
         : `${seeker} can reapply from the Cancelled tab.`;
     }
     if (options.recordTab === "rejected") {
+      if (options.reconsiderationClosed === true) return null;
       const seeker = options?.seekerName ?? "This seeker";
       return viewerIsApplicant
         ? "You can request reconsideration from the Rejected tab."

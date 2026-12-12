@@ -131,6 +131,11 @@ const GUIDE_CASES: Array<[OpenPairItem, string, string]> = [
     "Your reactivation request is pending a response from Beta.",
     "Reactivation offer is pending a response from Zed.",
   ],
+  [
+    { kind: "reconsideration", record: "application", awaitingViewer: false },
+    "Your reconsideration request is pending a decision from Beta.",
+    "Zed requested reconsideration of their rejected application. Respond to it in Review Requests.",
+  ],
 ];
 for (const [openItem, seeker, agency] of GUIDE_CASES) {
   assert(
@@ -777,6 +782,83 @@ assert(
   RECORD_REJECTED?.text ===
     "Zed has no membership with Beta. Zed can request reconsideration from the Rejected tab.",
   "recordTab: rejected combiner emits sentence plus reconsideration pointer",
+);
+
+// 12b. Rejected three-state copy (item 2): the rejected-tab pointer
+//     renders only while a request is still possible. A live appeal
+//     guides instead — the seeker card yields to its own pending
+//     narrative (echo-free), the agency card guides (only the
+//     timeline narrates it there) — and terminal closure silences
+//     the pointer for both viewers.
+const RECONSIDERATION_WAITER: OpenPairItem = { kind: "reconsideration", record: "application", awaitingViewer: false };
+const RECONSIDERATION_DECIDER: OpenPairItem = { kind: "reconsideration", record: "application", awaitingViewer: true };
+assert(
+  standingSuggestionFor(NONE, true, { agencyName: "Beta", recordTab: "rejected", reconsiderationClosed: true }) === null &&
+    standingSuggestionFor(NONE, false, { seekerName: "Zed", recordTab: "rejected", reconsiderationClosed: true }) === null &&
+    standingSuggestionFor(NONE, true, { agencyName: "Beta", recordTab: "rejected", reconsiderationClosed: false }) ===
+      "You can request reconsideration from the Rejected tab.",
+  "rejected: closed retires the pointer, open keeps it",
+);
+const RECORD_REJECTED_SEEKER = composeRecordAmbient({
+  scanned: null,
+  standing: NONE,
+  viewerIsApplicant: true,
+  agencyName: "Beta",
+  recordTab: "rejected",
+  reconsiderationClosed: false,
+});
+const RECORD_REJECTED_PENDING_SEEKER = composeRecordAmbient({
+  scanned: null,
+  standing: NONE,
+  viewerIsApplicant: true,
+  agencyName: "Beta",
+  tabContent: resolvePairAmbient({ kind: "pending-awaiting", viewerIsApplicant: true, agencyName: "Beta" }),
+  openItem: RECONSIDERATION_WAITER,
+  recordTab: "rejected",
+  yieldRoute: "reconsideration",
+  reconsiderationClosed: true,
+});
+const RECORD_REJECTED_PENDING_AGENCY = composeRecordAmbient({
+  scanned: null,
+  standing: NONE,
+  viewerIsApplicant: false,
+  agencyName: "Beta",
+  seekerName: "Zed",
+  openItem: RECONSIDERATION_DECIDER,
+  recordTab: "rejected",
+  reconsiderationClosed: true,
+});
+const RECORD_REJECTED_TERMINAL_SEEKER = composeRecordAmbient({
+  scanned: null,
+  standing: NONE,
+  viewerIsApplicant: true,
+  agencyName: "Beta",
+  tabContent: resolvePairAmbient({ kind: "terminal", viewerIsApplicant: true }),
+  recordTab: "rejected",
+  reconsiderationClosed: true,
+});
+const RECORD_REJECTED_TERMINAL_AGENCY = composeRecordAmbient({
+  scanned: null,
+  standing: NONE,
+  viewerIsApplicant: false,
+  agencyName: "Beta",
+  seekerName: "Zed",
+  tabContent: resolvePairAmbient({ kind: "terminal", viewerIsApplicant: false }),
+  recordTab: "rejected",
+  reconsiderationClosed: true,
+});
+assert(
+  RECORD_REJECTED_SEEKER?.text ===
+    "You have no membership with Beta. You can request reconsideration from the Rejected tab." &&
+    RECORD_REJECTED_PENDING_SEEKER?.text ===
+      "You have no membership with Beta. Your reconsideration request is pending a decision from Beta." &&
+    RECORD_REJECTED_PENDING_AGENCY?.text ===
+      "Zed has no membership with Beta. Zed requested reconsideration of their rejected application. Respond to it in Review Requests." &&
+    RECORD_REJECTED_TERMINAL_SEEKER?.text ===
+      "You have no membership with Beta. This application was declined after a reactivation attempt and is now closed." &&
+    RECORD_REJECTED_TERMINAL_AGENCY?.text ===
+      "Zed has no membership with Beta. This application was declined after a reactivation attempt and is now closed.",
+  "rejected: initial/pending/terminal combiner text for both viewers",
 );
 
 if (failures > 0) {

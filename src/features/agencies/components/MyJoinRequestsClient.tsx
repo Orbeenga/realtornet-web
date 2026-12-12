@@ -1942,6 +1942,19 @@ export function MyJoinRequestsClient() {
                 // from the row's pending_appeal, never ephemeral submit state,
                 // so it survives reload and discharges on resolution.
                 const hasLiveAppeal = groupRequests.some((request) => request.pending_appeal != null);
+                // Single reconsideration gate: the CTA below and the
+                // ambient's rejected-tab pointer share it, so copy and
+                // button can never disagree about whether a request
+                // is still possible. Any-row appeal liveness (not just
+                // latest): the pair guide already narrates a pending
+                // appeal wherever it sits, so the CTA must not offer
+                // a second one while any appeal pends.
+                const canReconsider =
+                  !pairActive &&
+                  !cumulative.terminal &&
+                  !hasLiveAppeal &&
+                  latestRequest != null &&
+                  latestRequest.pending_appeal == null;
                 // Rejected-tab appeal rows: real history rows (message +
                 // timestamp inline, Revoked mechanism), filtered per agency.
                 const appealRows = getRejectedAppealHistory(
@@ -1996,9 +2009,10 @@ export function MyJoinRequestsClient() {
                           historyFeed: historyQuery.data ?? [],
                         }),
                       });
+                      const reconsiderationOpen = !cumulative.terminal && latestRequest?.pending_appeal != null;
                       const tabContent = cumulative.hasReturningAppealRejection
                         ? resolvePairAmbient({ kind: "terminal", viewerIsApplicant: true })
-                        : !cumulative.terminal && latestRequest?.pending_appeal
+                        : reconsiderationOpen
                           ? resolvePairAmbient({
                               kind: "pending-awaiting",
                               viewerIsApplicant: true,
@@ -2013,6 +2027,8 @@ export function MyJoinRequestsClient() {
                         tabContent,
                         openItem: openItemForAgency(group.agencyId),
                         recordTab: "rejected",
+                        yieldRoute: reconsiderationOpen ? "reconsideration" : null,
+                        reconsiderationClosed: !canReconsider,
                       });
                       return ambientHistoryPending ? (
                         <PairAmbientSkeleton size="sm" />
@@ -2032,7 +2048,7 @@ export function MyJoinRequestsClient() {
                       emptyTitle="No rejected requests"
                       emptyDescription="You have no rejected join requests."
                     />
-                    {!pairActive && !cumulative.terminal && latestRequest && !latestRequest.pending_appeal ? (
+                    {canReconsider ? (
                       <div className="space-y-3 pt-2">
                         <Button
                           type="button" size="sm"

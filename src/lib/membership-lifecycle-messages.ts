@@ -661,7 +661,7 @@ export function splitRecordScan(resolved: {
 /* Live-route kind a scan narrates (subset of OpenPairItem kinds): set
    only where the scan text names a pending route, so the combiner can
    yield the same-kind guide instead of restating it. */
-export type PairAmbientRouteKind = "invitation" | "application" | "reactivation";
+export type PairAmbientRouteKind = "invitation" | "application" | "reactivation" | "reconsideration";
 
 export interface PairAmbientResult {
   text: string;
@@ -695,8 +695,9 @@ export function resolvePairAmbient(input: PairAmbientInput): PairAmbientResult |
     case "pending-awaiting":
       if (!input.viewerIsApplicant) return null;
       return {
-        text: `Your reconsideration request is pending a decision from ${agency}. It's with ${agency} for a decision.`,
+        text: `Your reconsideration request is pending a decision from ${agency}.`,
         tone: "caution",
+        routeKind: "reconsideration" as const,
       };
     case "reactivation": {
       if (input.stage == null || input.stage === "terminal") return null;
@@ -897,6 +898,10 @@ export function composeRecordAmbient(input: {
      route here so the same-kind guide still yields. Unset everywhere
      else; scan-carried routes take precedence. */
   yieldRoute?: PairAmbientRouteKind | null;
+  /* Reconsideration closed (Rejected cards only): flows into
+     standingSuggestionFor so the rejected-tab pointer retires when
+     the pair can no longer appeal. Unset everywhere else. */
+  reconsiderationClosed?: boolean;
 }): { text: string; tone: AmbientTextTone } | null {
   const tabText = typeof input.tabContent === "string" ? input.tabContent : (input.tabContent?.text ?? null);
   /* Same-kind yield: when the scan already narrates the pair's live
@@ -914,6 +919,7 @@ export function composeRecordAmbient(input: {
       guideYielded,
       dual: input.dualLiveRoute ?? null,
       recordTab: input.recordTab ?? null,
+      reconsiderationClosed: input.reconsiderationClosed ?? false,
     }),
     tabText,
   ].filter((part): part is string => part != null);

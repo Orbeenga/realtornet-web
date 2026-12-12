@@ -1542,6 +1542,8 @@ export function AgencyMembersClient() {
                               : null,
                             openItem: openItemForUser(group.userId),
                             recordTab: "rejected",
+                            reconsiderationClosed:
+                              cumulative.terminal || groupHasLiveAppeal || isPairActive(member?.status),
                           });
                           return ambientPendingJoinRejected ? (
                             <PairAmbientSkeleton size="xs" />

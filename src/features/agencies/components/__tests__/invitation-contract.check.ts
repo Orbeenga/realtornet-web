@@ -782,7 +782,7 @@ assert(
     kind: "pending-awaiting",
     viewerIsApplicant: true,
     agencyName: "Beta",
-  })?.text === "Your reconsideration request is pending a decision from Beta. It's with Beta for a decision.",
+  })?.text === "Your reconsideration request is pending a decision from Beta.",
   "pending-awaiting copy is verbatim",
 );
 assert(
@@ -1768,6 +1768,47 @@ assert(
     resolveOpenPairItem({ invitations: [openOffer, openInvite], joinRequests: [], downstream: [], viewerIsApplicant: true }),
   ) === JSON.stringify({ kind: "reactivation", record: "invitation", awaitingViewer: true }),
   "actionable reactivation outranks a fresh pending",
+);
+const appealedRequest = {
+  status: "rejected",
+  user_id: 5,
+  join_request_id: 7,
+  pending_appeal: { review_request_id: 11, created_at: "2026-12-01T10:00:00Z" },
+};
+const staleStampedAppeal = {
+  ...appealedRequest,
+  reactivation_requested_at: "2026-11-20T10:00:00Z",
+  reactivation_requested_by: 5,
+};
+const freshPendingRequest = { status: "pending", user_id: 5, join_request_id: 8 };
+assert(
+  JSON.stringify(resolveOpenPairItem({ invitations: [], joinRequests: [appealedRequest], downstream: [], viewerIsApplicant: true })) ===
+    JSON.stringify({ kind: "reconsideration", record: "application", awaitingViewer: false }) &&
+    JSON.stringify(resolveOpenPairItem({ invitations: [], joinRequests: [appealedRequest], downstream: [], viewerIsApplicant: false })) ===
+      JSON.stringify({ kind: "reconsideration", record: "application", awaitingViewer: true }),
+  "pending appeal surfaces as reconsideration, decider is the agency",
+);
+assert(
+  JSON.stringify(
+    resolveOpenPairItem({ invitations: [], joinRequests: [staleStampedAppeal], downstream: [], viewerIsApplicant: false }),
+  ) === JSON.stringify({ kind: "reconsideration", record: "application", awaitingViewer: true }) &&
+    JSON.stringify(
+      resolveOpenPairItem({
+        invitations: [],
+        joinRequests: [freshPendingRequest, appealedRequest],
+        downstream: [],
+        viewerIsApplicant: false,
+      }),
+    ) === JSON.stringify({ kind: "reconsideration", record: "application", awaitingViewer: true }) &&
+    JSON.stringify(
+      resolveOpenPairItem({
+        invitations: [],
+        joinRequests: [freshPendingRequest, appealedRequest],
+        downstream: [],
+        viewerIsApplicant: true,
+      }),
+    ) === JSON.stringify({ kind: "application", record: "application", awaitingViewer: true }),
+  "appeal short-circuits stale stamps; agency decider outranks fresh pending, seeker waiter yields to it",
 );
 if (failures > 0) {
   console.error(`\n${failures} assertion(s) failed`);

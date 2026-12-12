@@ -1757,6 +1757,7 @@ export function resolveDualLiveRoute(input: {
 
 export interface OpenPairRow {
   status?: string | null;
+  pending_appeal?: { review_request_id: number; created_at: string } | null;
   reactivation_requested_at?: string | null;
   reactivation_requested_by?: number | null;
   reactivation_accepted_at?: string | null;
@@ -1810,6 +1811,17 @@ export function resolveOpenPairItem(input: {
     });
   }
   for (const request of input.joinRequests) {
+    if (request.pending_appeal != null) {
+      // Reconsideration pends only with the agency; the row's own
+      // reactivation stamps (if any) belong to a closed cycle, so
+      // the appeal short-circuits them — never double-scored.
+      const awaitingViewer = !input.viewerIsApplicant;
+      scored.push({
+        item: { kind: "reconsideration", record: "application", awaitingViewer },
+        score: awaitingViewer ? 0 : 2,
+      });
+      continue;
+    }
     if (request.status === "pending") {
       scored.push({
         item: { kind: "application", record: "application", awaitingViewer: true },
