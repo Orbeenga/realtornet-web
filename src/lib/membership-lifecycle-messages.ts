@@ -239,6 +239,17 @@ export function resolveReactivatedPendingSeekerText(params: {
   return `${agency} has reactivated your expired invitation.`;
 }
 
+/* Seeker Pending description for reactivated applications (item 6):
+   the application twin of the Rule-21 invitation text — the pending
+   state restated, no cross-tab pointer (the row lives ON Pending).
+   Text derives here only. */
+export function resolveReactivatedPendingApplicationSeekerText(params: {
+  agencyName?: string | null;
+}): string {
+  const agency = params.agencyName ?? "The agency";
+  return `${agency} has reactivated your expired application.`;
+}
+
 export function resolveInvitationWithdrawnSeekerText(params: {
   agencyName?: string | null;
 }): string {
@@ -562,8 +573,9 @@ export function resolveMachineCloseReasonText(
    (or null) out. Tabs render the result in the single pair-ambient slot
    and never hardcode ambient copy or branch it inline. Tones: neutral
    for plain status, caution for awaiting-action, success for resolved.
-   (Invitation Pending rows are exempt by scope ruling: per-row context
-   beside per-row CTAs, still sourced from their shared resolvers.)
+   (In-tab Pending rows resolve here too (item 6) but render direct
+   into <PairAmbientText/> — never composed, so no standing sentence
+   or cross-tab pointer lands on an action tab.)
    (Row-level tier notices, e.g. multipath supersession marks, call
    their resolvers directly — they annotate rows, not the pair slot.) */
 export type PairAmbientKind =
@@ -571,6 +583,9 @@ export type PairAmbientKind =
   | "cooldown"
   | "terminal"
   | "pending-awaiting"
+  | "invitation-pending"
+  | "invitation-pending-reactivated"
+  | "application-pending-reactivated"
   | "reactivation"
   | "invitation-expired"
   | "invitation-withdrawn"
@@ -699,6 +714,32 @@ export function resolvePairAmbient(input: PairAmbientInput): PairAmbientResult |
         tone: "caution",
         routeKind: "reconsideration" as const,
       };
+    case "invitation-pending": {
+      // In-tab Pending rows (item 6): rendered ON the Pending tab
+      // beside their row CTAs, so no cross-tab pointer and no
+      // routeKind — direct render, never composed (action-tab purity).
+      const text = input.viewerIsApplicant
+        ? resolveInvitationPendingSeekerText({ agencyName: input.agencyName })
+        : resolveInvitationPendingAgencyText({ name: input.seekerName });
+      return { text, tone: "caution" };
+    }
+    case "invitation-pending-reactivated": {
+      // Agency arm reuses the fresh-pending text: an undecided
+      // reactivation IS a pending invitation from the agency's side.
+      const text = input.viewerIsApplicant
+        ? resolveReactivatedPendingSeekerText({ agencyName: input.agencyName })
+        : resolveInvitationPendingAgencyText({ name: input.seekerName });
+      return { text, tone: "caution" };
+    }
+    case "application-pending-reactivated": {
+      // Seeker-only (pending-awaiting precedent): no agency in-tab
+      // twin exists — the agency decides from Review Requests instead.
+      if (!input.viewerIsApplicant) return null;
+      return {
+        text: resolveReactivatedPendingApplicationSeekerText({ agencyName: input.agencyName }),
+        tone: "caution",
+      };
+    }
     case "reactivation": {
       if (input.stage == null || input.stage === "terminal") return null;
       // Actionable gates the initial arm only: its prose is

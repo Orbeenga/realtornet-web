@@ -75,9 +75,7 @@ import {
 import {
   composeRecordAmbient,
   isReactivationMarkerBlocking,
-  resolveInvitationPendingSeekerText,
   resolveJoinRequestReactivationStage,
-  resolveReactivatedPendingSeekerText,
   resolvePairAmbient,
   resolvePairAmbientForRecords,
   splitRecordScan,
@@ -190,14 +188,17 @@ function SeekerPendingExpiredSection({
   onAccept: () => void;
   onReject: () => void;
 }) {
+  const ambient = resolvePairAmbient({
+    kind: "invitation-pending-reactivated",
+    viewerIsApplicant: true,
+    agencyName: invitation.agency_name,
+  });
   return (
     <>
       <p className="text-sm text-gray-500 dark:text-gray-400">
         Reactivated {formatDate(invitation.reactivation_requested_at ?? invitation.created_at)}
       </p>
-      <p className="text-sm text-gray-500 dark:text-gray-400">
-        {resolveReactivatedPendingSeekerText({ agencyName: invitation.agency_name })}
-      </p>
+      {ambient != null ? <PairAmbientText text={ambient.text} tone={ambient.tone} size="sm" /> : null}
       <div className="flex flex-wrap gap-2">
         <Button type="button" size="sm" loading={acceptLoading} onClick={onAccept}>
           Accept
@@ -862,9 +863,16 @@ export function MyJoinRequestsClient() {
                             <p className="text-sm text-gray-500 dark:text-gray-400">
                               Invited {formatDate(invitation.created_at)}
                             </p>
-                            <p className="text-sm text-gray-500 dark:text-gray-400">
-                              {resolveInvitationPendingSeekerText({ agencyName: invitation.agency_name })}
-                            </p>
+                            {(() => {
+                              const ambient = resolvePairAmbient({
+                                kind: "invitation-pending",
+                                viewerIsApplicant: true,
+                                agencyName: invitation.agency_name,
+                              });
+                              return ambient != null ? (
+                                <PairAmbientText text={ambient.text} tone={ambient.tone} size="sm" />
+                              ) : null;
+                            })()}
                             <div className="flex flex-wrap gap-2">
                               <Button
                                 type="button"
@@ -1786,6 +1794,14 @@ export function MyJoinRequestsClient() {
             ) : (
               requests.filter(r => r.status === "pending").map((request) => {
                 const reactivationStage = resolveJoinRequestReactivationStage(request, user?.user_id ?? null, true);
+                const reactivatedAmbient =
+                  reactivationStage === "agency_accepted"
+                    ? resolvePairAmbient({
+                        kind: "application-pending-reactivated",
+                        viewerIsApplicant: true,
+                        agencyName: request.agency_name,
+                      })
+                    : null;
                 return (
                 <Card key={request.join_request_id}>
                   <CardBody className="space-y-4">
@@ -1809,8 +1825,8 @@ export function MyJoinRequestsClient() {
                         <p className="mt-1 text-gray-600 dark:text-gray-400 whitespace-pre-wrap">{request.portfolio_details}</p>
                       </div>
                     ) : null}
-                    {reactivationStage === "agency_accepted" ? (
-                      <PairAmbientText text="Request is pending. Find it in the Pending tab." tone="caution" size="sm" />
+                    {reactivatedAmbient != null ? (
+                      <PairAmbientText text={reactivatedAmbient.text} tone={reactivatedAmbient.tone} size="sm" />
                     ) : null}
                     <div className="pt-2">
                       <Button

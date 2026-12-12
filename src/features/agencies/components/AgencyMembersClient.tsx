@@ -59,7 +59,6 @@ import { declineRequestKind, emptyGate1Context, pendingExistsMessage } from "@/l
 import {
   hasExpiredHistory,
   isReactivationMarkerBlocking,
-  resolveInvitationPendingAgencyText,
   resolveInviteeName,
   resolveJoinRequestReactivationStage,
   composeRecordAmbient,
@@ -2333,9 +2332,16 @@ export function AgencyMembersClient() {
                       {group.invitations.map((invitation) => (
                         <div key={invitation.invitation_id} className="mt-3 space-y-2">
                           <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">Sent {formatDate(invitation.created_at)}</p>
-                          <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">
-                            {resolveInvitationPendingAgencyText({ name: resolveInviteeName(invitation) })}
-                          </p>
+                          {(() => {
+                            const ambient = resolvePairAmbient({
+                              kind: "invitation-pending",
+                              viewerIsApplicant: false,
+                              seekerName: resolveInviteeName(invitation),
+                            });
+                            return ambient != null ? (
+                              <PairAmbientText text={ambient.text} tone={ambient.tone} size="xs" />
+                            ) : null;
+                          })()}
                           <div className="mt-2">
                             <Button
                               type="button"

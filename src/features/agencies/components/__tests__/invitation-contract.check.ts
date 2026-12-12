@@ -126,9 +126,30 @@ const pendingSectionSource = readFileSync(
   "utf8",
 );
 assert(
-  pendingSectionSource.includes("resolveReactivatedPendingSeekerText({ agencyName: invitation.agency_name })") &&
+  pendingSectionSource.includes('kind: "invitation-pending-reactivated"') &&
     !pendingSectionSource.includes("Reactivation requested\n"),
   "seeker Pending expired section renders the pending description, never the history label",
+);
+// Item 6: in-tab Pending rows resolve through the dispatcher — same
+// contract primitives, caution tone, no route (direct render into
+// <PairAmbientText/>, never composed: action-tab purity).
+assert(
+  resolvePairAmbient({ kind: "invitation-pending", viewerIsApplicant: true, agencyName: "Beta" })?.text ===
+    "Beta has invited you to join their agency." &&
+    resolvePairAmbient({ kind: "invitation-pending", viewerIsApplicant: true, agencyName: "Beta" })?.tone === "caution" &&
+    resolvePairAmbient({ kind: "invitation-pending", viewerIsApplicant: false, seekerName: "Zed" })?.text ===
+      "Invitation is pending a response from Zed." &&
+    resolvePairAmbient({ kind: "invitation-pending", viewerIsApplicant: false, seekerName: "Zed" })?.routeKind === undefined &&
+    resolvePairAmbient({ kind: "invitation-pending-reactivated", viewerIsApplicant: true, agencyName: "Beta" })?.text ===
+      "Beta has reactivated your expired invitation." &&
+    resolvePairAmbient({ kind: "invitation-pending-reactivated", viewerIsApplicant: false, seekerName: "Zed" })?.text ===
+      "Invitation is pending a response from Zed." &&
+    resolvePairAmbient({ kind: "application-pending-reactivated", viewerIsApplicant: true, agencyName: "Beta" })?.text ===
+      "Beta has reactivated your expired application." &&
+    resolvePairAmbient({ kind: "application-pending-reactivated", viewerIsApplicant: true, agencyName: "Beta" })?.tone ===
+      "caution" &&
+    resolvePairAmbient({ kind: "application-pending-reactivated", viewerIsApplicant: false, agencyName: "Beta" }) === null,
+  "in-tab pending kinds resolve contract text with caution, application reactivation is seeker-only",
 );
 
 // 2. Withdrawn seeker ambient, verbatim.
