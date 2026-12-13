@@ -40,6 +40,7 @@ import {
   type MembershipTimelineEntryWithResolution,
 } from "./membershipHistory";
 import type { MembershipTimelineEntry } from "@/types";
+import { formatRoleLabel } from "@/lib/role-labels";
 
 interface MembershipTimelineProps {
   history?: MembershipTimelineEntry[];
@@ -455,8 +456,8 @@ export function TimelineHeader({
       status/event-count row, before Last seen. */
   qualifiers?: string[];
   /** Optional entity link for the name (agency page, public agent
-      profile). Person names without one fall back to a mailto link when
-      the header carries an email, else plain text. */
+      profile). Person names without one render plain text — contact
+      actions live on the email/phone lines, never on the name. */
   href?: string;
   /** Card (compact member headers) or hero (page-title identity block:
       larger avatar, h1 name — public profile scale, same slots). */
@@ -467,12 +468,13 @@ export function TimelineHeader({
       false/undefined, so existing headers without it are untouched. */
   dormant?: boolean;
 }) {
-  // Mailto fallback: email is strictly the address (phone rides its
-  // own slot), so the whole trimmed line is the target. Agency names
-  // never mailto (no agency email concept).
-  const mailtoTarget = entity === "person" && !href && email ? email.trim() : undefined;
-  const mailtoHref =
-    mailtoTarget != null && mailtoTarget.includes("@") ? `mailto:${mailtoTarget}` : undefined;
+  // Contact actions (industry convention): the email line opens the
+  // mailer, the phone line opens the dialer. Both stay platform grey
+  // with an underline on hover — never blue links. The name links to
+  // the public profile when one resolves, else plain text.
+  const emailHref =
+    entity === "person" && email?.includes("@") ? `mailto:${email.trim()}` : undefined;
+  const telHref = entity === "person" && phone ? `tel:${phone.replace(/\s+/g, "")}` : undefined;
   /* CANONICAL SEPARATION (two distinct items, deliberately not merged):
      1. ENTITY HEADER  — name/role|verified, email, membership status,
         event count, qualifiers, last seen. Describes WHO the record is.
@@ -510,16 +512,12 @@ export function TimelineHeader({
               <Link href={href} className="font-medium text-gray-900 hover:underline dark:text-white">
                 {name}
               </Link>
-            ) : mailtoHref ? (
-              <a href={mailtoHref} className="font-medium text-gray-900 hover:underline dark:text-white">
-                {name}
-              </a>
             ) : (
               <span className="font-medium text-gray-900 dark:text-white">{name}</span>
             )}
             {entity === "person" && personVerified ? <Badge>Verified</Badge> : null}
             {entity === "person" && role ? (
-              <span className="text-xs lowercase text-primary ">{role}</span>
+              <span className="text-xs lowercase text-primary ">{formatRoleLabel(role)}</span>
             ) : null}
             {entity === "agency" && verified !== undefined ? (
               <span className={`text-xs ${verified ? "text-green-700 dark:text-green-300" : "text-red-700 dark:text-red-300"}`}>
@@ -529,10 +527,22 @@ export function TimelineHeader({
           </div>
         </div>
         {entity === "person" && email ? (
-          <div className="truncate text-xs text-gray-500 dark:text-gray-400">{email}</div>
+          emailHref ? (
+            <a href={emailHref} className="block truncate text-xs text-gray-500 hover:underline dark:text-gray-400">
+              {email}
+            </a>
+          ) : (
+            <div className="truncate text-xs text-gray-500 dark:text-gray-400">{email}</div>
+          )
         ) : null}
         {entity === "person" && phone ? (
-          <div className="truncate text-xs text-gray-500 dark:text-gray-400">{phone}</div>
+          telHref ? (
+            <a href={telHref} className="block truncate text-xs text-gray-500 hover:underline dark:text-gray-400">
+              {phone}
+            </a>
+          ) : (
+            <div className="truncate text-xs text-gray-500 dark:text-gray-400">{phone}</div>
+          )
         ) : null}
         <div className="flex flex-wrap items-center gap-x-2 text-xs text-gray-400">
           {/* U-019 contract: the status qualifier slot exists on person-entity

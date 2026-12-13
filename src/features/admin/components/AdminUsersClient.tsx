@@ -11,6 +11,7 @@ import {
   LoadingState,
   Skeleton,
 } from "@/components";
+import { formatRoleLabel } from "@/lib/role-labels";
 import {
   Dialog,
   DialogClose,
@@ -54,13 +55,6 @@ function getRoleBadgeVariant(role: UserProfile["user_role"]) {
   if (role === "agent") return "default";
   if (role === "agency_owner") return "warning";
   return "outline";
-}
-
-function formatRoleLabel(role: UserProfile["user_role"]) {
-  if (role === "agent") return "Agent";
-  if (role === "agency_owner") return "Agency Owner";
-  if (role === "admin") return "Admin";
-  return "Seeker";
 }
 
 function getActivityState(user: UserProfile): { label: string; variant: "success" | "warning" | "outline" } {

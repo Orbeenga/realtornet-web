@@ -4,6 +4,7 @@ import { useCallback, useMemo, useState } from "react";
 import { Button, Skeleton } from "@/components";
 import { useEditReply, useReplies, useReplyToInquiry } from "@/features/inquiries/hooks";
 import type { InquiryReplyResponse } from "@/types";
+import { formatRoleLabel } from "@/lib/role-labels";
 
 function formatDate(value: string) {
   return new Intl.DateTimeFormat("en-NG", {
@@ -15,13 +16,6 @@ function formatDate(value: string) {
 function truncateQuote(value: string, maxLength = 60): string {
   if (value.length <= maxLength) return value;
   return `${value.slice(0, maxLength).trimEnd()}…`;
-}
-
-function formatRoleLabel(role: string): string {
-  if (role === "agency_owner") return "Agency Owner";
-  if (role === "agent") return "Agent";
-  if (role === "admin") return "Admin";
-  return "Seeker";
 }
 
 function QuotedPreview({ reply, onClear }: { reply: InquiryReplyResponse; onClear: () => void }) {
