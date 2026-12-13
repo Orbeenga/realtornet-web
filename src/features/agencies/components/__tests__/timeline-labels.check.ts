@@ -8,8 +8,10 @@
  * closures render Invitation/Application/Appeal/Review/Rejoin/Membership auto-closed;
  * reactivation rows
  * qualify by artifact outside parent tabs (Invitation vs Application
- * reactivation requested/accepted/rejected, Invitation vs Application
- * reactivated) and render bare under a scope; legacy machine reasons
+ * reactivation offered/requested/accepted/rejected, Invitation vs
+ * Application reactivated) and render bare under a scope; offered
+ * vs requested follows the row's author_role (agency offers, everyone
+ * else requests); legacy machine reasons
  * never render as messages. All other shapes keep canonical labels.
  *
  * Run: pnpm exec tsx src/features/agencies/components/__tests__/timeline-labels.check.ts
@@ -26,6 +28,7 @@ import {
   resolveApprovalOrigin,
 } from "../membershipHistory";
 import { isLegacyMachineReason } from "@/lib/membership-lifecycle-messages";
+import { offerEventFor } from "@/lib/request-qualifier-vocabulary";
 import type { MembershipTimelineEntry } from "@/types";
 
 let failures = 0;
@@ -251,6 +254,29 @@ assert(
   "request with invitation context renders Invitation reactivation requested",
 );
 assert(
+  offerEventFor("expired-application") === "Application reactivation offered" &&
+    offerEventFor("expired-invitation") === "Invitation reactivation offered",
+  "offered events compose qualifier plus offered",
+);
+assert(
+  resolveTimelineLabel(
+    entry({ source_type: "audit_event", action: "reactivation_requested", invitation_id: 9, author_role: "agency" }),
+  ) === "Invitation reactivation offered",
+  "agency-authored invitation row renders Invitation reactivation offered",
+);
+assert(
+  resolveTimelineLabel(
+    entry({ source_type: "audit_event", action: "reactivation_requested", author_role: "agency" }),
+  ) === "Application reactivation offered",
+  "agency-authored application row renders Application reactivation offered",
+);
+assert(
+  resolveTimelineLabel(
+    entry({ source_type: "audit_event", action: "reactivation_requested", invitation_id: 9, author_role: "seeker" }),
+  ) === "Invitation reactivation requested",
+  "seeker-authored row keeps Invitation reactivation requested",
+);
+assert(
   resolveTimelineLabel(entry({ source_type: "audit_event", action: "reactivation_accepted" })) ===
     "Application reactivation accepted",
   "accept row without invitation context renders Application reactivation accepted",
@@ -429,6 +455,20 @@ assert(
   resolveTimelineLabel(entry({ source_type: "audit_event", action: "reactivation_requested" }), "application") ===
     "Reactivation requested",
   "scoped application request renders bare",
+);
+assert(
+  resolveTimelineLabel(
+    entry({ source_type: "audit_event", action: "reactivation_requested", invitation_id: 9, author_role: "agency" }),
+    "invitation",
+  ) === "Reactivation offered",
+  "scoped agency-authored invitation renders bare Reactivation offered",
+);
+assert(
+  resolveTimelineLabel(
+    entry({ source_type: "audit_event", action: "reactivation_requested", author_role: "agency" }),
+    "application",
+  ) === "Reactivation offered",
+  "scoped agency-authored application renders bare Reactivation offered",
 );
 assert(
   resolveTimelineLabel(entry({ source_type: "audit_event", action: "reactivation_accepted", invitation_id: 9 }), "invitation") ===

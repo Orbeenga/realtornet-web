@@ -52,6 +52,13 @@ export function qualifierFor(origin: RequestOrigin): string {
   return REQUEST_QUALIFIERS[origin].qualifier;
 }
 
+/** "{Qualifier} offered" — agency-initiated reactivation events (the
+    locked offer/request rule: the agency offers, the seeker requests).
+    Only expired origins ever offer. */
+export function offerEventFor(origin: "expired-application" | "expired-invitation"): string {
+  return `${REQUEST_QUALIFIERS[origin].qualifier} offered`;
+}
+
 /** "{Qualifier} {requested|expressed|submitted}" — queue narrative events. */
 export function requestEventFor(origin: RequestOrigin): string {
   const entry = REQUEST_QUALIFIERS[origin];

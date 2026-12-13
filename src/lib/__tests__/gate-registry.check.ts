@@ -647,7 +647,7 @@ assert(
 );
 assert(
   stepBody(GATE_REGISTRY.invitation_reactivation_accept) ===
-    "Accept the reactivation request from {agency}?",
+    "Accept the reactivation offer from {agency}?",
   "copy: invitation reactivation accept body verbatim",
 );
 assert(
@@ -1085,6 +1085,10 @@ assert(
     "You already have a pending application with Acme.",
   "stale-view: migrated apply maps the duplicate to its Gate-1 toast",
 );
+assert(
+  pendingDuplicateNounForKind("reactivation") === "reactivation",
+  "stale-view: the kind-only reactivation noun stays neutral (no initiator on the kind)",
+);
 
 /* Invitation Gate-1 same-kind check (target-only; the UI hides the button
    once requested, so this path is spec-covered, not browser-covered). */
@@ -1110,7 +1114,25 @@ assert(
       ...base,
       invitations: [{ status: "expired", reactivation_requested_at: "2026-11-19T00:00:00Z" }],
     }) === "You already have a pending reactivation request with Acme.",
-    "Gate 1: requested invitation blocks with reactivation toast",
+    "Gate 1: legacy invitation without requested_by reads request",
+  );
+  assert(
+    runGate1Checks(spec, {
+      ...base,
+      invitations: [
+        { status: "expired", reactivation_requested_at: "2026-11-19T00:00:00Z", reactivation_requested_by: 99 },
+      ],
+    }) === "You already have a pending reactivation offer with Acme.",
+    "Gate 1: agency-initiated invitation names the artifact an offer",
+  );
+  assert(
+    runGate1Checks(spec, {
+      ...base,
+      invitations: [
+        { status: "expired", reactivation_requested_at: "2026-11-19T00:00:00Z", reactivation_requested_by: 1 },
+      ],
+    }) === "You already have a pending reactivation request with Acme.",
+    "Gate 1: seeker-initiated invitation names the artifact a request",
   );
   assert(
     runGate1Checks(spec, {

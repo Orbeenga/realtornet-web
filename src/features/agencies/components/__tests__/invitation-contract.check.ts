@@ -224,6 +224,17 @@ assert(
   )[2]?.author_role === "agency",
   "agency request attributes the agency",
 );
+assert(
+  resolveInvitationColumnTimeline(
+    invitation({
+      invitation_id: 7,
+      status: "expired",
+      reactivation_requested_at: "2026-11-05T10:00:00Z",
+      invited_user_id: 7,
+    }),
+  )[2]?.author_role === "seeker",
+  "unstamped rows fall back to seeker (historic request rendering, never a guessed offer)",
+);
 
 // 4. Decision results: only terminal interest-path outcomes pass —
 //    column rows carry the lifecycle, so feed lifecycle rows stay out.
@@ -318,7 +329,7 @@ assert(
 );
 assert(
   resolveInvitationExpiredAgencyText({ name: "Invitee" }) ===
-    "Invitation to Invitee has expired. Request them to reactivate it.",
+    "Invitation to Invitee has expired. You can offer reactivation.",
   "expired initial agency ambient is verbatim",
 );
 assert(
@@ -333,7 +344,7 @@ assert(
 );
 assert(
   resolveInvitationExpiredOfferedSeekerText({ agencyName: "Apine Real Estate" }) ===
-    "Apine Real Estate has requested to reactivate your expired invitation. Respond to it in Pending.",
+    "Apine Real Estate has offered to reactivate your expired invitation. Respond to it in Pending.",
   "expired offered seeker ambient is verbatim",
 );
 assert(
@@ -878,7 +889,7 @@ assert(
     viewerIsApplicant: true,
     stage: "agency_requested",
     agencyName: "Beta",
-  })?.text === "Beta has requested to reactivate your expired application.",
+  })?.text === "Beta has offered to reactivate your expired application.",
   "seeker offered reactivation copy is verbatim",
 );
 assert(
@@ -953,7 +964,7 @@ assert(
     viewerIsApplicant: true,
     stage: "agency_requested",
     agencyName: "Beta",
-  })?.text === "Beta has requested to reactivate your expired application." &&
+  })?.text === "Beta has offered to reactivate your expired application." &&
     resolvePairAmbient({
       kind: "reactivation",
       viewerIsApplicant: false,
@@ -1037,7 +1048,7 @@ const fallbackRows: PairAmbientInput[] = [
 const fallbackResolved = resolvePairAmbientForRecords(fallbackRows, (input) => input);
 assert(
   fallbackResolved?.ambient.text ===
-    "Application from Zed has expired. Request them to reactivate the application." &&
+    "Application from Zed has expired. You can offer reactivation." &&
     fallbackResolved?.row.stage === "initial",
   "fallback resolves the newest actionable row with its ambient",
 );
@@ -1101,10 +1112,10 @@ assert(
 assert(
   pendingDuplicateNounForKind("join_request") === "application" &&
     pendingDuplicateNounForKind("review_request") === "reconsideration" &&
-    pendingDuplicateNounForKind("reactivation") === "reactivation request" &&
+    pendingDuplicateNounForKind("reactivation") === "reactivation" &&
     pendingDuplicateNounForKind("invitation") === "invitation" &&
     pendingDuplicateNounForKind("nope") === null,
-  "pending kinds map straight to nouns (no second classifier)",
+  "pending kinds map straight to nouns (no second classifier; reactivation stays neutral)",
 );
 
 // 22. Post-anchor downstream selector (resolve rule, U-030 mechanics):
