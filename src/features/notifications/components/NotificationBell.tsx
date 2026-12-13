@@ -13,25 +13,18 @@ import {
   useNotificationList,
   useMarkNotificationRead,
   useMarkAllNotificationsRead,
+  resolveNotificationLink,
   timeAgo,
   type NotificationItem,
 } from "@/features/notifications/hooks/useNotifications";
 
-function notificationLink(item: NotificationItem): string {
-  if (item.event_type === "member_nudge") {
-    return "/account/join-requests";
-  }
-  if (item.listing_id) {
-    return `/account/properties`;
-  }
-  return "/account/properties";
-}
-
 function NotificationRow({
   item,
+  viewerRole,
   onRead,
 }: {
   item: NotificationItem;
+  viewerRole: string | null | undefined;
   onRead: (id: number) => void;
 }) {
   const router = useRouter();
@@ -40,7 +33,7 @@ function NotificationRow({
     if (!item.is_read) {
       onRead(item.notification_id);
     }
-    router.push(notificationLink(item));
+    router.push(resolveNotificationLink(item, viewerRole));
   };
 
   return (
@@ -121,6 +114,7 @@ export function NotificationBell() {
               <NotificationRow
                 key={item.notification_id}
                 item={item}
+                viewerRole={user?.user_role}
                 onRead={handleMarkRead}
               />
             ))

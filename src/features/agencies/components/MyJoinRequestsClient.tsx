@@ -1,9 +1,9 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Badge, Button, Card, CardBody, EmptyState, ErrorState, LoadingState } from "@/components";
-import { normalizeAppRole } from "@/features/auth/navigation";
+import { normalizeAppRole, parseDeepLinkTabs } from "@/features/auth/navigation";
 import { useGatedAction } from "@/hooks/useGatedAction";
 import { emptyGate1Context, pendingExistsMessage, type GateFieldValues } from "@/lib/gate-registry";
 import { useAuth } from "@/features/auth/AuthContext";
@@ -89,6 +89,17 @@ function formatDate(value: string) {
 }
 
 type MyAgenciesTab = "agencies" | "requests" | "invitations" | "memberships";
+
+/* Runtime tab/sub id lists for the ?tab=/&sub= deep-link reader (the
+   unions above are types, erased at runtime — these mirror them;
+   tab-id-drift §4 pins the mirror). */
+const MY_AGENCIES_TABS = ["agencies", "requests", "invitations", "memberships"] as const;
+const SEEKER_SUB_TABS = {
+  invitations: ["pending", "accepted", "rejected", "expired", "withdrawn"],
+  requests: ["pending", "approved", "rejected", "expired", "cancelled"],
+  memberships: ["active", "suspended", "left", "revoked", "blocked", "inactive", "history"],
+} as const;
+type SeekerSubTab<T extends keyof typeof SEEKER_SUB_TABS> = (typeof SEEKER_SUB_TABS)[T][number];
 
 const COOLDOWN_WINDOW_DAYS = 30;
 const COOLDOWN_LIMIT = 3;
@@ -223,6 +234,27 @@ export function MyJoinRequestsClient() {
   const [requestSubTab, setRequestSubTab] = useState<"pending" | "approved" | "rejected" | "expired" | "cancelled">("pending");
   const [invitationSubTab, setInvitationSubTab] = useState<"pending" | "accepted" | "rejected" | "expired" | "withdrawn">("pending");
   const [activeTab, setActiveTab] = useState<MyAgenciesTab>("memberships");
+  /* Notification deep links (?tab=/&sub=): applied once on mount from
+     the URL query. Mount effect (not render-time): no Suspense
+     boundary wraps this page, and window.location keeps SSR and first
+     client render identical (both default; the effect lands after
+     hydration, so no mismatch and no navigation loop). The set-state
+     below is a mount-once external sync (URL → state), idempotent
+     with empty deps — no cascade by construction. */
+  useEffect(() => {
+    const deep = parseDeepLinkTabs(
+      window.location.search,
+      MY_AGENCIES_TABS,
+      (tab) => SEEKER_SUB_TABS[tab as keyof typeof SEEKER_SUB_TABS],
+    );
+    if (deep === null) return;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- mount-once URL sync, see above
+    setActiveTab(deep.tab as MyAgenciesTab);
+    if (deep.sub === null) return;
+    if (deep.tab === "invitations") setInvitationSubTab(deep.sub as SeekerSubTab<"invitations">);
+    else if (deep.tab === "requests") setRequestSubTab(deep.sub as SeekerSubTab<"requests">);
+    else if (deep.tab === "memberships") setMembershipSubTab(deep.sub as SeekerSubTab<"memberships">);
+  }, []);
   /* Gate inputs come from the reactive auth context, never from imperative
      localStorage reads taken at render scope (FE-002). A one-shot
      `getStoredToken()` / `getStoredJwtRole()` pair evaluated here describes the

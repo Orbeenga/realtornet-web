@@ -11,6 +11,7 @@
  */
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { parseDeepLinkTabs } from "@/features/auth/navigation";
 
 let failures = 0;
 function assert(condition: boolean, message: string) {
@@ -231,6 +232,95 @@ assertArrayOrder(
     "history",
   ],
   "agency main tabs read Join requests, Invitations, Review requests, roster, Inactive, Suspended, Revoked, Left, Unblocked, Blocked, history",
+);
+
+// 4. Deep-link readers (?tab=/&sub=): the parser resolves valid pairs,
+//    rejects unknown tabs, and keeps the tab on unknown subs; the
+//    runtime id lists mirror the unions above (§1 markers); both
+//    clients invoke the parser on mount.
+const TABS = ["agencies", "requests"];
+const SUBS = (tab: string) => (tab === "requests" ? ["pending", "expired"] : undefined);
+assert(
+  JSON.stringify(parseDeepLinkTabs("?tab=requests&sub=expired", TABS, SUBS)) ===
+    JSON.stringify({ tab: "requests", sub: "expired" }),
+  "parser resolves a valid tab+sub pair",
+);
+assert(
+  parseDeepLinkTabs("?tab=nope&sub=expired", TABS, SUBS) === null &&
+    parseDeepLinkTabs("?sub=expired", TABS, SUBS) === null &&
+    parseDeepLinkTabs("", TABS, SUBS) === null,
+  "parser rejects unknown or missing tabs",
+);
+assert(
+  JSON.stringify(parseDeepLinkTabs("?tab=requests&sub=nope", TABS, SUBS)) ===
+    JSON.stringify({ tab: "requests", sub: null }) &&
+    JSON.stringify(parseDeepLinkTabs("?tab=requests", TABS, SUBS)) ===
+      JSON.stringify({ tab: "requests", sub: null }) &&
+    JSON.stringify(parseDeepLinkTabs("?tab=agencies&sub=expired", TABS, SUBS)) ===
+      JSON.stringify({ tab: "agencies", sub: null }),
+  "parser keeps the tab on unknown, missing, or tab-less subs",
+);
+function parseStringList(source: string, marker: RegExp): string[] {
+  const m = source.match(marker);
+  if (!m || m[1] == null) return [];
+  return m[1]
+    .split(",")
+    .map((arm) => arm.trim().replace(/^"|"$/g, ""))
+    .filter((arm) => arm.length > 0);
+}
+const seekerTabIds = parseStringList(seekerSource, /const MY_AGENCIES_TABS = \[([^\]]+)\]/);
+assert(
+  sameSet(seekerTabIds, parseUnion(seekerSource, /type MyAgenciesTab = ([^;]+);/)),
+  "seeker runtime tab list mirrors MyAgenciesTab",
+);
+const MIRRORS: Array<{ source: string; list: RegExp; union: RegExp; name: string }> = [
+  {
+    source: seekerSource,
+    list: /const SEEKER_SUB_TABS = \{[\s\S]*?invitations: \[([^\]]+)\]/,
+    union: /invitationSubTab, setInvitationSubTab\] = useState<([^>]+)>\("pending"\)/,
+    name: "seeker invitation subs",
+  },
+  {
+    source: seekerSource,
+    list: /const SEEKER_SUB_TABS = \{[\s\S]*?requests: \[([^\]]+)\]/,
+    union: /requestSubTab, setRequestSubTab\] = useState<([^>]+)>\("pending"\)/,
+    name: "seeker request subs",
+  },
+  {
+    source: seekerSource,
+    list: /const SEEKER_SUB_TABS = \{[\s\S]*?memberships: \[([^\]]+)\]/,
+    union: /membershipSubTab, setMembershipSubTab\] = useState<([^>]+)>/,
+    name: "seeker membership subs",
+  },
+  {
+    source: agencySource,
+    list: /const AGENCY_SUB_TABS = \{[\s\S]*?invitations: \[([^\]]+)\]/,
+    union: /invitationSubTab, setInvitationSubTab\] = useState<([^>]+)>\("pending"\)/,
+    name: "agency invitation subs",
+  },
+  {
+    source: agencySource,
+    list: /const AGENCY_SUB_TABS = \{[\s\S]*?joinRequests: \[([^\]]+)\]/,
+    union: /requestSubTab, setRequestSubTab\] = useState<([^>]+)>\("pending"\)/,
+    name: "agency request subs",
+  },
+];
+for (const { source, list, union, name } of MIRRORS) {
+  const runtime = parseStringList(source, list);
+  const arms = parseUnion(source, union);
+  assert(
+    runtime.length > 0 && arms.length > 0 && sameSet(runtime, arms),
+    `${name} runtime list mirrors its useState union`,
+  );
+}
+assert(
+  seekerSource.indexOf("const deep = parseDeepLinkTabs(") !== -1 &&
+    seekerSource.indexOf("window.location.search") >
+      seekerSource.indexOf("const deep = parseDeepLinkTabs(") &&
+    agencySource.indexOf("const deep = parseDeepLinkTabs(") !== -1 &&
+    agencySource.indexOf("window.location.search") >
+      agencySource.indexOf("const deep = parseDeepLinkTabs("),
+  "both clients invoke the deep-link parser on mount",
 );
 
 if (failures > 0) {

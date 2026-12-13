@@ -103,3 +103,83 @@ function timeAgo(dateString: string): string {
 }
 
 export { timeAgo };
+
+/* Notification deep-link resolution lives HERE ONLY (one table). Every
+   membership/invitation event_type maps to the page + tab (+ sub-tab)
+   hosting the event, per viewer side: several types are shared across
+   directions (e.g. reactivation_requested means "seeker asked" to an
+   owner but "agency offered" to a seeker), so the viewer role picks the
+   side — agency owners land on the agency surface, everyone else on
+   the seeker surface. Listing/inquiry rows keep the listing arm;
+   unknown types without a listing keep the legacy properties default
+   (status quo — never invent a membership route for an unknown type).
+   The ?tab=/&sub= params are consumed by the clients' mount deep-link
+   readers (invalid values fall back to defaults there). */
+const SEEKER_HOME = "/account/join-requests";
+const AGENCY_HOME = "/account/agency/members";
+
+const MEMBERSHIP_NOTIFICATION_LINKS: Record<string, { owner: string; seeker: string }> = {
+  member_nudge: { owner: SEEKER_HOME, seeker: SEEKER_HOME },
+  reactivation_requested: {
+    owner: `${AGENCY_HOME}?tab=reviewRequests`,
+    seeker: `${SEEKER_HOME}?tab=requests&sub=expired`,
+  },
+  reactivation_offered: {
+    owner: `${AGENCY_HOME}?tab=invitations&sub=expired`,
+    seeker: `${SEEKER_HOME}?tab=invitations&sub=expired`,
+  },
+  invitation_reactivation_accepted: {
+    owner: `${AGENCY_HOME}?tab=invitations&sub=accepted`,
+    seeker: `${SEEKER_HOME}?tab=invitations&sub=accepted`,
+  },
+  invitation_reactivation_declined: {
+    owner: `${AGENCY_HOME}?tab=invitations&sub=expired`,
+    seeker: `${SEEKER_HOME}?tab=invitations&sub=expired`,
+  },
+  invitation_interest_accepted: {
+    owner: `${AGENCY_HOME}?tab=invitations&sub=accepted`,
+    seeker: `${SEEKER_HOME}?tab=invitations&sub=accepted`,
+  },
+  invitation_interest_declined: {
+    owner: `${AGENCY_HOME}?tab=invitations&sub=withdrawn`,
+    seeker: `${SEEKER_HOME}?tab=invitations&sub=withdrawn`,
+  },
+  reactivation_accepted: {
+    owner: `${AGENCY_HOME}?tab=joinRequests&sub=pending`,
+    seeker: `${SEEKER_HOME}?tab=requests&sub=pending`,
+  },
+  reactivation_rejected: {
+    owner: `${AGENCY_HOME}?tab=joinRequests&sub=expired`,
+    seeker: `${SEEKER_HOME}?tab=requests&sub=expired`,
+  },
+  join_request_reapply: {
+    owner: `${AGENCY_HOME}?tab=joinRequests&sub=pending`,
+    seeker: `${SEEKER_HOME}?tab=requests&sub=pending`,
+  },
+  join_request_cancelled: {
+    owner: `${AGENCY_HOME}?tab=joinRequests&sub=cancelled`,
+    seeker: `${SEEKER_HOME}?tab=requests&sub=cancelled`,
+  },
+  invitation_expired: {
+    owner: `${AGENCY_HOME}?tab=invitations&sub=expired`,
+    seeker: `${SEEKER_HOME}?tab=invitations&sub=expired`,
+  },
+  join_request_expired: {
+    owner: `${AGENCY_HOME}?tab=joinRequests&sub=expired`,
+    seeker: `${SEEKER_HOME}?tab=requests&sub=expired`,
+  },
+};
+
+export function resolveNotificationLink(
+  item: Pick<NotificationItem, "event_type" | "listing_id">,
+  viewerRole: string | null | undefined,
+): string {
+  const row = MEMBERSHIP_NOTIFICATION_LINKS[item.event_type];
+  if (row !== undefined) {
+    return viewerRole === "agency_owner" ? row.owner : row.seeker;
+  }
+  if (item.listing_id) {
+    return `/account/properties`;
+  }
+  return "/account/properties";
+}
