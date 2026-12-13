@@ -1,9 +1,9 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Badge, Button, Card, CardBody, EmptyState, ErrorState, LoadingState } from "@/components";
-import { normalizeAppRole } from "@/features/auth/navigation";
+import { normalizeAppRole, parseDeepLinkTabs } from "@/features/auth/navigation";
 import { useGatedAction } from "@/hooks/useGatedAction";
 import { emptyGate1Context, pendingExistsMessage, type GateFieldValues } from "@/lib/gate-registry";
 import { useAuth } from "@/features/auth/AuthContext";
@@ -49,6 +49,7 @@ import {
   resolveOpenPairItem,
   resolvePairWinScan,
   resolveRowAmbientResolution,
+  selectInvitationHistoryExtras,
   type ApprovalOriginRow,
   type ReactivationInvitationRef,
 } from "./membershipHistory";
@@ -88,7 +89,18 @@ function formatDate(value: string) {
   }).format(new Date(value));
 }
 
-type MyAgenciesTab = "agencies" | "invitations" | "memberships" | "requests";
+type MyAgenciesTab = "agencies" | "requests" | "invitations" | "memberships";
+
+/* Runtime tab/sub id lists for the ?tab=/&sub= deep-link reader (the
+   unions above are types, erased at runtime — these mirror them;
+   tab-id-drift §4 pins the mirror). */
+const MY_AGENCIES_TABS = ["agencies", "requests", "invitations", "memberships"] as const;
+const SEEKER_SUB_TABS = {
+  invitations: ["pending", "accepted", "rejected", "expired", "withdrawn"],
+  requests: ["pending", "approved", "rejected", "expired", "cancelled"],
+  memberships: ["active", "suspended", "left", "revoked", "blocked", "inactive", "history"],
+} as const;
+type SeekerSubTab<T extends keyof typeof SEEKER_SUB_TABS> = (typeof SEEKER_SUB_TABS)[T][number];
 
 const COOLDOWN_WINDOW_DAYS = 30;
 const COOLDOWN_LIMIT = 3;
@@ -223,6 +235,27 @@ export function MyJoinRequestsClient() {
   const [requestSubTab, setRequestSubTab] = useState<"pending" | "approved" | "rejected" | "expired" | "cancelled">("pending");
   const [invitationSubTab, setInvitationSubTab] = useState<"pending" | "accepted" | "rejected" | "expired" | "withdrawn">("pending");
   const [activeTab, setActiveTab] = useState<MyAgenciesTab>("memberships");
+  /* Notification deep links (?tab=/&sub=): applied once on mount from
+     the URL query. Mount effect (not render-time): no Suspense
+     boundary wraps this page, and window.location keeps SSR and first
+     client render identical (both default; the effect lands after
+     hydration, so no mismatch and no navigation loop). The set-state
+     below is a mount-once external sync (URL → state), idempotent
+     with empty deps — no cascade by construction. */
+  useEffect(() => {
+    const deep = parseDeepLinkTabs(
+      window.location.search,
+      MY_AGENCIES_TABS,
+      (tab) => SEEKER_SUB_TABS[tab as keyof typeof SEEKER_SUB_TABS],
+    );
+    if (deep === null) return;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- mount-once URL sync, see above
+    setActiveTab(deep.tab as MyAgenciesTab);
+    if (deep.sub === null) return;
+    if (deep.tab === "invitations") setInvitationSubTab(deep.sub as SeekerSubTab<"invitations">);
+    else if (deep.tab === "requests") setRequestSubTab(deep.sub as SeekerSubTab<"requests">);
+    else if (deep.tab === "memberships") setMembershipSubTab(deep.sub as SeekerSubTab<"memberships">);
+  }, []);
   /* Gate inputs come from the reactive auth context, never from imperative
      localStorage reads taken at render scope (FE-002). A one-shot
      `getStoredToken()` / `getStoredJwtRole()` pair evaluated here describes the
@@ -728,13 +761,28 @@ export function MyJoinRequestsClient() {
   const inactiveMemberships = memberships.filter(m => m.status === "inactive");
   // History renders one group per agency (the feed is agency-scoped), so
   // the tab dedupes membership rows by agency first — last row wins, the
-  // same Map convention as the agency lifecycle lists. Counter, empty
-  // state, and body all read this set (agency_id keys stay unique).
-  const historyAgencies = [...new Map(memberships.map((m) => [m.agency_id, m])).values()];
+  // same Map convention as the agency lifecycle lists. Invitation-only
+  // pairs (no membership) append via the shared selector — keyed by
+  // agency_id, mirroring the agency side's invited_user_id loop.
+  // Counter, empty state, and body all read this set (agency_id keys
+  // stay unique).
+  const membershipAgencies = new Map(memberships.map((m) => [m.agency_id, m]));
+  const invitationAgencyExtras = selectInvitationHistoryExtras(
+    invitations,
+    (invitation) => invitation.agency_id,
+    (agencyId) => membershipAgencies.has(agencyId),
+  ).map((invitation) => ({
+    agency_id: invitation.agency_id,
+    agency_name: invitation.agency_name ?? "Agency",
+    status: undefined as string | undefined,
+    is_verified: undefined as boolean | undefined,
+  }));
+  const historyAgencies = [...membershipAgencies.values(), ...invitationAgencyExtras];
   // Broad badges count distinct agencies (U-054 counters): invitees may
   // sit on several invitation sub-tabs, so the union counts each once.
   const availableTabs: Array<{ value: MyAgenciesTab; label: string; count?: number }> = [
     { value: "agencies" as const, label: "Find an Agency" },
+    { value: "requests" as const, label: "Sent requests", count: countDistinctEntities(requests.map((r) => r.agency_id)) },
     ...(canViewAgencyInvitations
       ? [{
         value: "invitations" as const,
@@ -751,7 +799,6 @@ export function MyJoinRequestsClient() {
     ...(canViewAgencyMemberships
       ? [{ value: "memberships" as const, label: "Memberships", count: countDistinctEntities(memberships.map((m) => m.agency_id)) }]
       : []),
-    { value: "requests" as const, label: "Sent requests", count: countDistinctEntities(requests.map((r) => r.agency_id)) },
   ];
 
   return (

@@ -743,8 +743,9 @@ assert(
 );
 // Nudge surface: the button renders on dormant roster rows with budget
 // (hidden at terminal), the Inactive tab lists the dormant union
-// ever-nudged transcript with per-row nudge counts, and the bell routes
-// member_nudge rows to the membership home.
+// ever-nudged transcript with per-row nudge counts, and the bell
+// delegates routing to resolveNotificationLink (member_nudge itself is
+// unit-pinned in notification-links.check.ts).
 {
   const agencyNudgeSource = readFileSync(
     join(process.cwd(), "src", "features", "agencies", "components", "AgencyMembersClient.tsx"),
@@ -771,9 +772,9 @@ assert(
     "transcript rows carry their lifetime nudge count",
   );
   assert(
-    bellSource.includes('item.event_type === "member_nudge"') &&
-      bellSource.includes('return "/account/join-requests";'),
-    "bell routes member_nudge rows to the membership home",
+    bellSource.includes("resolveNotificationLink(item") &&
+      bellSource.includes("viewerRole={user?.user_role}"),
+    "bell delegates routing to the shared resolver with the viewer role",
   );
 }
 

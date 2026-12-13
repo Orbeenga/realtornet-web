@@ -75,6 +75,32 @@ export function getPostLoginPath(role: string | null | undefined) {
   return "/properties";
 }
 
+/* Notification deep-link parsing lives HERE ONLY (one parser). Reads
+   ?tab= (required) and ?sub= (optional) from a query string; the tab
+   must be in the caller's tab list and the sub in that tab's sub list,
+   else each falls back (unknown tab rejects the whole link, unknown
+   sub keeps the tab). Pure and total — safe to unit-pin by import. */
+export function parseDeepLinkTabs(
+  search: string,
+  tabs: readonly string[],
+  subsForTab: (tab: string) => readonly string[] | undefined,
+): { tab: string; sub: string | null } | null {
+  let params: URLSearchParams;
+  try {
+    params = new URLSearchParams(search);
+  } catch {
+    return null;
+  }
+  const tab = params.get("tab");
+  if (tab === null || !tabs.includes(tab)) return null;
+  const sub = params.get("sub");
+  const subs = subsForTab(tab);
+  if (sub === null || subs === undefined || !subs.includes(sub)) {
+    return { tab, sub: null };
+  }
+  return { tab, sub };
+}
+
 export function getInquiryNavigationConfig(
   role: string | null | undefined,
 ): InquiryNavigationConfig {

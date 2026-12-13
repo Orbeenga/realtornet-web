@@ -1,6 +1,6 @@
 "use client";
 
-import { Fragment, useState } from "react";
+import { Fragment, useEffect, useState } from "react";
 import Link from "next/link";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
@@ -27,6 +27,7 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog";
 import { useAuth } from "@/features/auth/AuthContext";
+import { parseDeepLinkTabs } from "@/features/auth/navigation";
 import { useAgentRoleGate } from "@/hooks/useAgentRoleGate";
 import { notify } from "@/lib/toast";
 import { ApiError } from "@/lib/api/client";
@@ -114,6 +115,7 @@ import {
   resolveOpenPairItem,
   resolvePairWinScan,
   resolveRowAmbientResolution,
+  selectInvitationHistoryExtras,
   type ApprovalOriginRow,
   type ReactivationInvitationRef,
 } from "./membershipHistory";
@@ -140,7 +142,7 @@ const inviteSchema = z.object({
 });
 
 type InviteFormValues = z.infer<typeof inviteSchema>;
-type AgencyOwnerTab = "joinRequests" | "reviewRequests" | "agents" | "inactive" | "unblocked" | "invitations" | "suspended" | "leftCancelled" | "revoked" | "blocked" | "history";
+type AgencyOwnerTab = "joinRequests" | "invitations" | "reviewRequests" | "agents" | "inactive" | "suspended" | "revoked" | "leftCancelled" | "unblocked" | "blocked" | "history";
 type MembershipDecisionAction = "suspend" | "revoke" | "block" | "unblock";
 
 /* Registry seed for review-queue decisions. sourceType is non-nullable here:
@@ -170,17 +172,27 @@ interface AgencyReviewRequestGroup {
 
 const AGENCY_OWNER_TABS: Array<{ value: AgencyOwnerTab; label: string }> = [
   { value: "joinRequests", label: "Join requests" },
+  { value: "invitations", label: "Invitations" },
   { value: "reviewRequests", label: "Review requests" },
   { value: "agents", label: "Agent roster" },
   { value: "inactive", label: "Inactive" },
-  { value: "unblocked", label: "Unblocked" },
-  { value: "invitations", label: "Invitations" },
   { value: "suspended", label: "Suspended" },
-  { value: "leftCancelled", label: "Left" },
   { value: "revoked", label: "Revoked" },
+  { value: "leftCancelled", label: "Left" },
+  { value: "unblocked", label: "Unblocked" },
   { value: "blocked", label: "Blocked" },
   { value: "history", label: "Membership history" },
 ];
+
+/* Runtime sub-tab id lists for the ?sub= deep-link reader (the
+   useState unions below are types, erased at runtime — these mirror
+   them; tab-id-drift §4 pins the mirror). Tabs without sub-tabs
+   (reviewRequests and the lifecycle tabs) take no sub. */
+const AGENCY_SUB_TABS = {
+  invitations: ["pending", "accepted", "rejected", "expired", "withdrawn"],
+  joinRequests: ["pending", "approved", "rejected", "cancelled", "expired"],
+} as const;
+type AgencySubTab<T extends keyof typeof AGENCY_SUB_TABS> = (typeof AGENCY_SUB_TABS)[T][number];
 
 function formatDate(value: string) {
   return new Intl.DateTimeFormat("en", {
@@ -491,6 +503,26 @@ export function AgencyMembersClient() {
   const [activeTab, setActiveTab] = useState<AgencyOwnerTab>("joinRequests");
   const [invitationSubTab, setInvitationSubTab] = useState<"pending" | "accepted" | "rejected" | "expired" | "withdrawn">("pending");
   const [requestSubTab, setRequestSubTab] = useState<"pending" | "approved" | "rejected" | "cancelled" | "expired">("pending");
+  /* Notification deep links (?tab=/&sub=): applied once on mount from
+     the URL query. Mount effect (not render-time): no Suspense
+     boundary wraps this page, and window.location keeps SSR and first
+     client render identical (both default; the effect lands after
+     hydration, so no mismatch and no navigation loop). The set-state
+     below is a mount-once external sync (URL → state), idempotent
+     with empty deps — no cascade by construction. */
+  useEffect(() => {
+    const deep = parseDeepLinkTabs(
+      window.location.search,
+      AGENCY_OWNER_TABS.map((t) => t.value),
+      (tab) => AGENCY_SUB_TABS[tab as keyof typeof AGENCY_SUB_TABS],
+    );
+    if (deep === null) return;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- mount-once URL sync, see above
+    setActiveTab(deep.tab as AgencyOwnerTab);
+    if (deep.sub === null) return;
+    if (deep.tab === "invitations") setInvitationSubTab(deep.sub as AgencySubTab<"invitations">);
+    else if (deep.tab === "joinRequests") setRequestSubTab(deep.sub as AgencySubTab<"joinRequests">);
+  }, []);
   const [expandedApplicationUserId, setExpandedApplicationUserId] = useState<number | null>(null);
   const [inviteDialogOpen, setInviteDialogOpen] = useState(false);
   const {
@@ -1142,7 +1174,9 @@ export function AgencyMembersClient() {
   // Membership history tab: PER-MEMBER cursor pagination (lead decision — not
   // per-tab). Grouped by user_id; every member block is always visible and each
   // runs its own cursor feed via useAgencyMembershipHistory inside
-  // AgencyMemberHistoryGroup. Member set = roster ∪ join-request applicants.
+  // AgencyMemberHistoryGroup. Member set = roster ∪ join-request applicants
+  // ∪ invitation pairs with audit events (shared selector below — keyed by
+  // invited_user_id, never email).
   const historyMembers = (() => {
     const byId = new Map<number, AgencyHistoryMember>();
     for (const a of agents) {
@@ -1182,6 +1216,19 @@ export function AgencyMembersClient() {
           qualifiers: [],
         });
       }
+    }
+    for (const invitation of selectInvitationHistoryExtras(
+      invitations,
+      (item) => item.invited_user_id,
+      (userId) => byId.has(userId),
+    )) {
+      const userId = invitation.invited_user_id as number;
+      byId.set(userId, {
+        userId,
+        displayName: invitation.invitee_display_name || invitation.email || `User ${userId}`,
+        email: invitation.email ?? undefined,
+        qualifiers: [],
+      });
     }
     return [...byId.values()].sort((x, y) => x.displayName.localeCompare(y.displayName));
   })();
