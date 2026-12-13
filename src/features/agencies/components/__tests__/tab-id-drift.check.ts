@@ -188,6 +188,51 @@ if (!existsSync(taxonomyPath)) {
   );
 }
 
+// 3. Display order: the locked left-to-right tab sequence per side.
+//    Source-index pins (same style as inactive-review-tab): each value
+//    marker must appear exactly once in its array and strictly after
+//    the previous one. Labels and defaults are untouched by order.
+function assertArrayOrder(source: string, arrayStart: string, values: string[], message: string) {
+  const start = source.indexOf(arrayStart);
+  const end = source.indexOf("];", start);
+  assert(start !== -1 && end !== -1, `${message} (array found)`);
+  const region = source.slice(start, end);
+  let prev = -1;
+  for (const value of values) {
+    const marker = `value: "${value}"`;
+    const first = region.indexOf(marker);
+    assert(
+      first !== -1 && region.indexOf(marker, first + 1) === -1 && first > prev,
+      `${message}: "${value}" appears once, after its predecessor`,
+    );
+    prev = first;
+  }
+}
+assertArrayOrder(
+  seekerSource,
+  "const availableTabs",
+  ["agencies", "requests", "invitations", "memberships"],
+  "seeker main tabs read Find an Agency, Sent requests, Invitations, Memberships",
+);
+assertArrayOrder(
+  agencySource,
+  "const AGENCY_OWNER_TABS",
+  [
+    "joinRequests",
+    "invitations",
+    "reviewRequests",
+    "agents",
+    "inactive",
+    "suspended",
+    "revoked",
+    "leftCancelled",
+    "unblocked",
+    "blocked",
+    "history",
+  ],
+  "agency main tabs read Join requests, Invitations, Review requests, roster, Inactive, Suspended, Revoked, Left, Unblocked, Blocked, history",
+);
+
 if (failures > 0) {
   console.error(`\n${failures} assertion(s) failed`);
   process.exit(1);

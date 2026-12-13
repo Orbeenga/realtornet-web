@@ -88,7 +88,7 @@ function formatDate(value: string) {
   }).format(new Date(value));
 }
 
-type MyAgenciesTab = "agencies" | "invitations" | "memberships" | "requests";
+type MyAgenciesTab = "agencies" | "requests" | "invitations" | "memberships";
 
 const COOLDOWN_WINDOW_DAYS = 30;
 const COOLDOWN_LIMIT = 3;
@@ -735,6 +735,7 @@ export function MyJoinRequestsClient() {
   // sit on several invitation sub-tabs, so the union counts each once.
   const availableTabs: Array<{ value: MyAgenciesTab; label: string; count?: number }> = [
     { value: "agencies" as const, label: "Find an Agency" },
+    { value: "requests" as const, label: "Sent requests", count: countDistinctEntities(requests.map((r) => r.agency_id)) },
     ...(canViewAgencyInvitations
       ? [{
         value: "invitations" as const,
@@ -751,7 +752,6 @@ export function MyJoinRequestsClient() {
     ...(canViewAgencyMemberships
       ? [{ value: "memberships" as const, label: "Memberships", count: countDistinctEntities(memberships.map((m) => m.agency_id)) }]
       : []),
-    { value: "requests" as const, label: "Sent requests", count: countDistinctEntities(requests.map((r) => r.agency_id)) },
   ];
 
   return (

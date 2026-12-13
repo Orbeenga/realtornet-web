@@ -140,7 +140,7 @@ const inviteSchema = z.object({
 });
 
 type InviteFormValues = z.infer<typeof inviteSchema>;
-type AgencyOwnerTab = "joinRequests" | "reviewRequests" | "agents" | "inactive" | "unblocked" | "invitations" | "suspended" | "leftCancelled" | "revoked" | "blocked" | "history";
+type AgencyOwnerTab = "joinRequests" | "invitations" | "reviewRequests" | "agents" | "inactive" | "suspended" | "revoked" | "leftCancelled" | "unblocked" | "blocked" | "history";
 type MembershipDecisionAction = "suspend" | "revoke" | "block" | "unblock";
 
 /* Registry seed for review-queue decisions. sourceType is non-nullable here:
@@ -170,14 +170,14 @@ interface AgencyReviewRequestGroup {
 
 const AGENCY_OWNER_TABS: Array<{ value: AgencyOwnerTab; label: string }> = [
   { value: "joinRequests", label: "Join requests" },
+  { value: "invitations", label: "Invitations" },
   { value: "reviewRequests", label: "Review requests" },
   { value: "agents", label: "Agent roster" },
   { value: "inactive", label: "Inactive" },
-  { value: "unblocked", label: "Unblocked" },
-  { value: "invitations", label: "Invitations" },
   { value: "suspended", label: "Suspended" },
-  { value: "leftCancelled", label: "Left" },
   { value: "revoked", label: "Revoked" },
+  { value: "leftCancelled", label: "Left" },
+  { value: "unblocked", label: "Unblocked" },
   { value: "blocked", label: "Blocked" },
   { value: "history", label: "Membership history" },
 ];
