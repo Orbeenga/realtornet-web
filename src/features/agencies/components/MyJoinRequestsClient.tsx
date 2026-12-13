@@ -423,7 +423,7 @@ export function MyJoinRequestsClient() {
     buildContext: () => emptyGate1Context(user?.user_id ?? null, true),
     invoke: (requestId) => rejectReactivation.mutateAsync({ requestId }),
     title: "Reject reactivation",
-    successToast: "Reactivation request rejected.",
+    successToast: "Reactivation offer rejected.",
     errorFallback: "Could not reject reactivation",
   });
 

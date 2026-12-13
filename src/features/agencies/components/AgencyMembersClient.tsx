@@ -984,7 +984,7 @@ export function AgencyMembersClient() {
     buildContext: () => emptyGate1Context(user?.user_id ?? null),
     invoke: (invitationId) => reactivateInvitation.mutateAsync(invitationId),
     title: "Reactivate invitation",
-    successToast: "Reactivation requested. Awaiting invitee response.",
+    successToast: "Reactivation offered. Awaiting invitee response.",
     errorFallback: "Could not reactivate invitation.",
   });
 
@@ -1025,8 +1025,8 @@ export function AgencyMembersClient() {
     invoke: (requestId) =>
       requestJoinRequestReactivation.mutateAsync({ requestId }),
     title: "Reactivate application",
-    successToast: "Reactivation requested. Applicant will be notified.",
-    errorFallback: "Could not request reactivation.",
+    successToast: "Reactivation offered. Applicant will be notified.",
+    errorFallback: "Could not offer reactivation.",
   });
 
   // Review decisions run through acceptReviewGate/declineReviewGate

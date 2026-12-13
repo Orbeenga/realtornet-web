@@ -296,7 +296,7 @@ export function resolveInvitationExpiredAgencyText(params: {
   name?: string | null;
 }): string {
   const name = params.name ?? "the invitee";
-  return `Invitation to ${name} has expired. Request them to reactivate it.`;
+  return `Invitation to ${name} has expired. You can offer reactivation.`;
 }
 
 export function resolveInvitationExpiredRequestedSeekerText(params: {
@@ -317,7 +317,7 @@ export function resolveInvitationExpiredOfferedSeekerText(params: {
   agencyName?: string | null;
 }): string {
   const agency = params.agencyName ?? "The agency";
-  return `${agency} has requested to reactivate your expired invitation. Respond to it in Pending.`;
+  return `${agency} has offered to reactivate your expired invitation. Respond to it in Pending.`;
 }
 
 export function resolveInvitationExpiredOfferedAgencyText(params: {
@@ -475,7 +475,13 @@ export type NudgeActionNoun = "reapplication" | "reactivation" | "reconsideratio
    (the invite endpoint's standing/withdrawn guards are plain 400s per
    the U-052 clarification); it exists so the lead's noun list stays
    complete if a producer lands. */
-export type PendingDuplicateNoun = "application" | "reactivation request" | "reconsideration" | "invitation";
+export type PendingDuplicateNoun =
+  | "application"
+  | "reactivation request"
+  | "reactivation offer"
+  | "reactivation"
+  | "reconsideration"
+  | "invitation";
 
 export function pendingDuplicateNounForKind(kind: string): PendingDuplicateNoun | null {
   switch (kind) {
@@ -484,7 +490,11 @@ export function pendingDuplicateNounForKind(kind: string): PendingDuplicateNoun 
     case "review_request":
       return "reconsideration";
     case "reactivation":
-      return "reactivation request";
+      // Kind-only: the backend kind carries no initiator, so the noun
+      // stays neutral ("a pending reactivation") rather than guessing
+      // offer or request. Direction-aware call sites pass the noun
+      // explicitly instead of routing through here.
+      return "reactivation";
     case "invitation":
       return "invitation";
     default:
@@ -758,7 +768,7 @@ export function resolvePairAmbient(input: PairAmbientInput): PairAmbientResult |
           case "agency_requested":
             base = input.reactivationConsumed === true
               ? { text: "Your reactivation request has expired again and is now closed.", tone: "danger" }
-              : { text: `${agency} has requested to reactivate your expired application.`, tone: "caution" };
+              : { text: `${agency} has offered to reactivate your expired application.`, tone: "caution" };
             break;
           case "seeker_requested":
             base = { text: pendingResponseFrom(REACTIVATION_REQUEST_SUBJECT, input.agencyName ?? "the agency"), tone: "caution" };
@@ -785,7 +795,7 @@ export function resolvePairAmbient(input: PairAmbientInput): PairAmbientResult |
             break;
           default:
             base = {
-              text: `Application from ${input.seekerName ?? "the applicant"} has expired. Request them to reactivate the application.`,
+              text: `Application from ${input.seekerName ?? "the applicant"} has expired. You can offer reactivation.`,
               tone: "caution",
             };
             break;
@@ -1041,6 +1051,42 @@ export function resolveNudgePendingSides(
   return { otherSide, thisSide };
 }
 
+/* Locked offer/request noun for the Gate-1 reactivation block: the
+   pending row's initiator names the artifact ("reactivation offer" when
+   the agency offered, "reactivation request" when the seeker asked).
+   Side placement mirrors resolveNudgePendingSides exactly and mixed
+   sides resolve other-side-first (the documented block precedence);
+   unknown initiators (legacy rows without requested_by) read "request"
+   — the noun never guesses an offer. */
+export function pendingReactivationNoun(
+  requests: JoinRequestIdentity[],
+  viewerUserId: number | null,
+  viewerIsApplicant: boolean,
+): "reactivation offer" | "reactivation request" {
+  let otherSide: "agency" | "seeker" | null = null;
+  let thisSide: "agency" | "seeker" | null = null;
+  for (const request of requests) {
+    const stage = resolveJoinRequestReactivationStage(request, viewerUserId, viewerIsApplicant);
+    if (stage !== "agency_requested" && stage !== "seeker_requested" && stage !== "agency_accepted") {
+      continue;
+    }
+    let initiator: "agency" | "seeker" | null = null;
+    const applicantId = viewerIsApplicant ? viewerUserId : (request.user_id ?? null);
+    if (request.reactivation_requested_by != null && applicantId != null) {
+      initiator = request.reactivation_requested_by === applicantId ? "seeker" : "agency";
+    }
+    if (stage === "agency_requested") {
+      if (viewerIsApplicant) {
+        if (thisSide == null) thisSide = initiator;
+      } else if (otherSide == null) otherSide = initiator;
+    } else if (viewerIsApplicant) {
+      if (otherSide == null) otherSide = initiator;
+    } else if (thisSide == null) thisSide = initiator;
+  }
+  const winner = otherSide ?? thisSide;
+  return winner === "agency" ? "reactivation offer" : "reactivation request";
+}
+
 // U-050 Gate 1 runner: checks 1→2→3 in order, first block wins. Returns the
 // exact toast copy when blocked, else null (dialog may open).
 // counterpartyName is the agency name (seeker view) or seeker name (agency
@@ -1069,7 +1115,7 @@ export function runNudgeGateChecks(params: {
       params.action === "reapplication"
         ? "application"
         : params.action === "reactivation"
-          ? "reactivation request"
+          ? pendingReactivationNoun(params.requests, params.viewerUserId, params.viewerIsApplicant)
           : "reconsideration";
     return resolvePendingDuplicateToast(params.viewerIsApplicant, noun, params.counterpartyName);
   }

@@ -434,9 +434,9 @@ export function getApprovedRequestCycleHistory(
       source_type: "audit_event",
       action: "reactivation_requested",
       author_role:
-        request.reactivation_requested_by != null && request.reactivation_requested_by === request.user_id
-          ? "seeker"
-          : "agency",
+        request.reactivation_requested_by != null && request.reactivation_requested_by !== request.user_id
+          ? "agency"
+          : "seeker",
       timestamp: request.reactivation_requested_at,
       agency_id: request.agency_id ?? undefined,
       agency_name: request.agency_name ?? undefined,
@@ -701,7 +701,7 @@ export function dedupeReapplyTwins(
    membershipHistory module). Synthesizes canonical audit_event rows from
    the invitation's own lifecycle columns — the reliable backbone the
    per-tab contract renders ("Invitation sent", "Withdrawn", "Invitation
-   expired", "Interest expressed", "Invitation reactivation requested").
+   expired", "Interest expressed", "Invitation reactivation offered/requested").
    Column truth,
    never feed-derived:
    the audit feed carries lifecycle rows too, and merging both without this
@@ -785,9 +785,9 @@ export function resolveInvitationColumnTimeline(
       action: "reactivation_requested",
       author_role:
         invitation.reactivation_requested_by != null &&
-        invitation.reactivation_requested_by === invitation.invited_user_id
-          ? "seeker"
-          : "agency",
+        invitation.reactivation_requested_by !== invitation.invited_user_id
+          ? "agency"
+          : "seeker",
       timestamp: invitation.reactivation_requested_at,
       ...identity,
     });
@@ -1211,11 +1211,15 @@ export function resolveExpiredNarrativeTimeline(
   };
   // Actor roles are absolute (mirroring the invitation column arms):
   // the requester is whoever requested_by names, the accepter the
-  // other side; expiry is systemic.
+  // other side; expiry is systemic. Unstamped rows fall back to
+  // "seeker": the backend always stamps requested_by beside
+  // requested_at, so null is unreachable in live data — the fallback
+  // only preserves the historic "request" rendering for such rows
+  // (the noun never guesses an offer).
   const requesterRole =
-    request.reactivation_requested_by != null && request.reactivation_requested_by === request.user_id
-      ? "seeker"
-      : "agency";
+    request.reactivation_requested_by != null && request.reactivation_requested_by !== request.user_id
+      ? "agency"
+      : "seeker";
   const accepterRole = requesterRole === "seeker" ? "agency" : "seeker";
 
   const events: ExpiredNarrativeEntry[] = [];
@@ -1245,11 +1249,10 @@ export function resolveExpiredNarrativeTimeline(
   }
 
   if (request.reactivation_requested_at) {
-    const narrative_text = viewerInitiated
-      ? "You requested to reactivate application"
-      : viewerIsApplicant
-        ? `${agencyName} requested to reactivate application`
-        : `${seekerName} requested to reactivate application`;
+    // Locked offer/request rule: the agency offers, the seeker requests.
+    const offered = requesterRole === "agency";
+    const actor = viewerInitiated ? "You" : viewerIsApplicant ? agencyName : seekerName;
+    const narrative_text = `${actor} ${offered ? "offered" : "requested"} to reactivate application`;
     events.push({
       source_type: "audit_event",
       action: "reactivation_requested",
@@ -1261,11 +1264,21 @@ export function resolveExpiredNarrativeTimeline(
   }
 
   if (request.reactivation_accepted_at) {
-    const narrative_text = viewerInitiated
-      ? viewerIsApplicant
-        ? `${agencyName} accepted your reactivation request`
-        : `${seekerName} accepted your reactivation request`
-      : "You accepted reactivation request";
+    // The accepter is always the non-initiator, and the artifact keeps
+    // the locked noun: the viewer accepted the counterparty's offer or
+    // request, or the counterparty accepted the viewer's. Unstamped
+    // rows keep the historic generic text — the initiator is unknown,
+    // so no side or artifact is attributed.
+    const narrative_text =
+      request.reactivation_requested_by == null
+        ? "You accepted reactivation request"
+        : viewerInitiated
+          ? viewerIsApplicant
+            ? `${agencyName} accepted your reactivation request`
+            : `${seekerName} accepted your reactivation offer`
+          : viewerIsApplicant
+            ? `You accepted ${agencyName}'s reactivation offer`
+            : `You accepted ${seekerName}'s reactivation request`;
     events.push({
       source_type: "audit_event",
       action: "reactivation_accepted",

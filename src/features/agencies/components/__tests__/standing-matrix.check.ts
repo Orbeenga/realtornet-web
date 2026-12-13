@@ -497,7 +497,7 @@ const INV_INITIAL_AGENCY_COMBINED =
 assert(
   INV_INITIAL_AGENCY?.routeKind === undefined &&
     INV_INITIAL_AGENCY_COMBINED?.text ===
-      "Zed has no membership with Beta. Zed has a pending invitation awaiting your decision. Invitation to Zed has expired. Request them to reactivate it." &&
+      "Zed has no membership with Beta. Zed has a pending invitation awaiting your decision. Invitation to Zed has expired. You can offer reactivation." &&
     INV_INITIAL_AGENCY_COMBINED?.tone === "caution",
   "yield: initial arm carries no route, so a live route elsewhere still guides (standing first)",
 );

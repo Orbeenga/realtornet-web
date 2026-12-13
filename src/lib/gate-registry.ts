@@ -21,6 +21,7 @@ import {
   runNudgeGateChecks,
   validateDoubleGateMessage,
   type NudgeActionNoun,
+  type PendingDuplicateNoun,
 } from "@/lib/membership-lifecycle-messages";
 import {
   standingSentenceFor,
@@ -52,6 +53,7 @@ export interface GateJoinRequest {
 export interface GateInvitation {
   status?: string | null;
   reactivation_requested_at?: string | null;
+  reactivation_requested_by?: number | null;
   agency_name?: string | null;
 }
 
@@ -228,10 +230,24 @@ function nudgeOrderedCheck(noun: NudgeActionNoun): Gate1Check {
    reactivation noun toast. Callers pass ctx.invitations: [target] only. */
 const invitationReactivationPendingCheck: Gate1Check = {
   id: "invitation-reactivation-pending",
-  run: (ctx) =>
-    ctx.invitations.some((i) => i.reactivation_requested_at != null)
-      ? resolvePendingDuplicateToast(ctx.viewerIsApplicant, "reactivation request", ctx.counterpartyName)
-      : null,
+  run: (ctx) => {
+    const pending = ctx.invitations.find((i) => i.reactivation_requested_at != null);
+    if (pending == null) return null;
+    // Locked offer/request noun: a reactivation is an offer when the
+    // agency initiated it and a request when the seeker did (two-party
+    // closed world — the invitee is the seeker side). Legacy rows
+    // without requested_by read "request", never a guessed offer.
+    let initiator: "agency" | "seeker" | null = null;
+    if (pending.reactivation_requested_by != null && ctx.viewerUserId != null) {
+      const viewerInitiated = pending.reactivation_requested_by === ctx.viewerUserId;
+      initiator =
+        viewerInitiated === ctx.viewerIsApplicant
+          ? "seeker"
+          : "agency";
+    }
+    const noun: PendingDuplicateNoun = initiator === "agency" ? "reactivation offer" : "reactivation request";
+    return resolvePendingDuplicateToast(ctx.viewerIsApplicant, noun, ctx.counterpartyName);
+  },
 };
 
 /* Membership-review Gate 1 runs in click order: current standing
@@ -669,7 +685,7 @@ export const GATE_REGISTRY: Record<GateActionKind, ActionGateSpec> = {
     hooks: ["useAcceptInvitationReactivation"],
     endpoint: "PATCH /api/v1/agency-invitations/{invitationId}/accept-reactivation/",
     gate1: [inviteRoleCheck, resolveStandingCheck],
-    steps: [confirmStep("Accept", [noteField], "Accept the reactivation request from {agency}?")],
+    steps: [confirmStep("Accept", [noteField], "Accept the reactivation offer from {agency}?")],
     dialog: true,
     confirmLabel: "Accept",
     migrated: true,

@@ -19,6 +19,7 @@ import {
   composeQualifierDecline,
   composeQualifierOutcome,
   legacyUnknownRequestEvent,
+  offerEventFor,
   requestEventFor,
   type RequestOrigin,
 } from "@/lib/request-qualifier-vocabulary";
@@ -328,15 +329,24 @@ export function resolveTimelineLabel(
       // disambiguates. Accepts name the agreement (the join accept is
       // always applicant-side; invitation accepts resolve the
       // reactivation whoever acted), declines compose rejected (R4).
+      // Locked offer/request rule: agency-initiated reactivations read
+      // "offered", seeker-initiated "requested" (the emitters stamp
+      // author_role from requested_by). Missing role stays "requested"
+      // (legacy default — never guess an offer).
+      const offered = entry.action === "reactivation_requested" && entry.author_role === "agency";
       if (labelScope == null) {
         const origin: RequestOrigin =
           entry.invitation_id != null ? "expired-invitation" : "expired-application";
-        if (entry.action === "reactivation_requested") return requestEventFor(origin);
+        if (entry.action === "reactivation_requested") {
+          return offered
+            ? offerEventFor(origin as "expired-application" | "expired-invitation")
+            : requestEventFor(origin);
+        }
         if (entry.action === "reactivation_accepted") return composeQualifierOutcome(origin, "seeker");
         return composeQualifierDecline(origin);
       }
       const verb =
-        entry.action === "reactivation_requested" ? "requested"
+        entry.action === "reactivation_requested" ? (offered ? "offered" : "requested")
         : entry.action === "reactivation_accepted" ? "accepted"
         : "rejected";
       return `Reactivation ${verb}`;

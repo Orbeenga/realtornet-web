@@ -254,6 +254,66 @@ assert(
     narrativeRows.every((e) => e.agency_id === 42 && e.user_id === 7),
   "expired rows scope to the expired lifecycle with U-022d narrative wins",
 );
+// Locked offer/request matrix: the initiator names the artifact (the
+// agency offers, the seeker requests) and the accepter is always the
+// non-initiator. Unstamped rows keep the historic generic text.
+const narrativeBase = {
+  status: "approved",
+  submitted_at: "2026-09-01T10:00:00Z",
+  created_at: "2026-09-01T10:00:00Z",
+  originally_expired_at: "2026-09-05T10:00:00Z",
+  reactivation_requested_at: "2026-09-06T10:00:00Z",
+  reactivation_accepted_at: "2026-09-07T10:00:00Z",
+  decided_at: "2026-09-08T10:00:00Z",
+  agency_id: 42,
+  agency_name: "Staging Test Agency",
+  user_id: 7,
+  seeker_name: "Zed",
+};
+function narrativePair(requestedBy: number | undefined, viewer: { viewerUserId: number; viewerIsApplicant: boolean }) {
+  const rows = resolveExpiredNarrativeTimeline({ ...narrativeBase, reactivation_requested_by: requestedBy }, viewer);
+  return {
+    requested: rows.find((e) => e.action === "reactivation_requested")?.narrative_text,
+    accepted: rows.find((e) => e.action === "reactivation_accepted")?.narrative_text,
+  };
+}
+assert(
+  narrativePair(7, { viewerUserId: 7, viewerIsApplicant: true }).accepted ===
+    "Staging Test Agency accepted your reactivation request",
+  "seeker-initiated accept names the counterparty accepter and the request",
+);
+assert(
+  JSON.stringify(narrativePair(7, { viewerUserId: 99, viewerIsApplicant: false })) ===
+    JSON.stringify({
+      requested: "Zed requested to reactivate application",
+      accepted: "You accepted Zed's reactivation request",
+    }),
+  "agency view of a seeker request reads request on both rows",
+);
+assert(
+  JSON.stringify(narrativePair(99, { viewerUserId: 7, viewerIsApplicant: true })) ===
+    JSON.stringify({
+      requested: "Staging Test Agency offered to reactivate application",
+      accepted: "You accepted Staging Test Agency's reactivation offer",
+    }),
+  "seeker view of an agency offer reads offer on both rows",
+);
+assert(
+  JSON.stringify(narrativePair(99, { viewerUserId: 99, viewerIsApplicant: false })) ===
+    JSON.stringify({
+      requested: "You offered to reactivate application",
+      accepted: "Zed accepted your reactivation offer",
+    }),
+  "agency view of its own offer reads offer on both rows",
+);
+assert(
+  JSON.stringify(narrativePair(undefined, { viewerUserId: 7, viewerIsApplicant: true })) ===
+    JSON.stringify({
+      requested: "Staging Test Agency requested to reactivate application",
+      accepted: "You accepted reactivation request",
+    }),
+  "unstamped rows keep the historic generic text (no guessed offer)",
+);
 const expiredReapplyAnchor = resolveExpiredNarrativeTimeline(
   {
     status: "expired",

@@ -229,6 +229,16 @@ assert(
   "duplicate toast is exact for seeker reactivation",
 );
 assert(
+  resolvePendingDuplicateToast(true, "reactivation offer", "Beta") ===
+    "You already have a pending reactivation offer with Beta.",
+  "duplicate toast is exact for seeker reactivation offers",
+);
+assert(
+  resolvePendingDuplicateToast(true, "reactivation", "Beta") ===
+    "You already have a pending reactivation with Beta.",
+  "duplicate toast is exact for the kind-only neutral noun",
+);
+assert(
   resolvePendingDuplicateToast(true, "reconsideration", "Beta") ===
     "You already have a pending reconsideration with Beta.",
   "duplicate toast is exact for seeker reconsideration",
@@ -246,6 +256,16 @@ assert(
   resolvePendingDuplicateToast(false, "reactivation request", "Zed") ===
     "Zed already has a pending reactivation request.",
   "duplicate toast is exact for agency reactivation",
+);
+assert(
+  resolvePendingDuplicateToast(false, "reactivation offer", "Zed") ===
+    "Zed already has a pending reactivation offer.",
+  "duplicate toast is exact for agency reactivation offers",
+);
+assert(
+  resolvePendingDuplicateToast(false, "reactivation", "Zed") ===
+    "Zed already has a pending reactivation.",
+  "duplicate toast is exact for the agency neutral noun",
 );
 assert(
   resolvePendingDuplicateToast(false, "reconsideration", "Zed") === "Zed already has a pending reconsideration.",
@@ -289,8 +309,8 @@ assert(
     action: "reactivation", requests: [agencyInitiated],
     viewerUserId: applicantId, viewerIsApplicant: true,
     counterpartyName: "Beta", includeCooldownCheck: false,
-  }) === "You already have a pending reactivation request with Beta.",
-  "seeker view: this-side block renders the unified duplicate toast",
+  }) === "You already have a pending reactivation offer with Beta.",
+  "seeker view: agency-initiated block names the artifact an offer",
 );
 assert(
   runNudgeGateChecks({
@@ -298,7 +318,7 @@ assert(
     viewerUserId: applicantId, viewerIsApplicant: true,
     counterpartyName: "Beta", includeCooldownCheck: false,
   }) === "You already have a pending reactivation request with Beta.",
-  "seeker view: other-side block renders the unified duplicate toast",
+  "seeker view: seeker-initiated block names the artifact a request",
 );
 
 // 10. U-050 checks 1-2, reactivation, agency view: mirrored sides.
@@ -307,8 +327,8 @@ assert(
     action: "reactivation", requests: [agencyInitiated],
     viewerUserId: ownerId, viewerIsApplicant: false,
     counterpartyName: "Seeker Alpha", includeCooldownCheck: false,
-  }) === "Seeker Alpha already has a pending reactivation request.",
-  "agency view: applicant-must-accept renders the agency duplicate toast",
+  }) === "Seeker Alpha already has a pending reactivation offer.",
+  "agency view: agency-initiated block names the artifact an offer",
 );
 assert(
   runNudgeGateChecks({
@@ -319,8 +339,9 @@ assert(
   "agency view: must-decide-in-queue renders the agency duplicate toast",
 );
 
-// 11. U-050 order: either side pending blocks (the unified sentence no
-//     longer varies by side); initial, terminal, and empty groups are clear.
+// 11. U-050 order: either side pending blocks (the noun varies by
+//     initiator, never by side; mixed sides resolve other-side-first);
+//     initial, terminal, and empty groups are clear.
 const bothSides = [agencyInitiated, seekerInitiated];
 assert(
   runNudgeGateChecks({
@@ -328,7 +349,16 @@ assert(
     viewerUserId: applicantId, viewerIsApplicant: true,
     counterpartyName: "Beta", includeCooldownCheck: false,
   }) === "You already have a pending reactivation request with Beta.",
-  "check order: either side pending blocks with the unified toast",
+  "check order: mixed initiators resolve other-side-first",
+);
+assert(
+  runNudgeGateChecks({
+    action: "reactivation",
+    requests: [{ status: "expired", user_id: applicantId, reactivation_requested_at: "2026-09-05T10:00:00Z" }],
+    viewerUserId: applicantId, viewerIsApplicant: true,
+    counterpartyName: "Beta", includeCooldownCheck: false,
+  }) === "You already have a pending reactivation request with Beta.",
+  "legacy rows without requested_by read request, never a guessed offer",
 );
 assert(
   runNudgeGateChecks({
