@@ -2101,6 +2101,62 @@ export interface AgencyRequestCycleGroup {
 
 export type AgencyRequestCycleAnchor = "cancelled" | "rejected" | "expired-history" | "approved";
 
+/* Shared invitation-history extras lives HERE ONLY (one selector).
+   History is the superset log: invitation-only pairs (never applied,
+   never members) get groups too — keyed by invited_user_id on the
+   agency side, by agency_id on the seeker side. Key by invited_user_id,
+   never by email across tables (Rule 22): email-only invitees have no
+   user_id, no attributed audits, and no pair key, so the predicate
+   excludes them — they stay on Pending/Invitations until registration
+   stamps invited_user_id, after which the pair appears automatically.
+   Markers are the verified audit writers only (withdraw/accept/
+   interest/reactivation columns): bare pending, expired-only,
+   rejected-only, and revoked-only rows are excluded because audit
+   existence is unverifiable client-side for them (send writes "invited"
+   only when the invitee already has an account; reject writes only
+   with a note) — those rows stay on their lifecycle tabs, and no
+   empty group can render. */
+export interface InvitationHistoryRef {
+  agency_id: number;
+  agency_name?: string | null;
+  invited_user_id?: number | null;
+  invitee_display_name?: string | null;
+  email?: string | null;
+  withdrawn_at?: string | null;
+  accepted_at?: string | null;
+  interest_expressed_at?: string | null;
+  reactivation_requested_at?: string | null;
+  reactivated_at?: string | null;
+}
+
+export function invitationHasHistoryEvents(invitation: InvitationHistoryRef): boolean {
+  if (invitation.invited_user_id == null) return false;
+  return (
+    invitation.withdrawn_at != null ||
+    invitation.accepted_at != null ||
+    invitation.interest_expressed_at != null ||
+    invitation.reactivation_requested_at != null ||
+    invitation.reactivated_at != null
+  );
+}
+
+export function selectInvitationHistoryExtras<Key>(
+  invitations: readonly InvitationHistoryRef[],
+  keyOf: (invitation: InvitationHistoryRef) => Key | null | undefined,
+  isPresent: (key: Key) => boolean,
+): InvitationHistoryRef[] {
+  const seen = new Set<Key>();
+  const extras: InvitationHistoryRef[] = [];
+  for (const invitation of invitations) {
+    if (!invitationHasHistoryEvents(invitation)) continue;
+    const key = keyOf(invitation);
+    if (key == null || isPresent(key) || seen.has(key)) continue;
+    seen.add(key);
+    extras.push(invitation);
+  }
+  return extras;
+}
+
 export function groupAgencyRequestCycles(
   requests: AgencyJoinRequestResponse[],
   anchor: AgencyRequestCycleAnchor,

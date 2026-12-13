@@ -115,6 +115,7 @@ import {
   resolveOpenPairItem,
   resolvePairWinScan,
   resolveRowAmbientResolution,
+  selectInvitationHistoryExtras,
   type ApprovalOriginRow,
   type ReactivationInvitationRef,
 } from "./membershipHistory";
@@ -1173,7 +1174,9 @@ export function AgencyMembersClient() {
   // Membership history tab: PER-MEMBER cursor pagination (lead decision — not
   // per-tab). Grouped by user_id; every member block is always visible and each
   // runs its own cursor feed via useAgencyMembershipHistory inside
-  // AgencyMemberHistoryGroup. Member set = roster ∪ join-request applicants.
+  // AgencyMemberHistoryGroup. Member set = roster ∪ join-request applicants
+  // ∪ invitation pairs with audit events (shared selector below — keyed by
+  // invited_user_id, never email).
   const historyMembers = (() => {
     const byId = new Map<number, AgencyHistoryMember>();
     for (const a of agents) {
@@ -1213,6 +1216,19 @@ export function AgencyMembersClient() {
           qualifiers: [],
         });
       }
+    }
+    for (const invitation of selectInvitationHistoryExtras(
+      invitations,
+      (item) => item.invited_user_id,
+      (userId) => byId.has(userId),
+    )) {
+      const userId = invitation.invited_user_id as number;
+      byId.set(userId, {
+        userId,
+        displayName: invitation.invitee_display_name || invitation.email || `User ${userId}`,
+        email: invitation.email ?? undefined,
+        qualifiers: [],
+      });
     }
     return [...byId.values()].sort((x, y) => x.displayName.localeCompare(y.displayName));
   })();

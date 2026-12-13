@@ -49,6 +49,7 @@ import {
   resolveOpenPairItem,
   resolvePairWinScan,
   resolveRowAmbientResolution,
+  selectInvitationHistoryExtras,
   type ApprovalOriginRow,
   type ReactivationInvitationRef,
 } from "./membershipHistory";
@@ -760,9 +761,23 @@ export function MyJoinRequestsClient() {
   const inactiveMemberships = memberships.filter(m => m.status === "inactive");
   // History renders one group per agency (the feed is agency-scoped), so
   // the tab dedupes membership rows by agency first — last row wins, the
-  // same Map convention as the agency lifecycle lists. Counter, empty
-  // state, and body all read this set (agency_id keys stay unique).
-  const historyAgencies = [...new Map(memberships.map((m) => [m.agency_id, m])).values()];
+  // same Map convention as the agency lifecycle lists. Invitation-only
+  // pairs (no membership) append via the shared selector — keyed by
+  // agency_id, mirroring the agency side's invited_user_id loop.
+  // Counter, empty state, and body all read this set (agency_id keys
+  // stay unique).
+  const membershipAgencies = new Map(memberships.map((m) => [m.agency_id, m]));
+  const invitationAgencyExtras = selectInvitationHistoryExtras(
+    invitations,
+    (invitation) => invitation.agency_id,
+    (agencyId) => membershipAgencies.has(agencyId),
+  ).map((invitation) => ({
+    agency_id: invitation.agency_id,
+    agency_name: invitation.agency_name ?? "Agency",
+    status: undefined as string | undefined,
+    is_verified: undefined as boolean | undefined,
+  }));
+  const historyAgencies = [...membershipAgencies.values(), ...invitationAgencyExtras];
   // Broad badges count distinct agencies (U-054 counters): invitees may
   // sit on several invitation sub-tabs, so the union counts each once.
   const availableTabs: Array<{ value: MyAgenciesTab; label: string; count?: number }> = [
