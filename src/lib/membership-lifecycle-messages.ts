@@ -39,6 +39,9 @@ interface JoinRequestIdentity {
 const LEGACY_MACHINE_REASONS: ReadonlySet<string> = new Set([
   "Agency reapply approved",
   "Agency invitation accepted",
+  // Retired client default: the reactivation-reject hook filled this before
+  // the applicant direction went reason-optional. Pre-fix rows only.
+  "Reactivation rejected by applicant",
   // Live writer, not legacy: the invite endpoint stamps this on every
   // invited audit. It restates the "Invitation sent" label verbatim, so
   // it suppresses exactly like the legacy machine strings.

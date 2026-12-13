@@ -404,14 +404,20 @@ export function useRejectJoinRequestReactivation(agencyId?: string | number | nu
   const queryClient = useQueryClient();
 
   return useMutation({
-    mutationFn: ({ requestId, reason }: { requestId: number; reason?: string }) =>
-      apiClient<AgencyJoinRequestResponse>(
+    mutationFn: ({
+      requestId,
+      reason,
+    }: {
+      requestId: number;
+      reason?: string | null;
+    }) => {
+      const trimmed = reason?.trim() || undefined;
+      const payload = trimmed !== undefined ? { reason: trimmed } : undefined;
+      return apiClient<AgencyJoinRequestResponse>(
         `/api/v1/join-requests/${requestId}/reject-reactivation/`,
-        {
-          method: "PATCH",
-          body: JSON.stringify({ reason: reason || "Reactivation rejected by applicant" }),
-        },
-      ),
+        payload ? { method: "PATCH", body: JSON.stringify(payload) } : { method: "PATCH" },
+      );
+    },
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: ["myAgencyJoinRequests"] });
       /* DEF-U-AGENCY-REJECT-CTA-001: agency-side caches must refresh after a

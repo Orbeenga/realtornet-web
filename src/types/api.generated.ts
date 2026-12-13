@@ -3831,9 +3831,11 @@ export interface paths {
          * @description Reject a reactivation request for an expired join request.
          *
          *     The rejecting party is the one who did NOT initiate the reactivation:
-         *     - If the applicant initiated: agency_owner can reject
-         *     - If the agency_owner initiated: applicant can reject
-         *     Requires a reason. Transitions to the existing `rejected` status.
+         *     - If the applicant initiated: agency_owner can reject (reason required -
+         *       an agency decision on the applicant's request, like any refusal)
+         *     - If the agency_owner initiated: applicant can reject (reason optional -
+         *       invitee declining an unsolicited offer; omitted and blank persist None)
+         *     Transitions to the existing `rejected` status.
          */
         patch: operations["reject_join_request_reactivation_api_v1_join_requests__request_id__reject_reactivation__patch"];
         trace?: never;
@@ -5546,12 +5548,16 @@ export interface components {
         AgencyMembershipReviewRequestStatus: "pending" | "reviewed" | "approved" | "rejected";
         /**
          * AgencyOptionalReasonRequest
-         * @description Optional-reason body for self-directed withdrawal (cancel).
+         * @description Optional-reason body for applicant confirm-only decisions.
          *
+         *     Covers self-directed withdrawal (cancel) and the applicant direction
+         *     of reactivation rejection (invitee declining an unsolicited offer).
          *     The reason is applicant feedback, not a justification: omitted and
          *     blank both normalize to None. Contrast AgencyDecisionRequest, which
          *     stays required for governance/refusal actions (reject, decline,
-         *     leave, suspend, revoke, block).
+         *     leave, suspend, revoke, block) and the owner direction of
+         *     reactivation rejection (enforced in-endpoint, after direction is
+         *     known from row state).
          */
         AgencyOptionalReasonRequest: {
             /** Reason */
@@ -14300,9 +14306,9 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody: {
+        requestBody?: {
             content: {
-                "application/json": components["schemas"]["AgencyJoinRequestRejectRequest"];
+                "application/json": components["schemas"]["AgencyOptionalReasonRequest"] | null;
             };
         };
         responses: {

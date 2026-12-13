@@ -595,6 +595,28 @@ assert(
   "agency roster leaves specialization blank when the agent entered none",
 );
 
+// 13d. Header contact actions + role wording: the email line opens the
+//     mailer, the phone line opens the dialer, the name links only to
+//     the public profile (never mailto), and the role renders through
+//     the shared label map instead of leaking the enum.
+assert(
+  headerSlotSource.includes("mailto:${email.trim()}") &&
+    headerSlotSource.includes("tel:${phone.replace") &&
+    !headerSlotSource.includes("mailtoHref"),
+  "header contact lines link mailto/tel; the name never mailtos",
+);
+assert(
+  headerSlotSource.includes("{formatRoleLabel(role)}"),
+  "header role renders through the shared label map",
+);
+const withdrawnCardLine = membersClientSource
+  .split("\n")
+  .find((line) => line.includes('applicationStatus="withdrawn"') && line.includes("<TimelineHeader"));
+assert(
+  withdrawnCardLine != null && withdrawnCardLine.includes("href={resolvePersonProfileHref(member?.profileId)}"),
+  "withdrawn invitation card links the name like its siblings",
+);
+
 // 14. Agency verification lookup (Rule 20): membership match returns its
 //     flag; missing agency or missing membership returns nothing (the
 //     header line stays off).

@@ -198,6 +198,10 @@ assert(
   "suppress: Agency invitation accepted",
 );
 assert(
+  isLegacyMachineReason("Reactivation rejected by applicant"),
+  "suppress: retired reactivation-reject client default",
+);
+assert(
   !isLegacyMachineReason("Welcome aboard — see you Monday"),
   "suppress: person text passes through",
 );

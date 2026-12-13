@@ -661,7 +661,7 @@ export const GATE_REGISTRY: Record<GateActionKind, ActionGateSpec> = {
     destructive: true,
     confirmLabel: "Reject",
     migrated: true,
-    note: "Reason has a server default; Profile A confirm-only. Reverse of accept_reactivation (item 5 migration, was direct-fire).",
+    note: "Applicant direction is reason-optional (blank sends no body — no machine default since the uniformity fix); the owner direction still requires a reason server-side. Profile A confirm-only. Reverse of accept_reactivation (item 5 migration, was direct-fire).",
   },
   invitation_reactivation_accept: {
     action: "invitation_reactivation_accept",

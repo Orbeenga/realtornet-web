@@ -2774,7 +2774,7 @@ export function AgencyMembersClient() {
                     });
                     return (
                     <div key={group.key} className="rounded-lg border border-border p-3 text-sm">
-                      <TimelineHeader entity="person" name={member?.displayName ?? group.inviteeName} email={member?.email ?? group.inviteeEmail ?? undefined} avatarUrl={member?.avatarUrl} role={member?.role} status={member?.status} lastSeen={member?.lastSeen} qualifiers={resolveInviteeHeaderQualifiers(historyMemberById, group.userId)} eventCount={rowTotal} applicationStatus="withdrawn" />
+                      <TimelineHeader entity="person" name={member?.displayName ?? group.inviteeName} email={member?.email ?? group.inviteeEmail ?? undefined} avatarUrl={member?.avatarUrl} role={member?.role} status={member?.status} lastSeen={member?.lastSeen} qualifiers={resolveInviteeHeaderQualifiers(historyMemberById, group.userId)} eventCount={rowTotal} applicationStatus="withdrawn" href={resolvePersonProfileHref(member?.profileId)} />
                       {ambientPendingInvitationWithdrawn ? (
                       <PairAmbientSkeleton size="xs" />
                       ) : ambient != null ? (
