@@ -48,6 +48,58 @@ const LEGACY_MACHINE_REASONS: ReadonlySet<string> = new Set([
   "Agency invitation sent",
 ]);
 
+/* Stored machine-reason humanizer lives HERE ONLY (one table). Audit
+   reasons are stored verbatim and immutable — old rows keep machine
+   subjects ("User", "Agency", "Agency owner", "Applicant") forever, so
+   History resolves them at render against the row's own names (the
+   feed stamps user_display_name and agency_name on every row).
+   Unknown strings return null (caller keeps verbatim); missing or
+   blank names fall back to verbatim too — never a half-mapped
+   sentence. Subjects are absolute actor roles, never viewer-relative,
+   so both sides read the same line. The "Agency requested ..." stored
+   reason normalizes to "offered" per the locked offer rule (matching
+   its V6b label); "join request" renders as "application" per UI
+   vocabulary. New rows should arrive personable from the backend
+   reason composer — this covers history. */
+const PERSON_MACHINE_REASONS: Readonly<Record<string, string>> = {
+  "User requested reactivation of expired invitation":
+    "{person} requested reactivation of expired invitation",
+  "User expressed interest in withdrawn invitation": "{person} expressed interest in withdrawn invitation",
+  "Applicant requested reactivation of expired join request":
+    "{person} requested reactivation of expired application",
+  "Applicant accepted reactivation of expired join request":
+    "{person} accepted reactivation of expired application",
+};
+const AGENCY_MACHINE_REASONS: Readonly<Record<string, string>> = {
+  "Agency requested reactivation of expired invitation":
+    "{agency} offered reactivation of expired invitation",
+  "Agency offered reactivation of expired invitation":
+    "{agency} offered reactivation of expired invitation",
+  "Agency withdrew the invitation": "{agency} withdrew the invitation",
+  "Agency owner reactivated invitation": "{agency} reactivated the invitation",
+  "Agency owner offered reactivation of expired join request":
+    "{agency} offered reactivation of expired application",
+};
+
+export function humanizeMachineReasonText(
+  reason: string,
+  names: { person?: string | null; agency?: string | null },
+): string | null {
+  const personTemplate = PERSON_MACHINE_REASONS[reason];
+  if (personTemplate !== undefined) {
+    const person = names.person?.trim();
+    if (!person) return null;
+    return personTemplate.replace("{person}", () => person);
+  }
+  const agencyTemplate = AGENCY_MACHINE_REASONS[reason];
+  if (agencyTemplate !== undefined) {
+    const agency = names.agency?.trim();
+    if (!agency) return null;
+    return agencyTemplate.replace("{agency}", () => agency);
+  }
+  return null;
+}
+
 export function isLegacyMachineReason(text: string | null | undefined): boolean {
   return text != null && LEGACY_MACHINE_REASONS.has(text);
 }

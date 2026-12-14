@@ -5,6 +5,7 @@ import Link from "next/link";
 import { AlertCircle, CheckCircle2, Info, XCircle, type LucideIcon } from "lucide-react";
 import { Badge, Button, EmptyState, ErrorState, LoadingState, PersonAvatar, Skeleton } from "@/components";
 import {
+  humanizeMachineReasonText,
   isLegacyMachineReason,
   resolveMachineCloseReasonText,
   resolveMultipathResolvedPath,
@@ -195,7 +196,14 @@ export function resolveHistoryReasonText(
 ): string | null {
   if (entry.reason == null || isLegacyMachineReason(entry.reason)) return null;
   const resolution = resolveMultipathResolution(entry.reason);
-  if (resolution == null) return entry.reason;
+  if (resolution == null) {
+    return (
+      humanizeMachineReasonText(entry.reason, {
+        person: entry.user_display_name,
+        agency: entry.agency_name,
+      }) ?? entry.reason
+    );
+  }
   if (
     entry.source_type !== "audit_event" ||
     (entry.action !== "withdrawn" &&
@@ -312,7 +320,15 @@ export function resolveTimelineLabel(
       // constant marks a genuine reactivation, everything else on this
       // action is a reapply artifact. Null reads genuine (both writers
       // always set reason, so null is synthetic, never legacy).
+      // Invitation context flips the legacy reading: the retired
+      // invitation path wrote agency OFFERS as "reactivated" (never
+      // reapplies — current join-side "reactivated" audits never carry
+      // invitation_id), so those rows join the offer family.
       if (entry.reason != null && entry.reason !== REACTIVATION_ACCEPTED_AUDIT_REASON) {
+        if (entry.invitation_id != null) {
+          if (labelScope != null) return "Reactivation offered";
+          return offerEventFor("expired-invitation");
+        }
         if (labelScope != null) return "Reapplied";
         return "Application reapplied";
       }
