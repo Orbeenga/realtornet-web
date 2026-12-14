@@ -317,6 +317,29 @@ assert(
   "legacy reapply audit (non-constant reason) renders Application reapplied",
 );
 assert(
+  resolveTimelineLabel(
+    entry({
+      source_type: "audit_event",
+      action: "reactivated",
+      reason: "Agency owner reactivated invitation",
+      invitation_id: 9,
+    }),
+  ) === "Invitation reactivation offered",
+  "legacy invitation offer (retired reactivated writer) joins the offer family, not reapply",
+);
+assert(
+  resolveTimelineLabel(
+    entry({
+      source_type: "audit_event",
+      action: "reactivated",
+      reason: "Agency owner reactivated invitation",
+      invitation_id: 9,
+    }),
+    "invitation",
+  ) === "Reactivation offered",
+  "scoped legacy invitation offer renders bare Reactivation offered",
+);
+assert(
   resolveTimelineLabel(entry({ source_type: "audit_event", action: "reactivated", reason: "Applicant accepted reactivation of expired join request" })) ===
     "Application reactivated",
   "genuine reactivation audit (constant reason) still renders Application reactivated",
@@ -542,6 +565,59 @@ assert(
 assert(
   resolveHistoryReasonText(entry({ source_type: "audit_event", action: "withdrawn" }), []) === null,
   "missing reason suppresses",
+);
+const named = (reason: string) =>
+  entry({
+    source_type: "audit_event",
+    action: "withdrawn",
+    reason,
+    user_display_name: "Saater Apine",
+    agency_name: "Apine Real Estate",
+  });
+assert(
+  resolveHistoryReasonText(named("User expressed interest in withdrawn invitation"), []) ===
+    "Saater Apine expressed interest in withdrawn invitation" &&
+    resolveHistoryReasonText(named("User requested reactivation of expired invitation"), []) ===
+      "Saater Apine requested reactivation of expired invitation",
+  "stored User reasons resolve to the row person",
+);
+assert(
+  resolveHistoryReasonText(named("Agency withdrew the invitation"), []) ===
+    "Apine Real Estate withdrew the invitation" &&
+    resolveHistoryReasonText(named("Agency owner reactivated invitation"), []) ===
+      "Apine Real Estate reactivated the invitation" &&
+    resolveHistoryReasonText(named("Agency offered reactivation of expired invitation"), []) ===
+      "Apine Real Estate offered reactivation of expired invitation",
+  "stored Agency reasons resolve to the row agency",
+);
+assert(
+  resolveHistoryReasonText(named("Agency requested reactivation of expired invitation"), []) ===
+    "Apine Real Estate offered reactivation of expired invitation",
+  "pre-dispatch requested reason normalizes to the locked offer verb",
+);
+assert(
+  resolveHistoryReasonText(named("Applicant accepted reactivation of expired join request"), []) ===
+    "Saater Apine accepted reactivation of expired application" &&
+    resolveHistoryReasonText(named("Agency owner offered reactivation of expired join request"), []) ===
+      "Apine Real Estate offered reactivation of expired application",
+  "stored join-side reasons resolve with application vocabulary",
+);
+assert(
+  resolveHistoryReasonText(
+    entry({ source_type: "audit_event", action: "withdrawn", reason: "Agency withdrew the invitation" }),
+    [],
+  ) === "Agency withdrew the invitation" &&
+    resolveHistoryReasonText(
+      entry({
+        source_type: "audit_event",
+        action: "withdrawn",
+        reason: "User expressed interest in withdrawn invitation",
+        user_display_name: " ",
+      }),
+      [],
+    ) === "User expressed interest in withdrawn invitation" &&
+    resolveHistoryReasonText(named("Some future machine string"), []) === "Some future machine string",
+  "missing or blank names and unknown strings fall back to verbatim",
 );
 
 // Invitation-accept context fallback: bare legacy accepts (no
