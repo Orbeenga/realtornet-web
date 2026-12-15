@@ -20,6 +20,7 @@ import {
   resolveAgencyHref,
   resolveHistoryReasonText,
   resolvePersonProfileHref,
+  resolveTimelineHeaderStatus,
   resolveTimelineLabel,
 } from "../MembershipHistoryList";
 import {
@@ -324,8 +325,8 @@ assert(
       reason: "Agency owner reactivated invitation",
       invitation_id: 9,
     }),
-  ) === "Invitation reactivation offered",
-  "legacy invitation offer (retired reactivated writer) joins the offer family, not reapply",
+  ) === "Invitation reactivated",
+  "legacy invitation undo (retired withdrawn-path writer) reads Invitation reactivated, never an offer",
 );
 assert(
   resolveTimelineLabel(
@@ -336,8 +337,8 @@ assert(
       invitation_id: 9,
     }),
     "invitation",
-  ) === "Reactivation offered",
-  "scoped legacy invitation offer renders bare Reactivation offered",
+  ) === "Reactivated",
+  "scoped legacy invitation undo renders bare Reactivated",
 );
 assert(
   resolveTimelineLabel(entry({ source_type: "audit_event", action: "reactivated", reason: "Applicant accepted reactivation of expired join request" })) ===
@@ -345,8 +346,19 @@ assert(
   "genuine reactivation audit (constant reason) still renders Application reactivated",
 );
 assert(
-  resolveTimelineLabel(entry({ source_type: "audit_event", action: "rejected" })) === "Rejected",
-  "invitation rejected renders Rejected",
+  resolveTimelineLabel(entry({ source_type: "audit_event", action: "reactivated", reason: "Saater Apine accepted reactivation of expired application" })) ===
+    "Application reactivated",
+  "composer-era acceptance (named reason) renders Application reactivated, never reapplied",
+);
+// Header status (U-019): live standing only, never the newest
+// event's label. Headers without standing render no status line.
+assert(
+  resolveTimelineHeaderStatus("Active member") === "Active member",
+  "explicit standing passes through to the header",
+);
+assert(
+  resolveTimelineHeaderStatus(undefined) === "" && resolveTimelineHeaderStatus(null) === "",
+  "missing standing renders empty, never a history-derived label",
 );
 assert(
   resolveTimelineLabel(entry({ source_type: "audit_event", action: "applied" })) === "Applied",

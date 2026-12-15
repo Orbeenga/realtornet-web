@@ -627,6 +627,23 @@ export function annotateInvitationAcceptContext(
 export const REACTIVATION_ACCEPTED_AUDIT_REASON =
   "Applicant accepted reactivation of expired join request";
 
+/* Genuine-acceptance predicate lives HERE ONLY (one matcher, two
+   consumers: the labeler and the twin dedupe). A "reactivated" audit
+   records a real acceptance in exactly two eras: the retired exact
+   constant above, or the composer-era named form ("{name} accepted
+   reactivation of expired application", matched by suffix — the
+   writer composes the name, users cannot inject reasons on this
+   action). Everything else on this action is a legacy reapply
+   artifact (pre-split writer) or a legacy direct undo (retired
+   withdrawn-path writer, invitation context only). */
+export function isGenuineReactivationAcceptance(reason: string | null | undefined): boolean {
+  return (
+    reason != null &&
+    (reason === REACTIVATION_ACCEPTED_AUDIT_REASON ||
+      reason.endsWith("accepted reactivation of expired application"))
+  );
+}
+
 /* Same-decision instant window: rows written by one endpoint call share
    a transaction instant (or land microseconds apart); rows from
    different cycles never land this close. Shared by anchor matching
@@ -649,7 +666,7 @@ export function isReapplySubmission(entry: {
 /* Shared reapply-twin dedupe lives HERE ONLY (canonical membershipHistory
    module). A reapply writes TWO feed rows for ONE event — the join row
    (lineage, cycle, message) and its audit twin (action "reapplied", or
-   legacy "reactivated" with a non-marker reason; same message verbatim,
+   legacy "reactivated" with a non-acceptance reason; same message verbatim,
    same transaction instant) — and both render the identical label, so
    History echoes. Callers pass pair-scoped feeds; the audit twin drops
    and the strictly richer join row survives, so no event is lost.
@@ -666,8 +683,7 @@ export function dedupeReapplyTwins(
       entry.source_type === "audit_event" &&
       (entry.action === "reapplied" ||
         (entry.action === "reactivated" &&
-          entry.reason != null &&
-          entry.reason !== REACTIVATION_ACCEPTED_AUDIT_REASON)),
+          !isGenuineReactivationAcceptance(entry.reason))),
   );
   if (audits.length === 0) return entries;
   const joins = entries.filter(

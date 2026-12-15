@@ -91,6 +91,18 @@ assert(
   "marker-reason reactivation audit never drops as a twin",
 );
 
+// 3b. Composer-era acceptance never pairs either: the named reason
+//     marks the same genuine event as the retired constant.
+const composerGenuineAudit = auditEntry({
+  id: 507,
+  action: "reactivated",
+  reason: "Saater Apine accepted reactivation of expired application",
+});
+assert(
+  dedupeReapplyTwins([reapplyJoin, composerGenuineAudit]).length === 2,
+  "composer-era acceptance audit never drops as a twin",
+);
+
 // 4. Cancels are not twins: join rows never render terminal labels, so
 //    the join (submission label) and the audit (Cancelled) are distinct
 //    events and both stay.

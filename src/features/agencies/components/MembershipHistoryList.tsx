@@ -25,10 +25,10 @@ import {
   type RequestOrigin,
 } from "@/lib/request-qualifier-vocabulary";
 import {
-  REACTIVATION_ACCEPTED_AUDIT_REASON,
   annotateApprovalOrigins,
   annotateInvitationAcceptContext,
   formatMembershipDate,
+  isGenuineReactivationAcceptance,
   isMultipathSupersededReason,
   isReactivationFlavoredClose,
   isReapplySubmission,
@@ -315,19 +315,20 @@ export function resolveTimelineLabel(
       return "Application reapplied";
     }
     if (entry.action === "reactivated") {
-      // Legacy reapply audits (written as "reactivated" before the split)
-      // disambiguate by reason: only the backend's exact acceptance
-      // constant marks a genuine reactivation, everything else on this
-      // action is a reapply artifact. Null reads genuine (both writers
-      // always set reason, so null is synthetic, never legacy).
-      // Invitation context flips the legacy reading: the retired
-      // invitation path wrote agency OFFERS as "reactivated" (never
-      // reapplies — current join-side "reactivated" audits never carry
-      // invitation_id), so those rows join the offer family.
-      if (entry.reason != null && entry.reason !== REACTIVATION_ACCEPTED_AUDIT_REASON) {
+      // Genuine acceptances (shared predicate: retired constant or
+      // composer-era named form) skip to the qualified verb below.
+      // Legacy reapply audits (written as "reactivated" before the
+      // split) are everything else join-side: a reapply artifact.
+      // Null reads genuine (both writers always set reason, so null
+      // is synthetic, never legacy). Invitation context flips the
+      // legacy reading: the retired invitation path wrote direct
+      // undos as "reactivated" (withdrawn back to pending — never
+      // offers, never reapplies; no live writer stamps this action
+      // with invitation_id), so those rows read reactivated.
+      if (entry.reason != null && !isGenuineReactivationAcceptance(entry.reason)) {
         if (entry.invitation_id != null) {
-          if (labelScope != null) return "Reactivation offered";
-          return offerEventFor("expired-invitation");
+          if (labelScope != null) return "Reactivated";
+          return "Invitation reactivated";
         }
         if (labelScope != null) return "Reapplied";
         return "Application reapplied";
@@ -407,6 +408,15 @@ function isRedundant(entry: MembershipTimelineEntry, siblings: MembershipTimelin
   if (action === "joined") return sameDay.some((s) => s.action === "approved");
   if (action === "submitted") return sameDay.some((s) => s.action === "submitted" && s.id !== entry.id);
   return false;
+}
+
+/* Timeline header status lives HERE ONLY (U-019: deriving header
+   fields from history entries is prohibited). The slot carries live
+   standing passed by the caller — never the newest event's label.
+   Headers without standing render no status line (the slot is
+   conditional, so empty leaves no blank line). Both tiers share it. */
+export function resolveTimelineHeaderStatus(status?: string | null): string {
+  return status ?? "";
 }
 
 // Text-colour counterparts of the shared Badge variant palette (resolveStatusBadge variants)
@@ -778,7 +788,7 @@ export function MembershipTimeline({
     const visible = sorted.filter((entry) => !isRedundant(entry, sorted));
 
     const headerName = defaultUserDisplayName ?? sorted[0]?.user_display_name ?? sorted[0]?.agency_name ?? "Unknown";
-    const headerStatus = status ?? (sorted[0]?.action ? resolveTimelineLabel(sorted[0], labelScope) : "");
+    const headerStatus = resolveTimelineHeaderStatus(status);
     const eventCount = sorted.length;
 
     return (
@@ -834,7 +844,7 @@ export function MembershipTimeline({
   const hasMoreEntries = sortedHistory.length > 2;
 
   const headerName = defaultUserDisplayName ?? sortedHistory[0]?.user_display_name ?? sortedHistory[0]?.agency_name ?? "Unknown";
-  const headerStatus = status ?? (sortedHistory[0]?.action ? resolveTimelineLabel(sortedHistory[0], labelScope) : "");
+  const headerStatus = resolveTimelineHeaderStatus(status);
   const eventCount = sortedHistory.length;
 
   return (
