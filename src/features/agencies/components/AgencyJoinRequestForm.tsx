@@ -19,6 +19,7 @@ import { useGatedAction } from "@/hooks/useGatedAction";
 import { useAuth } from "@/features/auth/AuthContext";
 import { normalizeAppRole } from "@/features/auth/navigation";
 import { PairAmbientText } from "@/features/agencies/components/MembershipHistoryList";
+import { REQUEST_SUBMITTED_TOAST } from "@/lib/request-qualifier-vocabulary";
 import {
   useAgencyProfile,
   useCreateAgencyReviewRequest,
@@ -195,7 +196,7 @@ export function AgencyJoinRequestForm({ agencyId }: AgencyJoinRequestFormProps) 
     invoke: (agencyId, values) =>
       createReviewRequest.mutateAsync({ agencyId, payload: { message: values.message } }),
     title: "Request to Rejoin",
-    successToast: "Your request has been submitted.",
+    successToast: REQUEST_SUBMITTED_TOAST,
     errorFallback: "Could not submit review request.",
     onSuccess: () => setReviewRequestSubmitted(true),
     mapError: (error) => {

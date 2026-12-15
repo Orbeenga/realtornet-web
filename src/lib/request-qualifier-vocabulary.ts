@@ -123,6 +123,16 @@ export function queueRowOrigin(row: QueueRowOriginInput): RequestOrigin | null {
    compose qualifier + rejected + notified. Unknown rows keep the
    legacy generic copy verbatim. Locked: reconsideration approval
    ("...now a member of...") and reinstatement. */
+/* Shared lifecycle toast copy lives HERE ONLY (with the review
+   composer above — every successToast below is a reference, never a
+   retyped string). Single-use surface confirmations stay inline at
+   their call sites; anything rendered twice or parameterized lives
+   here. */
+// Generic request-submission confirmation (join apply, reapply,
+// reconsideration, membership reviews, revocation rejoin).
+export const REQUEST_SUBMITTED_TOAST = "Your request has been submitted.";
+// Seeker reactivation request (both artifacts await the agency).
+export const REACTIVATION_REQUESTED_TOAST = "Reactivation requested. Awaiting agency response.";
 
 /* Seeker offer-reject toasts (one composer): an offer refused reads
    the offer's qualifier + rejected (R4), artifact-qualified on both
@@ -131,6 +141,14 @@ export function resolveSeekerReactivationRejectToast(
   origin: "expired-invitation" | "expired-application",
 ): string {
   return `${composeQualifierDecline(origin)}.`;
+}
+
+/* Agency offer toasts (one composer): both artifacts await the
+   counterparty's decision in Pending/Expired, so both read the
+   await-response shape with the counterparty's name. */
+export function resolveReactivationOfferedToast(artifact: "invitation" | "application"): string {
+  const counterparty = artifact === "invitation" ? "invitee" : "applicant";
+  return `Reactivation offered. Awaiting ${counterparty} response.`;
 }
 
 export type ReviewToastDecision = "accepted" | "declined";

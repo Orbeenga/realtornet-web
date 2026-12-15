@@ -82,7 +82,7 @@ import {
   resolvePairAmbientForRecords,
   splitRecordScan,
 } from "@/lib/membership-lifecycle-messages";
-import { qualifierFor, requesterCtaFor, resolveLiveStanding, resolveReviewDecisionToast, standingSentenceFor } from "@/lib/request-qualifier-vocabulary";
+import { qualifierFor, requesterCtaFor, resolveLiveStanding, resolveReviewDecisionToast, resolveSeekerReactivationRejectToast, standingSentenceFor, REACTIVATION_REQUESTED_TOAST, REQUEST_SUBMITTED_TOAST } from "@/lib/request-qualifier-vocabulary";
 
 function formatDate(value: string) {
   return new Intl.DateTimeFormat("en-NG", {
@@ -416,7 +416,7 @@ export function MyJoinRequestsClient() {
     invoke: (invitationId, values) =>
       rejectInvitationReactivation.mutateAsync({ invitationId, reason: values.reason }),
     title: "Reject reactivation",
-    successToast: "Reactivation rejected",
+    successToast: resolveSeekerReactivationRejectToast("expired-invitation"),
     errorFallback: "Could not reject reactivation",
   });
 
@@ -443,7 +443,7 @@ export function MyJoinRequestsClient() {
     },
     invoke: (invitationId) => requestReactivation.mutateAsync(invitationId),
     title: requesterCtaFor("expired-invitation"),
-    successToast: "Reactivation requested",
+    successToast: REACTIVATION_REQUESTED_TOAST,
     errorFallback: "Could not request reactivation",
   });
 
@@ -471,7 +471,7 @@ export function MyJoinRequestsClient() {
     buildContext: () => emptyGate1Context(user?.user_id ?? null, true),
     invoke: (requestId) => rejectReactivation.mutateAsync({ requestId }),
     title: "Reject reactivation",
-    successToast: "Reactivation offer rejected.",
+    successToast: resolveSeekerReactivationRejectToast("expired-application"),
     errorFallback: "Could not reject reactivation",
   });
 
@@ -508,7 +508,7 @@ export function MyJoinRequestsClient() {
     invoke: (requestId) =>
       requestJoinRequestReactivationAsApplicant.mutateAsync({ requestId }),
     title: requesterCtaFor("expired-application"),
-    successToast: "Reactivation requested. Awaiting agency response.",
+    successToast: REACTIVATION_REQUESTED_TOAST,
     errorFallback: "Could not request reactivation",
   });
 
@@ -587,7 +587,7 @@ export function MyJoinRequestsClient() {
     buildContext: buildMembershipReviewContext,
     invoke: invokeMembershipReviewRequest,
     title: requesterCtaFor("revoked"),
-    successToast: "Your request has been submitted.",
+    successToast: REQUEST_SUBMITTED_TOAST,
     errorFallback: "Could not submit review request",
     mapError: mapMembershipReviewError,
   });
@@ -595,7 +595,7 @@ export function MyJoinRequestsClient() {
     buildContext: buildMembershipReviewContext,
     invoke: invokeMembershipReviewRequest,
     title: requesterCtaFor("suspended"),
-    successToast: "Your request has been submitted.",
+    successToast: REQUEST_SUBMITTED_TOAST,
     errorFallback: "Could not submit review request",
     mapError: mapMembershipReviewError,
   });
@@ -603,7 +603,7 @@ export function MyJoinRequestsClient() {
     buildContext: buildMembershipReviewContext,
     invoke: invokeMembershipReviewRequest,
     title: requesterCtaFor("left"),
-    successToast: "Your request has been submitted.",
+    successToast: REQUEST_SUBMITTED_TOAST,
     errorFallback: "Could not submit review request",
     mapError: mapMembershipReviewError,
   });
@@ -611,7 +611,7 @@ export function MyJoinRequestsClient() {
     buildContext: buildMembershipReviewContext,
     invoke: invokeMembershipReviewRequest,
     title: requesterCtaFor("inactive"),
-    successToast: "Your request has been submitted.",
+    successToast: REQUEST_SUBMITTED_TOAST,
     errorFallback: "Could not submit review request",
     mapError: mapMembershipReviewError,
   });

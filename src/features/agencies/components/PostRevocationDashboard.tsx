@@ -17,6 +17,7 @@ import {
   getLatestRevocation,
 } from "@/features/agencies/components/membershipHistory";
 import { PairAmbientText } from "@/features/agencies/components/MembershipHistoryList";
+import { REQUEST_SUBMITTED_TOAST } from "@/lib/request-qualifier-vocabulary";
 import { useAuth } from "@/features/auth/AuthContext";
 import { ApiError } from "@/lib/api/client";
 
@@ -43,7 +44,7 @@ export function PostRevocationDashboard() {
     invoke: (agencyId, values) =>
       createReviewRequest.mutateAsync({ agencyId, payload: { message: values.message } }),
     title: "Request Review",
-    successToast: "Your request has been submitted.",
+    successToast: REQUEST_SUBMITTED_TOAST,
     errorFallback: "Could not submit review request.",
     onSuccess: (agencyId) => setSubmittedAgencyIds((current) => new Set(current).add(agencyId)),
     mapError: (error) => {

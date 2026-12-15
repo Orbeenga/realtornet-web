@@ -19,6 +19,7 @@ import { isVerifiedAgency } from "@/features/agencies/lib/verification";
 import { getStoredJwtRole } from "@/lib/jwt";
 import { ApiError } from "@/lib/api/client";
 import { emptyGate1Context } from "@/lib/gate-registry";
+import { REQUEST_SUBMITTED_TOAST } from "@/lib/request-qualifier-vocabulary";
 import type { Agency, MyAgencyMembershipResponse } from "@/types";
 import {
   getLatestMembershipRecord,
@@ -107,7 +108,7 @@ export function AgencyProfileHeader({ agency }: AgencyProfileHeaderProps) {
     invoke: (agencyId, values) =>
       createReviewRequest.mutateAsync({ agencyId, payload: { message: values.message } }),
     title: "Request to Rejoin",
-    successToast: "Your request has been submitted.",
+    successToast: REQUEST_SUBMITTED_TOAST,
     errorFallback: "Could not submit review request.",
     onSuccess: () => setSubmittedReviewRequest(true),
     mapError: (error) => {

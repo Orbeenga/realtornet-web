@@ -75,6 +75,7 @@ import {
   queueRowOrigin,
   requestEventFor,
   resolveLiveStanding,
+  resolveReactivationOfferedToast,
   resolveReviewDecisionToast,
   type RequestOrigin,
 } from "@/lib/request-qualifier-vocabulary";
@@ -1066,7 +1067,7 @@ export function AgencyMembersClient() {
     buildContext: () => emptyGate1Context(user?.user_id ?? null),
     invoke: (invitationId) => reactivateInvitation.mutateAsync(invitationId),
     title: "Reactivate invitation",
-    successToast: "Reactivation offered. Awaiting invitee response.",
+    successToast: resolveReactivationOfferedToast("invitation"),
     errorFallback: "Could not reactivate invitation.",
   });
 
@@ -1081,7 +1082,7 @@ export function AgencyMembersClient() {
     successToast: (_membershipId, result) =>
       (result as MemberNudgeResponse | undefined)?.nudged === false
         ? "Nudge budget already spent for this episode."
-        : "Nudge sent.",
+        : "Nudge sent",
     errorFallback: "Could not send nudge.",
   });
 
@@ -1107,7 +1108,7 @@ export function AgencyMembersClient() {
     invoke: (requestId) =>
       requestJoinRequestReactivation.mutateAsync({ requestId }),
     title: "Reactivate application",
-    successToast: "Reactivation offered. Applicant will be notified.",
+    successToast: resolveReactivationOfferedToast("application"),
     errorFallback: "Could not offer reactivation.",
   });
 

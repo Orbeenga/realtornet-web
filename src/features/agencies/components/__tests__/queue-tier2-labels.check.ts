@@ -11,6 +11,8 @@ import {
   composeQualifierOutcome,
   LEGACY_UNKNOWN_QUALIFIER,
   queueRowOrigin,
+  REACTIVATION_REQUESTED_TOAST,
+  REQUEST_SUBMITTED_TOAST,
   REQUESTER_CTAS,
   requesterCtaFor,
   legacyUnknownRequestEvent,
@@ -18,7 +20,9 @@ import {
   qualifierFor,
   REQUEST_QUALIFIERS,
   requestEventFor,
+  resolveReactivationOfferedToast,
   resolveReviewDecisionToast,
+  resolveSeekerReactivationRejectToast,
 } from "@/lib/request-qualifier-vocabulary";
 import {
   groupAgencyReviewRequests,
@@ -467,6 +471,24 @@ assert(
     resolveReviewDecisionToast({ origin: null, decision: "declined", decider: "agency", person: "Zed", agency: "Beta" }) ===
       "Review request rejected. The requester has been notified.",
   "unknown origins keep legacy fallback copy",
+);
+// Shared lifecycle toast copy (central-source sweep): request +
+// submitted consts verbatim; offer-rejects qualify by artifact;
+// offers share the await-response shape with the counterparty name.
+assert(
+  REQUEST_SUBMITTED_TOAST === "Your request has been submitted." &&
+    REACTIVATION_REQUESTED_TOAST === "Reactivation requested. Awaiting agency response.",
+  "shared toast consts verbatim",
+);
+assert(
+  resolveSeekerReactivationRejectToast("expired-invitation") === "Invitation reactivation rejected." &&
+    resolveSeekerReactivationRejectToast("expired-application") === "Application reactivation rejected.",
+  "offer rejects qualify by artifact, never bare",
+);
+assert(
+  resolveReactivationOfferedToast("invitation") === "Reactivation offered. Awaiting invitee response." &&
+    resolveReactivationOfferedToast("application") === "Reactivation offered. Awaiting applicant response.",
+  "offers share the await-response shape per counterparty",
 );
 
 if (failures > 0) {
