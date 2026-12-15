@@ -290,15 +290,23 @@ export function getApprovedDownstreamEvents(
   );
 }
 
+/* Same-instant window lives HERE ONLY (one window — rows written by
+   one endpoint call share it): two timestamps within 5s attest the
+   same decision. Used by the approved-cycle matcher and the rejected
+   emitter's audit-coverage check. */
+function sameLifecycleMoment(entryTimestamp: string, requestTimestamp: string | null | undefined): boolean {
+  return (
+    Boolean(requestTimestamp) &&
+    Math.abs(new Date(entryTimestamp).getTime() - new Date(requestTimestamp as string).getTime()) <= 5_000
+  );
+}
+
 export function getApprovedRequestCycleHistory(
   history: MembershipTimelineEntry[],
   request: RequestLifecycleMatch,
   opts?: { windowEnd?: string | null },
 ): MembershipTimelineEntry[] {
   const submittedTime = request.submitted_at ?? request.created_at;
-  const sameLifecycleMoment = (entryTimestamp: string, requestTimestamp: string | null | undefined) =>
-    Boolean(requestTimestamp) &&
-    Math.abs(new Date(entryTimestamp).getTime() - new Date(requestTimestamp as string).getTime()) <= 5_000;
 
   const sameDay = (entryTimestamp: string, requestTimestamp: string | null | undefined) => {
     if (!requestTimestamp) return false;
@@ -1966,23 +1974,22 @@ export interface CumulativeRequestLifecycle {
       discriminator (reactivation_requested_at). Cards render the terminal
       reactivation message for such groups. */
   hasReturningAppealRejection: boolean;
-  /** True when any origin in the group carries a declined appeal
-      (re-appeal follow-up: backend 400s a second appeal per origin, so
-      the first decline terminalizes). False without a feed. */
-  hasDeclinedAppeal: boolean;
+  /** True when any origin in the group carries a decided appeal
+      (Settlement Invariant: backend 400s a second appeal per decided
+      origin, so the first decision — decline OR one-step acceptance —
+      terminalizes). False without a feed. */
+  hasDecidedAppeal: boolean;
 }
 
-/* Declined-appeal discriminator lives HERE ONLY (one scan — re-appeal
-   follow-up, U-034b). Backend counts any declined appeal per origin,
-   so the frontend matches on the RAW feed: a join-linked
-   review_request row appealing an origin in this card, followed by a
-   review_declined audit for the pair (Revoked-mechanism pairing:
-   same pair, strictly after). Machine-closed rows COUNT — no marker
-   exclusion on either side: a superseded appeal row or a coded
-   decline still terminalizes the origin. Pair match is null-tolerant
-   (NULL attests, matching the appeal filter's own convention);
-   feeds arrive pair-scoped from the caller. */
-export function groupHasDeclinedAppeal(
+/* Decided-appeal scan lives HERE ONLY (Settlement Invariant: the
+   backend 400s a second appeal per decided origin, so the card must
+   terminalize on ANY decision, not just declines). An appeal counts
+   decided when a review_declined audit lands after it, when the
+   closer retired it (marker), or when a joined audit lands after it
+   (one-step acceptance settles through the approve path — the only
+   writer of joined mid-chain; a later fresh-cycle approval implies
+   a declined appeal first, so terminal stays correct either way). */
+export function groupHasDecidedAppeal(
   historyFeed: MembershipTimelineEntry[],
   originIds: number[],
   pair: { agency_id?: number | null; user_id?: number | null },
@@ -2005,7 +2012,7 @@ export function groupHasDeclinedAppeal(
     return historyFeed.some(
       (other) =>
         other.source_type === "audit_event" &&
-        other.action === "review_declined" &&
+        (other.action === "review_declined" || other.action === "joined") &&
         pairMatches(other) &&
         new Date(other.timestamp).getTime() > appealTime,
     );
@@ -2173,17 +2180,24 @@ export function selectInvitationHistoryExtras<Key>(
   return extras;
 }
 
+/* Agency request-cycle grouping lives HERE ONLY. admitUserIds extends
+   admission with evidence-anchored users (Settlement Invariant: the
+   Rejected tab admits approved-settled users whose feed carries a
+   rejected audit — the card stays anchored on the fact of rejection
+   after one-step acceptance). */
 export function groupAgencyRequestCycles(
   requests: AgencyJoinRequestResponse[],
   anchor: AgencyRequestCycleAnchor,
+  admitUserIds?: ReadonlySet<number>,
 ) {
   const isAnchorRow =
     anchor === "expired-history"
       ? (request: AgencyJoinRequestResponse) => hasExpiredHistory(request)
       : (request: AgencyJoinRequestResponse) => request.status === anchor;
-  const userIdsWithAnchor = new Set(
-    requests.filter(isAnchorRow).map((request) => request.user_id),
-  );
+  const userIdsWithAnchor = new Set([
+    ...requests.filter(isAnchorRow).map((request) => request.user_id),
+    ...(admitUserIds ?? []),
+  ]);
   const groups = new Map<number, AgencyRequestCycleGroup>();
 
   for (const request of requests) {
@@ -2251,6 +2265,7 @@ export type MyJoinRequestCycleAnchor = "cancelled" | "expired-history" | "reject
 export function groupMyJoinRequestCycles(
   requests: MyAgencyJoinRequestResponse[],
   anchor: MyJoinRequestCycleAnchor = "cancelled",
+  admitAgencyIds?: ReadonlySet<number>,
 ) {
   const groups = new Map<number, MyJoinRequestCycleGroup>();
 
@@ -2260,8 +2275,13 @@ export function groupMyJoinRequestCycles(
     // must not leak Expired sections into the card.
     if (anchor === "expired-history" && !hasExpiredHistory(request)) continue;
     // Rejected anchor admits ONLY rejected rows (card content and the
-    // latest-rejection payload for reconsideration stay exact).
-    if (anchor === "rejected" && request.status !== "rejected") continue;
+    // latest-rejection payload for reconsideration stay exact) — plus
+    // approved rows for evidence-admitted agencies (Settlement
+    // Invariant: one-step acceptance settles the row while the card
+    // stays anchored on its rejection).
+    if (anchor === "rejected" && request.status !== "rejected") {
+      if (request.status !== "approved" || !(admitAgencyIds?.has(request.agency_id) ?? false)) continue;
+    }
     // Approved anchor admits ONLY approved rows (per-request sections
     // inside one pair card render their own lifecycle each).
     if (anchor === "approved" && request.status !== "approved") continue;
@@ -2307,7 +2327,15 @@ export function groupMyJoinRequestCycles(
     );
 
   return [...groups.values()]
-    .filter((group) => group[subsetKey].length > 0)
+    .filter(
+      (group) =>
+        group[subsetKey].length > 0 ||
+        // Settlement Invariant: evidence-admitted agencies keep their
+        // Rejected card on the strength of their approved row alone.
+        (anchor === "rejected" &&
+          group.approvedRequests.length > 0 &&
+          (admitAgencyIds?.has(group.agencyId) ?? false)),
+    )
     .map((group) => ({
       ...group,
       requests: [...group.requests].sort(bySubmittedAtDesc),
@@ -2626,8 +2654,12 @@ export function resolveCumulativeRequestLifecycleTimeline(
   });
 
   // Lineage filter: only rows belonging to this card's lifecycle. Everything
-  // else (approved rows, reactivation rows, unrelated pendings) has its own
-  // tab and must not leak in.
+  // else (reactivation rows, unrelated pendings) has its own tab and must
+  // not leak in. Rejected lineage admits approved rows too (Settlement
+  // Invariant): a one-step acceptance settles the origin to approved
+  // while the card stays anchored on its rejection — the row lends
+  // its submit anchor only, never a synthesized decision (its
+  // decision rides feed rows appended by the caller).
   const lineage =
     entity.kind === "cancelled"
       ? sorted.filter(
@@ -2636,7 +2668,25 @@ export function resolveCumulativeRequestLifecycleTimeline(
             (request.status === "pending" &&
               (request.reapplication_message != null || request.reapplied_from_request_id != null)),
         )
-      : sorted.filter((request) => request.status === "rejected");
+      : sorted.filter((request) => request.status === "rejected" || request.status === "approved");
+  // Audit coverage (Settlement Invariant): every reject now writes its
+  // own rejected audit in the same transaction, so a rejected row
+  // whose decided_at sits inside the instant window of a non-marker
+  // rejected audit for the pair suppresses its synthesized decision
+  // row — the audit renders instead (date + reason from the source).
+  // Legacy rows (no audit) and marker-covered rows keep synthesis.
+  const feed = appeals?.historyFeed ?? [];
+  const auditCoversRejection = (decidedAt: string | null | undefined): boolean => {
+    if (decidedAt == null) return false;
+    return feed.some(
+      (entry) =>
+        entry.source_type === "audit_event" &&
+        entry.action === "rejected" &&
+        entry.invitation_id == null &&
+        !isMultipathSupersededReason(entry.reason) &&
+        sameLifecycleMoment(entry.timestamp, decidedAt),
+    );
+  };
 
   // U-034b terminal discriminator. Returning-appeal rejections (U-013:
   // reactivation_requested_at set) are terminal immediately; fresh requests
@@ -2647,22 +2697,24 @@ export function resolveCumulativeRequestLifecycleTimeline(
   // on the raw feed, machine-closed rows included.
   const rejectedRows =
     entity.kind === "rejected"
-      ? lineage.filter((request) => !isMultipathSupersededReason(request.rejection_reason))
+      ? lineage.filter(
+          (request) => request.status === "rejected" && !isMultipathSupersededReason(request.rejection_reason),
+        )
       : [];
   const hasReturningAppealRejection = rejectedRows.some(
     (request) => request.reactivation_requested_at != null,
   );
-  const hasDeclinedAppeal =
+  const hasDecidedAppeal =
     entity.kind === "rejected" &&
     appeals != null &&
-    groupHasDeclinedAppeal(
+    groupHasDecidedAppeal(
       appeals.historyFeed,
       lineage.map((request) => request.join_request_id),
       appeals.pair,
     );
   const terminal =
     entity.kind === "rejected" &&
-    (hasReturningAppealRejection || rejectedRows.length >= 2 || hasDeclinedAppeal);
+    (hasReturningAppealRejection || rejectedRows.length >= 2 || hasDecidedAppeal);
 
   const entries: CumulativeRequestLifecycleEntry[] = [];
   for (const request of lineage) {
@@ -2714,7 +2766,7 @@ export function resolveCumulativeRequestLifecycleTimeline(
         ...identity,
       });
     }
-    if (entity.kind === "rejected" && request.status === "rejected") {
+    if (entity.kind === "rejected" && request.status === "rejected" && !auditCoversRejection(request.decided_at)) {
       // U-055: superseded rows keep their decision row (audit trail) but the
       // machine reason never renders (U-053) — the tier shows the
       // resolved-elsewhere notice from the annotation instead.
@@ -2737,7 +2789,7 @@ export function resolveCumulativeRequestLifecycleTimeline(
   entries.sort(
     (first, second) => new Date(first.timestamp).getTime() - new Date(second.timestamp).getTime(),
   );
-  return { entries, terminal, hasReturningAppealRejection, hasDeclinedAppeal };
+  return { entries, terminal, hasReturningAppealRejection, hasDecidedAppeal };
 }
 
 export type MembershipReviewResolutionAction = "reinstated" | "review_declined";
@@ -2848,4 +2900,28 @@ export function getRejectedAppealHistory(
       ...entry,
       isPendingReconsideration: markLive || undefined,
     }));
+}
+
+/* Rejected-card decision rows live HERE ONLY (Settlement Invariant —
+   mirrors getRevokedMembershipHistory's resolutionRows). The card's
+   rejection and approval events render from the pair's own JOIN
+   audit rows — non-marker rejected audits (date + reason from the
+   source) and joined audits (one-step acceptance, approver note
+   inline) — never synthesized, never merged. Machine rows stay
+   History-only (R1); invitation-context audits stay on invitation
+   surfaces. Untouched rows: the shared U-017 map renders them
+   identically on History and Rejected. */
+export function getRejectedDecisionHistory(
+  history: MembershipTimelineEntry[],
+  match: { agency_id?: number | null; user_id?: number | null },
+): MembershipTimelineEntry[] {
+  return history.filter(
+    (entry) =>
+      entry.source_type === "audit_event" &&
+      (entry.action === "rejected" || entry.action === "joined") &&
+      entry.invitation_id == null &&
+      !isMultipathSupersededReason(entry.reason) &&
+      (match.user_id == null || entry.user_id == null || entry.user_id === match.user_id) &&
+      (match.agency_id == null || entry.agency_id == null || entry.agency_id === match.agency_id),
+  );
 }

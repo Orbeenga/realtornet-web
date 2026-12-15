@@ -188,8 +188,35 @@ export type TimelineLabelScope = "application" | "invitation";
    text suppresses; multipath markers on CLOSE entries map to the resolving
    path in words (with reactivation flavor from the winning row); the same
    marker anywhere else (a human request row the closer stamped) suppresses
-   — machine copy never merges into human rows. Persons render raw. Returns
-   null to suppress the line. */
+   — machine copy never merges into human rows. Appeal decision notes
+   suppress only where their own decision row carries them, else
+   render labelled Agency note. Persons render raw. Returns null to
+   suppress the line. */
+/* Appeal decision-row scan (Settlement Invariant): a generic appeal
+   row's decision note leaves the request row only where its own
+   decision row carries it — same pair, strictly later, identical
+   text (the decision note is copied verbatim, so text equality is
+   the correlator; a later fresh-cycle approval never matches).
+   Decisions are joined (one-step acceptance) or reinstated
+   (unlinked rejoin acceptance). */
+function appealDecisionRowExists(
+  entry: MembershipTimelineEntry,
+  entries: MembershipTimelineEntry[],
+): boolean {
+  if (entry.reason == null) return false;
+  const requestTime = new Date(entry.timestamp).getTime();
+  return entries.some(
+    (candidate) =>
+      candidate !== entry &&
+      candidate.source_type === "audit_event" &&
+      (candidate.action === "joined" || candidate.action === "reinstated") &&
+      candidate.reason === entry.reason &&
+      (candidate.agency_id ?? null) === (entry.agency_id ?? null) &&
+      (candidate.user_id ?? null) === (entry.user_id ?? null) &&
+      new Date(candidate.timestamp).getTime() > requestTime,
+  );
+}
+
 export function resolveHistoryReasonText(
   entry: MembershipTimelineEntry,
   entries: MembershipTimelineEntry[],
@@ -197,6 +224,14 @@ export function resolveHistoryReasonText(
   if (entry.reason == null || isLegacyMachineReason(entry.reason)) return null;
   const resolution = resolveMultipathResolution(entry.reason);
   if (resolution == null) {
+    // Generic appeals (human message present — membership rows keep
+    // their own response path): the decision note renders labelled
+    // unless its decision row carries it. Pending appeals carry no
+    // reason and never reach here.
+    if (entry.source_type === "review_request" && entry.review_message != null) {
+      if (appealDecisionRowExists(entry, entries)) return null;
+      return `Agency note: ${entry.reason}`;
+    }
     return (
       humanizeMachineReasonText(entry.reason, {
         person: entry.user_display_name,
@@ -302,6 +337,12 @@ export function resolveTimelineLabel(
     if (entry.action === "invited") return "Invitation sent";
     if (entry.action === "expired") {
       return entry.invitation_id != null ? "Invitation expired" : "Application expired";
+    }
+    // Rejected audits qualify by artifact on every surface (machine
+    // closes already returned above): the join reject and the
+    // invitee-note reject both carry their artifact's name.
+    if (entry.action === "rejected") {
+      return entry.invitation_id != null ? "Invitation rejected" : "Application rejected";
     }
     // Reactivation rows render bare inside their parent tab (the tab's
     // lifecycle disambiguates) and artifact-qualified outside it

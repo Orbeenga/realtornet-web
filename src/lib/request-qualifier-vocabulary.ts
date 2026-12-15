@@ -82,6 +82,88 @@ export function composeQualifierDecline(origin: RequestOrigin): string {
   return `${REQUEST_QUALIFIERS[origin].qualifier} rejected`;
 }
 
+/* Queue-row origin mapping lives HERE ONLY (one mapping — the toast
+   composer reads origin here, never inline). Precedence mirrors
+   declineRequestKind exactly: linked review rows are
+   reconsiderations; invitation rows split by origin; join legs by
+   marker; membership reviews by prior standing. Unlinked generic
+   appeals and unknown rows yield null (the composer falls back to
+   legacy copy). */
+export interface QueueRowOriginInput {
+  source_type?: string | null;
+  origin?: string | null;
+  join_request_id?: number | null;
+  reapplied_from_request_id?: number | null;
+  reactivation_requested_by?: number | null;
+  prior_membership_status?: string | null;
+}
+
+export function queueRowOrigin(row: QueueRowOriginInput): RequestOrigin | null {
+  if (row.source_type === "review_request" && row.join_request_id != null) return "rejected";
+  if (row.source_type === "invitation") {
+    if (row.origin === "withdrawn_interest") return "withdrawn";
+    if (row.origin === "reactivation") return "expired-invitation";
+    return null;
+  }
+  if (row.reactivation_requested_by != null) return "expired-application";
+  if (row.reapplied_from_request_id != null) return "cancelled";
+  if (row.source_type === "membership_review_request") {
+    if (row.prior_membership_status === "suspended") return "suspended";
+    if (row.prior_membership_status === "revoked") return "revoked";
+    if (row.prior_membership_status === "left") return "left";
+    if (row.prior_membership_status === "inactive") return "inactive";
+    return null;
+  }
+  return null;
+}
+
+/* Review-decision toast copy lives HERE ONLY (one composer — queue
+   accept/decline success toasts, both deciders). Accepts compose
+   qualifier + U-053 outcome + membership consequence; declines
+   compose qualifier + rejected + notified. Unknown rows keep the
+   legacy generic copy verbatim. Locked: reconsideration approval
+   ("...now a member of...") and reinstatement. */
+
+/* Seeker offer-reject toasts (one composer): an offer refused reads
+   the offer's qualifier + rejected (R4), artifact-qualified on both
+   paths — never the bare "Reactivation rejected". */
+export function resolveSeekerReactivationRejectToast(
+  origin: "expired-invitation" | "expired-application",
+): string {
+  return `${composeQualifierDecline(origin)}.`;
+}
+
+export type ReviewToastDecision = "accepted" | "declined";
+
+export function resolveReviewDecisionToast(input: {
+  origin: RequestOrigin | null;
+  decision: ReviewToastDecision;
+  decider: QualifierDecider;
+  person?: string;
+  agency: string;
+  hadMembership?: boolean;
+  personIsSelf?: boolean;
+}): string {
+  const { origin, decision, decider, person, agency } = input;
+  // personIsSelf branches never read person (second person throughout).
+  if (decision === "declined") {
+    if (origin == null) return "Review request rejected. The requester has been notified.";
+    return `${composeQualifierDecline(origin)}. ${person} has been notified.`;
+  }
+  if (origin == null) {
+    if (input.hadMembership === true) return `${person}'s membership with ${agency} has been reinstated.`;
+    const memberLine =
+      input.personIsSelf === true ? `You are now a member of ${agency}.` : `${person} is now a member of ${agency}.`;
+    return `Review request approved. ${memberLine}`;
+  }
+  const entry = REQUEST_QUALIFIERS[origin];
+  const outcome = decider === "seeker" ? (entry.seekerAgrees ?? entry.agencyDecides) : entry.agencyDecides;
+  if (outcome === "reinstated") return `${person}'s membership with ${agency} has been reinstated.`;
+  const memberLine =
+    input.personIsSelf === true ? `You are now a member of ${agency}.` : `${person} is now a member of ${agency}.`;
+  return `${entry.qualifier} ${outcome}. ${memberLine}`;
+}
+
 /** Requester CTA labels per origin (Title Case render). Shapes follow
     the action, not the qualifier noun: suspended appeals its
     suspension, left asks to rejoin, expired rows stay scope-bare

@@ -23,6 +23,7 @@ import {
   getMembershipHistoryByAction,
   getPairStandingDownstreamEvents,
   getRejectedAppealHistory,
+  getRejectedDecisionHistory,
   getRevokedMembershipHistory,
   groupMyInvitationCycles,
   groupMyJoinRequestCycles,
@@ -81,7 +82,7 @@ import {
   resolvePairAmbientForRecords,
   splitRecordScan,
 } from "@/lib/membership-lifecycle-messages";
-import { qualifierFor, requesterCtaFor, resolveLiveStanding, standingSentenceFor } from "@/lib/request-qualifier-vocabulary";
+import { qualifierFor, requesterCtaFor, resolveLiveStanding, resolveReviewDecisionToast, standingSentenceFor } from "@/lib/request-qualifier-vocabulary";
 
 function formatDate(value: string) {
   return new Intl.DateTimeFormat("en-NG", {
@@ -396,7 +397,14 @@ export function MyJoinRequestsClient() {
       );
     },
     title: "Accept reactivation",
-    successToast: "Invitation accepted",
+    successToast: (invitationId) =>
+      resolveReviewDecisionToast({
+        origin: "expired-invitation",
+        decision: "accepted",
+        decider: "seeker",
+        agency: invitations.find((i) => i.invitation_id === invitationId)?.agency_name ?? "the agency",
+        personIsSelf: true,
+      }),
     errorFallback: "Could not accept reactivation",
   });
 
@@ -447,7 +455,14 @@ export function MyJoinRequestsClient() {
     buildContext: () => emptyGate1Context(user?.user_id ?? null, true),
     invoke: (requestId) => acceptReactivation.mutateAsync(requestId),
     title: "Accept reactivation",
-    successToast: "Reactivation accepted. Request is pending again.",
+    successToast: (requestId) =>
+      resolveReviewDecisionToast({
+        origin: "expired-application",
+        decision: "accepted",
+        decider: "seeker",
+        agency: requests.find((r) => r.join_request_id === requestId)?.agency_name ?? "the agency",
+        personIsSelf: true,
+      }),
     errorFallback: "Could not accept reactivation",
   });
 
@@ -742,7 +757,21 @@ export function MyJoinRequestsClient() {
   const expiredRequestGroups = groupMyJoinRequestCycles(requests, "expired-history");
   // Rejected sub-tab entity groups (grouped by agency_id) — one cumulative card
   // per agency via the shared grouper, mirroring Cancelled/Expired (U-034b).
-  const rejectedRequestGroups = groupMyJoinRequestCycles(requests, "rejected");
+  // Settlement Invariant: evidence-admitted agencies — approved-settled
+  // origins whose feed carries a rejected audit keep their card.
+  const rejectedEvidenceAgencyIds = new Set(
+    (historyQuery.data ?? [])
+      .filter(
+        (h) =>
+          h.source_type === "audit_event" &&
+          h.action === "rejected" &&
+          h.invitation_id == null &&
+          !isMultipathSupersededReason(h.reason) &&
+          h.agency_id != null,
+      )
+      .map((h) => h.agency_id as number),
+  );
+  const rejectedRequestGroups = groupMyJoinRequestCycles(requests, "rejected", rejectedEvidenceAgencyIds);
   // Approved sub-tab entity groups (U-054 addendum): one card per agency
   // with a per-request section each, mirroring Expired.
   const approvedRequestGroups = groupMyJoinRequestCycles(requests, "approved");
@@ -1978,7 +2007,7 @@ export function MyJoinRequestsClient() {
           </div>
         ) : requestSubTab === "rejected" ? (
           <div className="grid gap-5 md:grid-cols-2 xl:grid-cols-3">
-            {requests.filter(r => r.status === "rejected").length === 0 ? (
+            {rejectedRequestGroups.length === 0 ? (
               <div className="md:col-span-2 xl:col-span-3">
                 <EmptyState title="No rejected requests" description="You have no rejected join requests." />
               </div>
@@ -2032,6 +2061,12 @@ export function MyJoinRequestsClient() {
                   { agency_id: group.agencyId },
                   hasLiveAppeal,
                 );
+                // Settlement Invariant: the card's own rejection +
+                // approval rows (audit-sourced, never synthesized).
+                const decisionRows = getRejectedDecisionHistory(historyQuery.data ?? [], {
+                  agency_id: group.agencyId,
+                  user_id: user?.user_id ?? null,
+                });
                 const downstream = getJoinPostAnchorDownstreamEvents(
                   historyQuery.data ?? [],
                   {
@@ -2052,7 +2087,7 @@ export function MyJoinRequestsClient() {
                       name={group.agencyName}
                       verified={latestRequest?.is_verified ?? groupRequests[0]?.is_verified}
                       applicationStatus="rejected"
-                      eventCount={cumulative.entries.length + appealRows.length}
+                      eventCount={cumulative.entries.length + appealRows.length + decisionRows.length}
                       href={resolveAgencyHref(group.agencyId)}
                     />
                     {(() => {
@@ -2108,7 +2143,7 @@ export function MyJoinRequestsClient() {
                     })()}
                     <MembershipTimeline
                       tier="rich"
-                      history={[...cumulative.entries, ...appealRows]}
+                      history={[...cumulative.entries, ...appealRows, ...decisionRows]}
                       showHeader={false}
                       labelScope="application"
                       multipathResolvedNotice={{

@@ -10,6 +10,7 @@ import {
   composeQualifierDecline,
   composeQualifierOutcome,
   LEGACY_UNKNOWN_QUALIFIER,
+  queueRowOrigin,
   REQUESTER_CTAS,
   requesterCtaFor,
   legacyUnknownRequestEvent,
@@ -17,6 +18,7 @@ import {
   qualifierFor,
   REQUEST_QUALIFIERS,
   requestEventFor,
+  resolveReviewDecisionToast,
 } from "@/lib/request-qualifier-vocabulary";
 import {
   groupAgencyReviewRequests,
@@ -415,6 +417,56 @@ assert(
     membershipCloseWording("blocked") === "membership" &&
     membershipCloseWording(null) === "application",
   "blocked is terminal-only, fallback and close tokens fixed",
+);
+
+// Queue-row origin mapping (toast composer input): linked rows are
+// reconsiderations; invitation rows split by origin; join legs by
+// marker; membership reviews by prior standing; unlinked/unknown
+// yield null (legacy fallback copy).
+assert(
+  queueRowOrigin(queueRow({ id: 1, source_type: "review_request", join_request_id: 40 })) === "rejected" &&
+    queueRowOrigin(queueRow({ id: 2, source_type: "invitation", origin: "withdrawn_interest" })) === "withdrawn" &&
+    queueRowOrigin(queueRow({ id: 3, source_type: "invitation", origin: "reactivation" })) === "expired-invitation" &&
+    queueRowOrigin(queueRow({ id: 4, source_type: "join_request", reactivation_requested_by: 7 })) === "expired-application" &&
+    queueRowOrigin(queueRow({ id: 5, source_type: "join_request", reapplied_from_request_id: 40 })) === "cancelled" &&
+    queueRowOrigin(queueRow({ id: 6, source_type: "membership_review_request", prior_membership_status: "suspended" })) === "suspended" &&
+    queueRowOrigin(queueRow({ id: 7, source_type: "membership_review_request", prior_membership_status: "revoked" })) === "revoked" &&
+    queueRowOrigin(queueRow({ id: 8, source_type: "membership_review_request", prior_membership_status: "left" })) === "left" &&
+    queueRowOrigin(queueRow({ id: 9, source_type: "review_request" })) === null &&
+    queueRowOrigin(queueRow({ id: 10, source_type: "invitation" })) === null,
+  "queue rows map to toast origins; unlinked/unknown yield null",
+);
+
+// Review-decision toasts (locked strings verbatim; decline composes
+// qualifier + rejected + notified; unknown rows keep legacy copy).
+assert(
+  resolveReviewDecisionToast({ origin: "rejected", decision: "accepted", decider: "agency", person: "Tertsea Apine", agency: "Apine Real Estate" }) ===
+    "Reconsideration approved. Tertsea Apine is now a member of Apine Real Estate.",
+  "reconsideration approval toast locked verbatim",
+);
+assert(
+  resolveReviewDecisionToast({ origin: "revoked", decision: "accepted", decider: "agency", person: "Tertsea Apine", agency: "Apine Real Estate" }) ===
+    "Tertsea Apine's membership with Apine Real Estate has been reinstated.",
+  "reinstatement toast locked verbatim",
+);
+assert(
+  resolveReviewDecisionToast({ origin: "rejected", decision: "declined", decider: "agency", person: "Tertsea Apine", agency: "Apine Real Estate" }) ===
+    "Reconsideration rejected. Tertsea Apine has been notified.",
+  "reconsideration decline composes qualifier + rejected + notified",
+);
+assert(
+  resolveReviewDecisionToast({ origin: "expired-application", decision: "accepted", decider: "seeker", person: "Saater Apine", agency: "Beta", personIsSelf: true }) ===
+    "Application reactivation accepted. You are now a member of Beta.",
+  "self accept uses second person with seeker outcome verb",
+);
+assert(
+  resolveReviewDecisionToast({ origin: null, decision: "accepted", decider: "agency", person: "Zed", agency: "Beta", hadMembership: true }) ===
+    "Zed's membership with Beta has been reinstated." &&
+    resolveReviewDecisionToast({ origin: null, decision: "accepted", decider: "agency", person: "Zed", agency: "Beta", hadMembership: false }) ===
+      "Review request approved. Zed is now a member of Beta." &&
+    resolveReviewDecisionToast({ origin: null, decision: "declined", decider: "agency", person: "Zed", agency: "Beta" }) ===
+      "Review request rejected. The requester has been notified.",
+  "unknown origins keep legacy fallback copy",
 );
 
 if (failures > 0) {

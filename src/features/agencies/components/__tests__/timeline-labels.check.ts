@@ -361,6 +361,14 @@ assert(
   "missing standing renders empty, never a history-derived label",
 );
 assert(
+  resolveTimelineLabel(entry({ source_type: "audit_event", action: "rejected" })) === "Application rejected",
+  "join-side rejected audit reads Application rejected",
+);
+assert(
+  resolveTimelineLabel(entry({ source_type: "audit_event", action: "rejected", invitation_id: 9 })) === "Invitation rejected",
+  "invitation-side rejected audit reads Invitation rejected",
+);
+assert(
   resolveTimelineLabel(entry({ source_type: "audit_event", action: "applied" })) === "Applied",
   "subsequent application renders Applied",
 );
@@ -454,8 +462,8 @@ assert(
 );
 assert(
   resolveTimelineLabel(entry({ source_type: "audit_event", action: "rejected", reason: "No fit" })) ===
-    "Rejected",
-  "human rejection keeps Rejected",
+    "Application rejected",
+  "human rejection reads Application rejected (full qualifier, Settlement Invariant)",
 );
 // Reactivation accepted (staging findings a/c): an accept landing
 // strictly after its invitation's reactivation request is named for
@@ -577,6 +585,56 @@ assert(
 assert(
   resolveHistoryReasonText(entry({ source_type: "audit_event", action: "withdrawn" }), []) === null,
   "missing reason suppresses",
+);
+// Linked-appeal decision notes (Settlement Invariant): the note leaves
+// the request row only where a matching joined row carries it; older
+// and unmatched notes stay, labelled Agency note.
+const appealRow = (partial: Record<string, unknown>) =>
+  entry({
+    source_type: "review_request",
+    timestamp: "2026-12-11T10:00:00Z",
+    agency_id: 42,
+    user_id: 7,
+    id: 900,
+    join_request_id: 500,
+    review_message: "Please reconsider.",
+    ...partial,
+  });
+const joinedRow = (partial: Record<string, unknown>) =>
+  entry({
+    source_type: "audit_event",
+    action: "joined",
+    timestamp: "2026-12-14T10:00:00Z",
+    agency_id: 42,
+    user_id: 7,
+    ...partial,
+  });
+assert(
+  resolveHistoryReasonText(appealRow({ reason: "Welcome to Apine Real Estate!" }), [
+    appealRow({ reason: "Welcome to Apine Real Estate!" }),
+    joinedRow({ reason: "Welcome to Apine Real Estate!" }),
+  ]) === null,
+  "appeal note suppresses where the matching joined row carries it",
+);
+assert(
+  resolveHistoryReasonText(appealRow({ reason: "Welcome to Apine Real Estate!" }), [
+    appealRow({ reason: "Welcome to Apine Real Estate!" }),
+  ]) === "Agency note: Welcome to Apine Real Estate!",
+  "appeal note without a decision row stays, labelled Agency note",
+);
+assert(
+  resolveHistoryReasonText(appealRow({ reason: "First decision note." }), [
+    appealRow({ reason: "First decision note." }),
+    joinedRow({ reason: "Later approval note.", timestamp: "2026-12-20T10:00:00Z" }),
+  ]) === "Agency note: First decision note.",
+  "non-matching later joined row does not swallow the appeal note",
+);
+assert(
+  resolveHistoryReasonText(appealRow({ reason: "Welcome back!", join_request_id: null }), [
+    appealRow({ reason: "Welcome back!", join_request_id: null }),
+    joinedRow({ action: "reinstated", reason: "Welcome back!", timestamp: "2026-12-14T10:00:00Z" }),
+  ]) === null,
+  "unlinked note suppresses where its reinstated row carries it",
 );
 const named = (reason: string) =>
   entry({

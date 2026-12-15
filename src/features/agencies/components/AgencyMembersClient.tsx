@@ -72,8 +72,11 @@ import {
   LEGACY_UNKNOWN_QUALIFIER,
   legacyUnknownRequestEvent,
   qualifierFor,
+  queueRowOrigin,
   requestEventFor,
   resolveLiveStanding,
+  resolveReviewDecisionToast,
+  type RequestOrigin,
 } from "@/lib/request-qualifier-vocabulary";
 import {
   annotateCloseWording,
@@ -88,6 +91,7 @@ import {
   getMembershipHistoryByAction,
   getPairStandingDownstreamEvents,
   getRejectedAppealHistory,
+  getRejectedDecisionHistory,
   getRevokedMembershipHistory,
   groupAgencyInvitationCycles,
   groupAgencyRequestCycles,
@@ -154,6 +158,10 @@ type ReviewDecisionSeed = {
   requesterName: string;
   kind: string;
   userId: number;
+  // Toast inputs, resolved at attempt time (never at toast time — the
+  // post-decision refetch would already have moved standing/rows).
+  origin: RequestOrigin | null;
+  hadMembership: boolean;
 };
 
 /* Registry seed for roster lifecycle decisions. agentName feeds dialog copy
@@ -551,6 +559,21 @@ export function AgencyMembersClient() {
   const approvedHistoryByRequestId = new Map(
     approvedRequests.map((request, index) => [request.join_request_id, approvedHistoryQueries[index]?.data ?? []] as const),
   );
+  // Settlement Invariant: evidence-anchored Rejected users — approved-
+  // settled origins whose feed carries a rejected audit keep their
+  // Rejected card. Reuses the Approved tab's per-user feeds (same
+  // React Query keys, no new fan-out).
+  const approvedHistoryByUserId = new Map();
+  approvedRequests.forEach((request, index) => {
+    if (!approvedHistoryByUserId.has(request.user_id)) {
+      approvedHistoryByUserId.set(request.user_id, approvedHistoryQueries[index]?.data ?? []);
+    }
+  });
+  const rejectedEvidenceUserIds = [...approvedHistoryByUserId.entries()]
+    .filter(([, feed]) =>
+      getRejectedDecisionHistory(feed, {}).some((entry) => entry.action === "rejected"),
+    )
+    .map(([userId]) => userId);
 
   // U-028 + DEF-U-AGENCY-HISTORY-TAB-001 fix: the Revoked tab's card list uses
   // a HISTORICAL-FACT predicate (has ever had a revoked audit event), not a
@@ -639,9 +662,14 @@ export function AgencyMembersClient() {
     rejectedHistoryUserIds,
     Boolean(agencyId) && rejectedHistoryUserIds.length > 0,
   );
-  const rejectedHistoryByUserId = new Map(
-    rejectedHistoryUserIds.map((userId, index) => [userId, rejectedHistoryQueries[index]?.data ?? []] as const),
-  );
+  const rejectedHistoryByUserId = new Map([
+    ...rejectedEvidenceUserIds.map(
+      (userId) => [userId, approvedHistoryByUserId.get(userId) ?? []] as const,
+    ),
+    ...rejectedHistoryUserIds.map(
+      (userId, index) => [userId, rejectedHistoryQueries[index]?.data ?? []] as const,
+    ),
+  ]);
   // Rejected/Cancelled downstream: per-user member history for cancelled
   // users (rejected users reuse the batch above), so winning downstream
   // events ride both cards. Same batch shape throughout this file.
@@ -791,7 +819,10 @@ export function AgencyMembersClient() {
   const ambientPendingJoinApproved =
     agentsQuery.isLoading || invitationsQuery.isLoading || approvedHistoryQueries.some((query) => query.isLoading);
   const ambientPendingJoinRejected =
-    agentsQuery.isLoading || invitationsQuery.isLoading || rejectedHistoryQueries.some((query) => query.isLoading);
+    agentsQuery.isLoading ||
+    invitationsQuery.isLoading ||
+    rejectedHistoryQueries.some((query) => query.isLoading) ||
+    approvedHistoryQueries.some((query) => query.isLoading);
   const ambientPendingJoinExpired =
     agentsQuery.isLoading || invitationsQuery.isLoading || expiredJoinHistoryQueries.some((query) => query.isLoading);
   const ambientPendingJoinCancelled =
@@ -856,7 +887,15 @@ export function AgencyMembersClient() {
         sourceType: seed.sourceType,
       }),
     title: "Accept review request",
-    successToast: "Review request accepted. The agent role has been reinstated if needed.",
+    successToast: (seed) =>
+      resolveReviewDecisionToast({
+        origin: seed.origin,
+        decision: "accepted",
+        decider: "agency",
+        person: seed.requesterName,
+        agency: invitations.find((i) => i.agency_name)?.agency_name ?? "your agency",
+        hadMembership: seed.hadMembership,
+      }),
     errorFallback: "Could not update review request.",
   });
   const declineReviewGate = useGatedAction<ReviewDecisionSeed>("decline_review", {
@@ -868,7 +907,15 @@ export function AgencyMembersClient() {
         sourceType: seed.sourceType,
       }),
     title: "Decline review request",
-    successToast: "Review request rejected. The requester has been notified.",
+    successToast: (seed) =>
+      resolveReviewDecisionToast({
+        origin: seed.origin,
+        decision: "declined",
+        decider: "agency",
+        person: seed.requesterName,
+        agency: invitations.find((i) => i.agency_name)?.agency_name ?? "your agency",
+        hadMembership: seed.hadMembership,
+      }),
     errorFallback: "Could not update review request.",
   });
   /* U-033 contract guard (not a gate): the queue discriminator must be echoed
@@ -884,6 +931,7 @@ export function AgencyMembersClient() {
       join_request_id?: number | null;
       reapplied_from_request_id?: number | null;
       reactivation_requested_by?: number | null;
+      prior_membership_status?: string | null;
       user_id: number;
     },
     requesterName: string,
@@ -898,6 +946,8 @@ export function AgencyMembersClient() {
       requesterName,
       kind: declineRequestKind(request),
       userId: request.user_id,
+      origin: queueRowOrigin(request),
+      hadMembership: agents.some((a) => a.user_id === request.user_id),
     };
     if (action === "accept") acceptReviewGate.attempt(seed);
     else declineReviewGate.attempt(seed);
@@ -1167,9 +1217,11 @@ export function AgencyMembersClient() {
   // standings would otherwise read the generic "the agency". Falls back
   // to undefined (resolver default) when no invitation row carries it.
   const dashboardAgencyName = invitations.find((i) => i.agency_name)?.agency_name;
-  // Pending join rows for this surface (reactivation-accepted and reapplied
-  // rows route to Review Requests instead). Shared by the broad badge, the
-  // Pending sub-tab counter, and its body — one predicate, one set.
+  // Pending join rows for this surface (reapplied rows route to Review
+  // Requests instead; reactivation-accepted rows settle to approved at
+  // accept, so the accepted_at arm below is dead-but-harmless). Shared
+  // by the broad badge, the Pending sub-tab counter, and its body —
+  // one predicate, one set.
   const pendingJoinRows = joinRequests.filter(r => r.status === "pending" && !(r.reactivation_accepted_at || r.reapplied_from_request_id));
   // Membership history tab: PER-MEMBER cursor pagination (lead decision — not
   // per-tab). Grouped by user_id; every member block is always visible and each
@@ -1241,7 +1293,11 @@ export function AgencyMembersClient() {
   const cancelledCycleGroups = groupAgencyRequestCycles(joinRequests, "cancelled");
   // Rejected sub-tab entity groups (grouped by user_id) — one cumulative card
   // per applicant, mirroring the Cancelled tab (U-028/U-009).
-  const rejectedCycleGroups = groupAgencyRequestCycles(joinRequests, "rejected");
+  const rejectedCycleGroups = groupAgencyRequestCycles(
+    joinRequests,
+    "rejected",
+    new Set(rejectedEvidenceUserIds),
+  );
   const approvedCycleGroups = groupAgencyRequestCycles(joinRequests, "approved");
   // Expired sub-tab entity groups (grouped by user_id) — one cumulative card
   // per applicant, mirroring the Cancelled tab (answer 4: grouping global).
@@ -1535,6 +1591,12 @@ export function AgencyMembersClient() {
                         { user_id: group.userId },
                         groupHasLiveAppeal,
                       );
+                      // Settlement Invariant: the card's own rejection +
+                      // approval rows (audit-sourced, never synthesized).
+                      const decisionRows = getRejectedDecisionHistory(
+                        rejectedHistoryByUserId.get(group.userId) ?? [],
+                        { agency_id: agencyId, user_id: group.userId },
+                      );
                       const downstream = getJoinPostAnchorDownstreamEvents(
                         rejectedHistoryByUserId.get(group.userId) ?? [],
                         {
@@ -1557,7 +1619,7 @@ export function AgencyMembersClient() {
                           qualifiers={member?.qualifiers}
                           verified={group.requests[0]?.is_verified}
                           applicationStatus="rejected"
-                          eventCount={cumulative.entries.length + appealRows.length}
+                          eventCount={cumulative.entries.length + appealRows.length + decisionRows.length}
                           href={resolvePersonProfileHref(member?.profileId)}
                         />
                         {(() => {
@@ -1602,7 +1664,7 @@ export function AgencyMembersClient() {
                         <div className="mt-3 space-y-2">
                           <MembershipTimeline
                             tier="rich"
-                            history={[...cumulative.entries, ...appealRows]}
+                            history={[...cumulative.entries, ...appealRows, ...decisionRows]}
                             showHeader={false}
                             labelScope="application"
                             pendingReconsiderationNotice={{

@@ -395,7 +395,16 @@ export function useAcceptJoinRequestReactivation() {
         { method: "PATCH" },
       ),
     onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: ["myAgencyJoinRequests"] });
+      // Path-1 settlement: accept creates membership + role at once, so
+      // mirror the invitation-accept invalidation set (never just the
+      // requests — the row leaves Pending for Approved and the member
+      // surfaces must refresh).
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["myAgencyJoinRequests"] }),
+        queryClient.invalidateQueries({ queryKey: ["myAgencyMemberships"] }),
+        queryClient.invalidateQueries({ queryKey: ["userProfile"] }),
+        queryClient.invalidateQueries({ queryKey: ["agentProfileByUser"] }),
+      ]);
     },
   });
 }
