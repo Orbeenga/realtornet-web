@@ -125,6 +125,16 @@ assert(
     "Reinstated",
   "restoration still renders Reinstated",
 );
+assert(
+  resolveTimelineLabel(entry({ source_type: "audit_event", action: "reinstated", prior_role: null })) ===
+    "Membership created",
+  "fresh-member restoration reads Membership created",
+);
+assert(
+  resolveTimelineLabel(entry({ source_type: "audit_event", action: "reinstated", prior_role: "revoked" })) ===
+    "Reinstated",
+  "prior role keeps legacy Reinstated",
+);
 
 // Origin derivation: U-051 split order on the anchor, reconsideration via
 // own-id review linkage (C2).

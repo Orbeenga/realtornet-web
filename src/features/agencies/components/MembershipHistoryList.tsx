@@ -409,6 +409,12 @@ export function resolveTimelineLabel(
         : "rejected";
       return `Reactivation ${verb}`;
     }
+    // Fresh-member restoration (lead ruling): a reinstated audit with
+    // explicitly null prior_role means the accept created the
+    // membership (backend stamps None only when no membership row
+    // predated it) — reads created, never reinstated. Absent field
+    // keeps legacy Reinstated (old rows predate the stamp).
+    if (entry.action === "reinstated" && entry.prior_role === null) return "Membership created";
     const raw = entry.action.replace(/_/g, " ");
     if (entry.action === "review_requested") return legacyUnknownRequestEvent();
     return raw.charAt(0).toUpperCase() + raw.slice(1);
