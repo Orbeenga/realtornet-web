@@ -40,6 +40,19 @@ import {
 import { useAuth } from "@/features/auth/AuthContext";
 import { useAgentRoleGate } from "@/hooks/useAgentRoleGate";
 import { notify } from "@/lib/toast";
+import {
+  AGENCY_PROFILE_UPDATE_FAILED_TOAST,
+  AGENCY_PROFILE_UPDATED_TOAST,
+  LISTING_APPROVE_FAILED_TOAST,
+  LISTING_APPROVED_TO_ADMIN_TOAST,
+  LISTING_RECALL_FAILED_TOAST,
+  LISTING_RECALLED_TOAST,
+  LISTING_REJECTED_TOAST,
+  OWNERSHIP_TRANSFER_FAILED_TOAST,
+  OWNERSHIP_TRANSFERRED_TOAST,
+  REJECT_LISTING_FAILED_TOAST,
+  resolveReasonRequiredToast,
+} from "@/lib/toast-vocabulary";
 import { ApiError } from "@/lib/api/client";
 import {
   useAgencies,
@@ -163,16 +176,16 @@ export function AgencyOwnerDashboardClient() {
     if (!rejectDialog) return;
     const reason = rejectReason.trim();
     if (!reason) {
-      notify.error("Enter a reason before rejecting this listing.");
+      notify.error(resolveReasonRequiredToast("rejecting", "this listing"));
       return;
     }
     try {
       await rejectListing.mutateAsync({ propertyId: rejectDialog.propertyId, reason });
-      notify.success("Listing rejected.");
+      notify.success(LISTING_REJECTED_TOAST);
       setRejectDialog(null);
       setRejectReason("");
     } catch {
-      notify.error("Could not reject listing.");
+      notify.error(REJECT_LISTING_FAILED_TOAST);
     }
   };
 
@@ -182,16 +195,16 @@ export function AgencyOwnerDashboardClient() {
     buildContext: () => emptyGate1Context(user?.user_id ?? null),
     invoke: (propertyId) => approveListing.mutateAsync(propertyId),
     title: "Approve listing",
-    successToast: "Listing approved and sent to admin",
-    errorFallback: "Could not approve listing",
+    successToast: LISTING_APPROVED_TO_ADMIN_TOAST,
+    errorFallback: LISTING_APPROVE_FAILED_TOAST,
   });
 
   const recallListingGate = useGatedAction<number>("property_recall_from_admin", {
     buildContext: () => emptyGate1Context(user?.user_id ?? null),
     invoke: (propertyId) => recallListing.mutateAsync(propertyId),
     title: "Recall from admin",
-    successToast: "Listing recalled from admin review.",
-    errorFallback: "Could not recall listing.",
+    successToast: LISTING_RECALLED_TOAST,
+    errorFallback: LISTING_RECALL_FAILED_TOAST,
   });
 
   const handleRecallListing = (propertyId: number) => {
@@ -211,7 +224,7 @@ export function AgencyOwnerDashboardClient() {
           demote_existing_owner_to_agent: transferDemoteChoice === "agent",
         },
       });
-      notify.success("Ownership transferred successfully. Your session will reflect the new role shortly.");
+      notify.success(OWNERSHIP_TRANSFERRED_TOAST);
       setIsTransferDialogOpen(false);
       setTransferTargetUserId(null);
       setTransferReason("");
@@ -221,7 +234,7 @@ export function AgencyOwnerDashboardClient() {
       const message =
         error instanceof ApiError && typeof error.detail === "string"
           ? error.detail
-          : "Could not transfer ownership.";
+          : OWNERSHIP_TRANSFER_FAILED_TOAST;
       notify.error(message);
     }
   };
@@ -246,13 +259,13 @@ export function AgencyOwnerDashboardClient() {
         website_url: values.website_url?.trim() || null,
         logo_url: values.logo_url?.trim() || null,
       });
-      notify.success("Agency profile updated");
+      notify.success(AGENCY_PROFILE_UPDATED_TOAST);
       setIsEditingAgencyProfile(false);
     } catch (error) {
       const message =
         error instanceof ApiError && typeof error.detail === "string"
           ? error.detail
-          : "Could not update agency profile.";
+          : AGENCY_PROFILE_UPDATE_FAILED_TOAST;
       agencyProfileForm.setError("root", {
         type: "server",
         message,

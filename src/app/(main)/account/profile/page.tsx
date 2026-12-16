@@ -33,6 +33,11 @@ import { PairAmbientText } from "@/features/agencies/components/MembershipHistor
 import { useResendVerificationCode } from "@/features/auth/hooks";
 import { ApiError } from "@/lib/api/client";
 import { notify } from "@/lib/toast";
+import {
+  PROFILE_UPDATED_TOAST,
+  PROFILE_UPDATE_FAILED_TOAST,
+  VERIFICATION_RESEND_FAILED_TOAST,
+} from "@/lib/toast-vocabulary";
 import type { Agent, UserProfile } from "@/types";
 import { EmailChangeCard } from "@/features/profile/components/EmailChangeCard";
 import { PasswordChangeCard } from "@/features/profile/components/PasswordChangeCard";
@@ -199,7 +204,7 @@ export default function AccountProfilePage() {
         await deleteAvatar.mutateAsync();
         setRemovePhoto(false);
       }
-      notify.success("Profile updated");
+      notify.success(PROFILE_UPDATED_TOAST);
     } catch (error) {
       if (error instanceof ApiError && error.fieldErrors) {
         let mapped = false;
@@ -217,7 +222,7 @@ export default function AccountProfilePage() {
         }
       }
       const detail = error instanceof ApiError ? error.detail : null;
-      notify.error(typeof detail === "string" ? detail : "Could not update profile");
+      notify.error(typeof detail === "string" ? detail : PROFILE_UPDATE_FAILED_TOAST);
     }
   });
 
@@ -277,7 +282,7 @@ export default function AccountProfilePage() {
                   { email },
                   {
                     onSuccess: (data) => notify.success(data.message),
-                    onError: () => notify.error("Could not resend the code."),
+                    onError: () => notify.error(VERIFICATION_RESEND_FAILED_TOAST),
                   },
                 );
               }}

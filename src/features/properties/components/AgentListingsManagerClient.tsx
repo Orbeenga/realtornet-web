@@ -45,6 +45,27 @@ import {
   useInstructAgent,
 } from "@/features/properties/hooks";
 import { notify } from "@/lib/toast";
+import {
+  AGENT_REJECT_REASON_REQUIRED_TOAST,
+  INSTRUCTION_SEND_FAILED_TOAST,
+  INSTRUCTION_SENT_TOAST,
+  LISTING_APPROVE_FAILED_TOAST,
+  LISTING_APPROVED_TO_ADMIN_TOAST,
+  LISTING_DELETE_FAILED_TOAST,
+  LISTING_DELETED_TOAST,
+  LISTING_RECALL_TO_AGENCY_FAILED_TOAST,
+  LISTING_RECALLED_TO_AGENCY_TOAST,
+  LISTING_REJECTED_TOAST_BARE,
+  LISTING_RESUBMIT_FAILED_TOAST,
+  LISTING_RESUBMITTED_TOAST,
+  LISTING_SUBMIT_FOR_REVIEW_FAILED_TOAST,
+  LISTING_SUBMIT_TO_ADMIN_FAILED_TOAST,
+  LISTING_SUBMITTED_FOR_REVIEW_TOAST,
+  LISTING_SUBMITTED_TO_ADMIN_TOAST,
+  LISTING_WITHDRAW_FAILED_TOAST,
+  LISTING_WITHDRAWN_TOAST,
+  REJECT_LISTING_FAILED_TOAST_BARE,
+} from "@/lib/toast-vocabulary";
 import { resolveListingDisplayName } from "@/lib/listing-display";
 import {
   MODERATION_STATUS,
@@ -185,48 +206,48 @@ export function AgentListingsManagerClient() {
     buildContext: () => emptyGate1Context(user?.user_id ?? null),
     invoke: (propertyId) => submitForReview.mutateAsync(propertyId),
     title: "Submit for review",
-    successToast: "Listing submitted for agency review",
-    errorFallback: "Could not submit listing for review",
+    successToast: LISTING_SUBMITTED_FOR_REVIEW_TOAST,
+    errorFallback: LISTING_SUBMIT_FOR_REVIEW_FAILED_TOAST,
   });
 
   const submitToAdminGate = useGatedAction<number>("property_submit_to_admin", {
     buildContext: () => emptyGate1Context(user?.user_id ?? null),
     invoke: (propertyId) => submitToAdmin.mutateAsync(propertyId),
     title: "Submit to admin",
-    successToast: "Listing submitted to admin",
-    errorFallback: "Could not submit listing to admin",
+    successToast: LISTING_SUBMITTED_TO_ADMIN_TOAST,
+    errorFallback: LISTING_SUBMIT_TO_ADMIN_FAILED_TOAST,
   });
 
   const withdrawFromReviewGate = useGatedAction<number>("property_withdraw_from_review", {
     buildContext: () => emptyGate1Context(user?.user_id ?? null),
     invoke: (propertyId) => withdrawFromReview.mutateAsync(propertyId),
     title: "Withdraw from review",
-    successToast: "Listing withdrawn to draft",
-    errorFallback: "Could not withdraw listing",
+    successToast: LISTING_WITHDRAWN_TOAST,
+    errorFallback: LISTING_WITHDRAW_FAILED_TOAST,
   });
 
   const resubmitPropertyGate = useGatedAction<number>("property_resubmit", {
     buildContext: () => emptyGate1Context(user?.user_id ?? null),
     invoke: (propertyId) => resubmitProperty.mutateAsync(propertyId),
     title: "Resubmit listing",
-    successToast: "Listing resubmitted",
-    errorFallback: "Could not resubmit listing",
+    successToast: LISTING_RESUBMITTED_TOAST,
+    errorFallback: LISTING_RESUBMIT_FAILED_TOAST,
   });
 
   const recallFromAdminGate = useGatedAction<number>("property_recall_from_admin", {
     buildContext: () => emptyGate1Context(user?.user_id ?? null),
     invoke: (propertyId) => recallFromAdmin.mutateAsync(propertyId),
     title: "Recall from admin",
-    successToast: "Listing recalled to agency review",
-    errorFallback: "Could not recall listing",
+    successToast: LISTING_RECALLED_TO_AGENCY_TOAST,
+    errorFallback: LISTING_RECALL_TO_AGENCY_FAILED_TOAST,
   });
 
   const agencyApproveGate = useGatedAction<number>("property_agency_approve", {
     buildContext: () => emptyGate1Context(user?.user_id ?? null),
     invoke: (propertyId) => agencyApproveProperty.mutateAsync(propertyId),
     title: "Approve listing",
-    successToast: "Listing approved and sent to admin",
-    errorFallback: "Could not approve listing",
+    successToast: LISTING_APPROVED_TO_ADMIN_TOAST,
+    errorFallback: LISTING_APPROVE_FAILED_TOAST,
   });
   const isAgencyOwner = gate.isAgencyOwner;
   const [agentTab, setAgentTab] = useState<AgentListingTab>("drafts");
@@ -342,9 +363,9 @@ export function AgentListingsManagerClient() {
 
     try {
       await deleteProperty.mutateAsync(propertyId);
-      notify.success("Listing deleted");
+      notify.success(LISTING_DELETED_TOAST);
     } catch {
-      notify.error("Could not delete listing");
+      notify.error(LISTING_DELETE_FAILED_TOAST);
     }
   };
 
@@ -380,7 +401,7 @@ export function AgentListingsManagerClient() {
 
   const handleConfirmAgencyReject = async () => {
     if (!rejectReason.trim()) {
-      notify.error("A reason is required to reject a listing.");
+      notify.error(AGENT_REJECT_REASON_REQUIRED_TOAST);
       return;
     }
 
@@ -393,12 +414,12 @@ export function AgentListingsManagerClient() {
         propertyId: rejectPropertyId,
         reason: rejectReason.trim(),
       });
-      notify.success("Listing rejected");
+      notify.success(LISTING_REJECTED_TOAST_BARE);
       setRejectDialogOpen(false);
       setRejectPropertyId(null);
       setRejectReason("");
     } catch {
-      notify.error("Could not reject listing");
+      notify.error(REJECT_LISTING_FAILED_TOAST_BARE);
     }
   };
 
@@ -412,12 +433,12 @@ export function AgentListingsManagerClient() {
         propertyId: instructPropertyId,
         instructionText: instructText.trim(),
       });
-      notify.success("Instruction sent to agent");
+      notify.success(INSTRUCTION_SENT_TOAST);
       setInstructDialogOpen(false);
       setInstructPropertyId(null);
       setInstructText("");
     } catch {
-      notify.error("Could not send instruction");
+      notify.error(INSTRUCTION_SEND_FAILED_TOAST);
     }
   };
 

@@ -16,6 +16,15 @@ import {
 } from "@/features/properties/hooks";
 import { buildSavedSearchHref, summarizeSavedSearch } from "@/features/properties/lib/savedSearchParams";
 import { notify } from "@/lib/toast";
+import {
+  SAVED_SEARCH_DELETE_FAILED_TOAST,
+  SAVED_SEARCH_DELETED_TOAST,
+  SAVED_SEARCH_RUN_FAILED_TOAST,
+  SAVED_SEARCH_UPDATE_FAILED_TOAST,
+  SAVED_SEARCH_UPDATED_TOAST,
+  SEARCH_CRITERIA_JSON_TOAST,
+  SEARCH_CRITERIA_OBJECT_TOAST,
+} from "@/lib/toast-vocabulary";
 import { ApiError } from "@/lib/api/client";
 import { formatMembershipDate } from "@/features/agencies/components/membershipHistory";
 
@@ -53,7 +62,7 @@ export default function SavedSearchesPage() {
         return;
       }
 
-      notify.error("Could not run saved search");
+      notify.error(SAVED_SEARCH_RUN_FAILED_TOAST);
     }
   };
 
@@ -63,8 +72,8 @@ export default function SavedSearchesPage() {
     buildContext: () => emptyGate1Context(),
     invoke: (searchId) => deleteSavedSearch.mutateAsync(searchId),
     title: "Delete saved search",
-    successToast: "Saved search deleted",
-    errorFallback: "Could not delete saved search",
+    successToast: SAVED_SEARCH_DELETED_TOAST,
+    errorFallback: SAVED_SEARCH_DELETE_FAILED_TOAST,
   });
 
   const handleDeleteSearch = (searchId: number) => {
@@ -96,13 +105,13 @@ export default function SavedSearchesPage() {
       const parsed = JSON.parse(editParamsJson) as unknown;
 
       if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
-        notify.error("Search criteria must be a JSON object");
+        notify.error(SEARCH_CRITERIA_OBJECT_TOAST);
         return;
       }
 
       parsedParams = parsed as Record<string, unknown>;
     } catch {
-      notify.error("Search criteria must be valid JSON");
+      notify.error(SEARCH_CRITERIA_JSON_TOAST);
       return;
     }
 
@@ -114,7 +123,7 @@ export default function SavedSearchesPage() {
           search_params: parsedParams,
         },
       });
-      notify.success("Saved search updated");
+      notify.success(SAVED_SEARCH_UPDATED_TOAST);
       handleCancelEdit();
     } catch (error) {
       if (error instanceof ApiError && typeof error.detail === "string") {
@@ -122,7 +131,7 @@ export default function SavedSearchesPage() {
         return;
       }
 
-      notify.error("Could not update saved search");
+      notify.error(SAVED_SEARCH_UPDATE_FAILED_TOAST);
     }
   };
 

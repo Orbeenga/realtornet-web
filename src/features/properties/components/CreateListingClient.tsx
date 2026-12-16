@@ -15,6 +15,7 @@ import { PropertyImageManager } from "@/features/properties/components/PropertyI
 import { PairAmbientText } from "@/features/agencies/components/MembershipHistoryList";
 import type { PropertyCreate } from "@/types";
 import { notify } from "@/lib/toast";
+import { LISTING_CREATED_TOAST } from "@/lib/toast-vocabulary";
 import { AmenityCheckboxGrid } from "@/features/properties/components/AmenitySelector";
 import type { Property } from "@/types";
 
@@ -97,7 +98,7 @@ export function CreateListingClient() {
     const property = await createProperty.mutateAsync(payload);
 
     setCreatedProperty(property);
-    notify.success("Listing created. Add photos below to complete the listing.");
+    notify.success(LISTING_CREATED_TOAST);
   };
 
   return (

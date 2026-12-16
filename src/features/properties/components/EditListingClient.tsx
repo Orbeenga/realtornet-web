@@ -16,6 +16,7 @@ import { PropertyImageManager } from "@/features/properties/components/PropertyI
 import { PairAmbientText } from "@/features/agencies/components/MembershipHistoryList";
 import type { PropertyUpdate } from "@/types";
 import { notify } from "@/lib/toast";
+import { LISTING_UPDATED_TOAST } from "@/lib/toast-vocabulary";
 import { LISTING_STATUSES } from "@/features/properties/lib/propertyOptions";
 
 interface EditListingClientProps {
@@ -165,7 +166,7 @@ export function EditListingClient({ id }: EditListingClientProps) {
       data: payload,
     });
     setShowCreatedNotice(false);
-    notify.success("Listing updated");
+    notify.success(LISTING_UPDATED_TOAST);
     router.push("/account/listings");
   };
 

@@ -14,6 +14,14 @@ import { useAdminRoleGate } from "@/hooks/useAdminRoleGate";
 import { PairAmbientText } from "@/features/agencies/components/MembershipHistoryList";
 import { ApiError } from "@/lib/api/client";
 import { notify } from "@/lib/toast";
+import {
+  AGENCY_APPROVE_FAILED_TOAST,
+  AGENCY_REJECT_FAILED_TOAST,
+  AGENCY_REVOKE_FAILED_TOAST,
+  AGENCY_SUSPEND_FAILED_TOAST,
+  resolveAgencyDecisionToast,
+  resolveReasonRequiredToast,
+} from "@/lib/toast-vocabulary";
 import type { Agency, AgencyStatus } from "@/types";
 import { formatMembershipDateTime } from "@/features/agencies/components/membershipHistory";
 
@@ -96,7 +104,7 @@ export function AdminAgenciesClient() {
     const reason = decisionReasons[agencyId]?.trim();
 
     if (!reason) {
-      notify.error(`Enter a reason before ${action} this agency.`);
+      notify.error(resolveReasonRequiredToast(action, "this agency"));
       return null;
     }
 
@@ -121,7 +129,7 @@ export function AdminAgenciesClient() {
       const agency = await approveAgency.mutateAsync({ agencyId, payload: { reason } });
       const emailStatus = getDecisionEmailStatus(agency);
       setEmailStatusMessages((current) => ({ ...current, [agencyId]: emailStatus }));
-      notify.success(`Agency approved. ${emailStatus}`);
+      notify.success(resolveAgencyDecisionToast("approved", emailStatus));
       setActiveTab("approved");
       clearDecisionReason(agencyId);
     } catch (error) {
@@ -130,7 +138,7 @@ export function AdminAgenciesClient() {
       notify.error(
         error instanceof ApiError && typeof error.detail === "string"
           ? error.detail
-          : "Could not approve agency",
+          : AGENCY_APPROVE_FAILED_TOAST,
       );
     }
   };
@@ -149,11 +157,11 @@ export function AdminAgenciesClient() {
       });
       const emailStatus = getDecisionEmailStatus(agency);
       setEmailStatusMessages((current) => ({ ...current, [agencyId]: emailStatus }));
-      notify.success(`Agency rejected. ${emailStatus}`);
+      notify.success(resolveAgencyDecisionToast("rejected", emailStatus));
       setActiveTab("rejected");
       clearDecisionReason(agencyId);
     } catch {
-      notify.error("Could not reject agency");
+      notify.error(AGENCY_REJECT_FAILED_TOAST);
     }
   };
 
@@ -168,11 +176,11 @@ export function AdminAgenciesClient() {
       await revokeAgency.mutateAsync({ agencyId, payload: { reason } });
       const internalStatus = getInternalDecisionStatus("Revocation");
       setEmailStatusMessages((current) => ({ ...current, [agencyId]: internalStatus }));
-      notify.success(`Agency approval revoked. ${internalStatus}`);
+      notify.success(resolveAgencyDecisionToast("approval revoked", internalStatus));
       setActiveTab("revocation");
       clearDecisionReason(agencyId);
     } catch {
-      notify.error("Could not revoke agency approval");
+      notify.error(AGENCY_REVOKE_FAILED_TOAST);
     }
   };
 
@@ -187,11 +195,11 @@ export function AdminAgenciesClient() {
       await suspendAgency.mutateAsync({ agencyId, payload: { reason } });
       const internalStatus = getInternalDecisionStatus("Suspension");
       setEmailStatusMessages((current) => ({ ...current, [agencyId]: internalStatus }));
-      notify.success(`Agency suspended. ${internalStatus}`);
+      notify.success(resolveAgencyDecisionToast("suspended", internalStatus));
       setActiveTab("suspended");
       clearDecisionReason(agencyId);
     } catch {
-      notify.error("Could not suspend agency");
+      notify.error(AGENCY_SUSPEND_FAILED_TOAST);
     }
   };
 

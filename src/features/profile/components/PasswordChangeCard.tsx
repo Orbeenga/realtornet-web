@@ -12,6 +12,7 @@ import {
 } from "@/features/auth/schemas";
 import { PairAmbientText } from "@/features/agencies/components/MembershipHistoryList";
 import { notify } from "@/lib/toast";
+import { PASSWORD_CHANGED_TOAST } from "@/lib/toast-vocabulary";
 
 export function PasswordChangeCard() {
   const updatePassword = useUpdateUserPassword();
@@ -28,7 +29,7 @@ export function PasswordChangeCard() {
         current_password: values.current_password,
       });
       form.reset();
-      notify.success("Password changed");
+      notify.success(PASSWORD_CHANGED_TOAST);
     } catch (err: unknown) {
       form.setError("current_password", {
         message: err instanceof Error ? err.message : "Could not change password.",

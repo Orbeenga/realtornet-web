@@ -9,6 +9,7 @@ import { useAuth } from "@/features/auth/AuthContext";
 import { normalizeAppRole } from "@/features/auth/navigation";
 import { ApiError } from "@/lib/api/client";
 import { notify } from "@/lib/toast";
+import { REVIEW_SUBMIT_FAILED_TOAST, REVIEW_SUBMITTED_TOAST } from "@/lib/toast-vocabulary";
 import { useAgencyReviews, useCreateAgencyReview } from "./hooks";
 import { formatMembershipDate } from "@/features/agencies/components/membershipHistory";
 
@@ -113,9 +114,9 @@ export function AgencyReviewSection({ agencyId }: AgencyReviewSectionProps) {
           comment: values.comment?.trim() || null,
         },
       });
-      notify.success("Review submitted");
+      notify.success(REVIEW_SUBMITTED_TOAST);
     } catch (error) {
-      notify.error(getErrorMessage(error, "Could not submit review"));
+      notify.error(getErrorMessage(error, REVIEW_SUBMIT_FAILED_TOAST));
     }
   };
 

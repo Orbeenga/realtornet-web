@@ -29,6 +29,13 @@ import {
 } from "@/features/admin/hooks/useAdminUsers";
 import { useAdminRoleGate } from "@/hooks/useAdminRoleGate";
 import { notify } from "@/lib/toast";
+import {
+  USER_DEACTIVATE_FAILED_TOAST,
+  USER_DEACTIVATED_TOAST,
+  USER_REACTIVATE_FAILED_TOAST,
+  USER_REACTIVATED_TOAST,
+  resolveReasonRequiredToast,
+} from "@/lib/toast-vocabulary";
 import { isDormant } from "@/lib/dormancy";
 import type { UserProfile } from "@/types";
 
@@ -155,7 +162,7 @@ export function AdminUsersClient() {
     if (!deactivateTarget) return;
     const reason = deactivationReason.trim();
     if (!reason) {
-      notify.error("Enter a reason before deactivating this user.");
+      notify.error(resolveReasonRequiredToast("deactivating", "this user"));
       return;
     }
     try {
@@ -163,11 +170,11 @@ export function AdminUsersClient() {
         userId: deactivateTarget.user_id,
         payload: { reason },
       });
-      notify.success("User deactivated");
+      notify.success(USER_DEACTIVATED_TOAST);
       setDeactivateTarget(null);
       setDeactivationReason("");
     } catch (error) {
-      notify.error(extractApiDetail(error) ?? "Could not deactivate user");
+      notify.error(extractApiDetail(error) ?? USER_DEACTIVATE_FAILED_TOAST);
     }
   }, [deactivateTarget, deactivationReason, deactivateUser]);
 
@@ -175,10 +182,10 @@ export function AdminUsersClient() {
     if (!reactivateTarget) return;
     try {
       await activateUser.mutateAsync(reactivateTarget.user_id);
-      notify.success("User reactivated");
+      notify.success(USER_REACTIVATED_TOAST);
       setReactivateTarget(null);
     } catch (error) {
-      notify.error(extractApiDetail(error) ?? "Could not reactivate user");
+      notify.error(extractApiDetail(error) ?? USER_REACTIVATE_FAILED_TOAST);
     }
   }, [reactivateTarget, activateUser]);
 
