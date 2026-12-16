@@ -23,6 +23,25 @@ import type {
 } from "@/types";
 import { resolveInviteRoleRefusalMessage } from "@/lib/gate-registry";
 
+/* Timeline tie order (item 4, PREFLIGHT rule 8): timestamp, then
+   primary key. Id-less synthesized rows share 0 and keep emitter
+   push order via stable sort (spec-guaranteed since ES2019). */
+export function compareTimelineEntriesAsc(
+  a: MembershipTimelineEntry,
+  b: MembershipTimelineEntry,
+): number {
+  return (
+    new Date(a.timestamp).getTime() - new Date(b.timestamp).getTime() || (a.id ?? 0) - (b.id ?? 0)
+  );
+}
+
+export function compareTimelineEntriesDesc(
+  a: MembershipTimelineEntry,
+  b: MembershipTimelineEntry,
+): number {
+  return compareTimelineEntriesAsc(b, a);
+}
+
 /* Central date renders live in @/lib/membership-dates (lib home
    avoids a lib<->features cycle); re-exported here for the
    existing importer spelling. */
@@ -42,11 +61,7 @@ export function getLatestMembershipRecord(
       ? records
       : records.filter((record) => record.agency_id != null && String(record.agency_id) === String(agencyId));
 
-  return [...filtered].sort(
-    (first, second) =>
-      new Date(second.timestamp).getTime() -
-      new Date(first.timestamp).getTime(),
-  )[0];
+  return [...filtered].sort(compareTimelineEntriesDesc)[0];
 }
 
 export function getLatestRevocation(records: MembershipTimelineEntry[]) {
@@ -227,16 +242,14 @@ export function isPreCycleRow(
 
 /* First-downstream selector lives HERE ONLY (one bound — O-002
    Approved/Accepted exception). The earliest downstream row only
-   (stable for ties); empty in, empty out. The ambient win derivation
+   (PK tiebreak); empty in, empty out. The ambient win derivation
    keeps reading the full windowed set — latest resolution evidence,
    not latest displayed row. */
 export function firstDownstreamEvent(
   rows: MembershipTimelineEntry[],
 ): MembershipTimelineEntry[] {
   if (rows.length === 0) return [];
-  const sorted = [...rows].sort(
-    (a, b) => new Date(a.timestamp).getTime() - new Date(b.timestamp).getTime(),
-  );
+  const sorted = [...rows].sort(compareTimelineEntriesAsc);
   return sorted[0] == null ? [] : [sorted[0]];
 }
 
@@ -815,6 +828,9 @@ export function resolveInvitationColumnTimeline(
       ...identity,
     });
   }
+  // Timestamp-only by design (item 4): single-source synthesized rows
+  // share one identity (no distinct PKs); lifecycle push order wins
+  // ties via stable sort.
   return rows.sort((a, b) => new Date(a.timestamp).getTime() - new Date(b.timestamp).getTime());
 }
 
@@ -1014,9 +1030,7 @@ export function getAcceptedInvitationDownstreamEvents(
         entry.user_id === invitation.invited_user_id
       );
     })
-    .sort(
-      (a, b) => new Date(a.timestamp).getTime() - new Date(b.timestamp).getTime(),
-    );
+    .sort(compareTimelineEntriesAsc);
 }
 
 /* Post-anchor downstream selector lives HERE ONLY (resolve rule —
@@ -1079,9 +1093,7 @@ export function getInvitationPostAnchorDownstreamEvents(
         entry.user_id === match.invited_user_id
       );
     })
-    .sort(
-      (a, b) => new Date(a.timestamp).getTime() - new Date(b.timestamp).getTime(),
-    );
+    .sort(compareTimelineEntriesAsc);
 }
 
 /* Join post-anchor downstream lives HERE ONLY (thin join-shaped adapter
@@ -1189,6 +1201,9 @@ export function resolveAcceptedInvitationTimeline(
     }
     rows.push(synthesized);
   }
+  // Timestamp-only by design (item 4): single-source synthesized rows
+  // share one identity (no distinct PKs); lifecycle push order wins
+  // ties via stable sort.
   return rows.sort(
     (a, b) => new Date(a.timestamp).getTime() - new Date(b.timestamp).getTime(),
   );
@@ -1316,6 +1331,9 @@ export function resolveExpiredNarrativeTimeline(
   // membership (revoked/reinstated) moments belong to the Approved and
   // Revoked/History tabs and are never emitted on Expired.
 
+  // Timestamp-only by design (item 4): single-source synthesized rows
+  // share one identity (no distinct PKs); lifecycle push order wins
+  // ties via stable sort.
   return events.sort((a, b) => new Date(a.timestamp).getTime() - new Date(b.timestamp).getTime());
 }
 
@@ -1558,9 +1576,7 @@ export function resolveDownstreamResolution(
   downstream: MembershipTimelineEntry[],
 ): MultipathResolution | null {
   if (downstream.length === 0) return null;
-  const latest = [...downstream].sort(
-    (a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime(),
-  )[0];
+  const latest = [...downstream].sort(compareTimelineEntriesDesc)[0];
   if (latest == null) return null;
   if (latest.action === "joined") {
     if (latest.invitation_id != null) return "accepted";
@@ -1599,9 +1615,7 @@ export function resolveMembershipPath(
     return entry.action === "joined" || entry.action === "approved" || entry.action === "reinstated";
   });
   if (granting.length === 0) return null;
-  const latest = [...granting].sort(
-    (a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime(),
-  )[0];
+  const latest = [...granting].sort(compareTimelineEntriesDesc)[0];
   if (latest == null) return null;
   if (latest.action === "reinstated") return "reinstated";
   if (latest.invitation_id != null) return "accepted-invitation";
@@ -2784,7 +2798,9 @@ export function resolveCumulativeRequestLifecycleTimeline(
   }
 
   // One global chronological order, ascending (narrative reading order,
-  // matching the migrated hand-rolled loops).
+  // matching the migrated hand-rolled loops). Timestamp-only by design
+  // (item 4): synthesized anchors carry no entry ids, so lifecycle
+  // push order wins ties via stable sort.
   entries.sort(
     (first, second) => new Date(first.timestamp).getTime() - new Date(second.timestamp).getTime(),
   );
@@ -2838,7 +2854,7 @@ export function getRevokedMembershipHistory(
             (other.user_id ?? null) === (entry.user_id ?? null) &&
             entityTime(other) > entityTime(entry),
         )
-        .sort((a, b) => entityTime(a) - entityTime(b))[0];
+        .sort(compareTimelineEntriesAsc)[0];
 
       const reviewResolution =
         resolutionEvent?.action === "reinstated" || resolutionEvent?.action === "review_declined"
@@ -2866,9 +2882,7 @@ export function getRevokedMembershipHistory(
   // Single uniform chronological sort by each row's OWN timestamp, descending
   // (newest first) — no resolvedAt substitution, matching MembershipTimeline's
   // default sort and the History tab exactly (U-035).
-  return [...revoked, ...reviewRows, ...resolutionRows].sort(
-    (a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime(),
-  );
+  return [...revoked, ...reviewRows, ...resolutionRows].sort(compareTimelineEntriesDesc);
 }
 
 /* Canonical rejected-appeal filter lives HERE ONLY (shared helper mirroring

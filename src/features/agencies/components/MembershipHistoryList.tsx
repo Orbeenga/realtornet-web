@@ -27,6 +27,7 @@ import {
 import {
   annotateApprovalOrigins,
   annotateInvitationAcceptContext,
+  compareTimelineEntriesDesc,
   formatMembershipDate,
   isGenuineReactivationAcceptance,
   isMultipathSupersededReason,
@@ -828,9 +829,7 @@ export function MembershipTimeline({
   if (tier === "simple") {
     // Newest-first like the rich tier (U-054 §3: all timelines render
     // newest-first). Emitters still build ascending; display sorts here.
-    const sorted = [...entries].sort(
-      (a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime(),
-    );
+    const sorted = [...entries].sort(compareTimelineEntriesDesc);
 
     const visible = sorted.filter((entry) => !isRedundant(entry, sorted));
 
@@ -878,13 +877,9 @@ export function MembershipTimeline({
   // request and resolution are independent entries with genuine timestamps;
   // no resolvedAt substitution, identical to History. Direction is always
   // descending (newest first); no per-consumer direction.
-  const sortedHistory = [...entries].sort((first, second) => {
-    const diff =
-      new Date(first.timestamp).getTime() - new Date(second.timestamp).getTime();
-    // Canonical newest-first order (lead answer 2): the shared tier always
-    // sorts descending. No per-consumer direction.
-    return -diff;
-  });
+  // Canonical newest-first order (lead answer 2): the shared tier always
+  // sorts descending with the PK tiebreak. No per-consumer direction.
+  const sortedHistory = [...entries].sort(compareTimelineEntriesDesc);
 
   const showAllEntries = isExpanded;
   const visibleEntries = showAllEntries ? sortedHistory : sortedHistory.slice(0, 2);

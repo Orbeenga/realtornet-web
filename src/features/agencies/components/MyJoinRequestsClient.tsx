@@ -51,6 +51,7 @@ import {
   resolvePairWinScan,
   resolveRowAmbientResolution,
   selectInvitationHistoryExtras,
+  compareTimelineEntriesDesc,
   formatMembershipDate,
   type ApprovalOriginRow,
   type ReactivationInvitationRef,
@@ -1649,9 +1650,7 @@ export function MyJoinRequestsClient() {
                   // AFTER the most recent `revoked`. The original `joined`
                   // approval from a prior cycle must not suppress the CTA
                   // (DEF-U-REVOKED-TAB-DISCRIMINATOR-001, CTA half).
-                  const sortedHistory = [...fullAgencyHistory].sort(
-                    (a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime(),
-                  );
+                  const sortedHistory = [...fullAgencyHistory].sort(compareTimelineEntriesDesc);
                   const lastRevokedAt = sortedHistory.find((h) => h.action === "revoked")?.timestamp ?? null;
                   const reinstatementEvent = sortedHistory.find(
                     (h) =>
@@ -2030,7 +2029,9 @@ export function MyJoinRequestsClient() {
                   (request) => !isMultipathSupersededReason(request.rejection_reason),
                 );
                 const latestRequest = [...liveRequests].sort(
-                  (a, b) => new Date(a.submitted_at).getTime() - new Date(b.submitted_at).getTime(),
+                  (a, b) =>
+                    new Date(a.submitted_at).getTime() - new Date(b.submitted_at).getTime() ||
+                    a.join_request_id - b.join_request_id,
                 )[liveRequests.length - 1];
                 // Live appeal state (A2 persistence fix): the ambient derives
                 // from the row's pending_appeal, never ephemeral submit state,

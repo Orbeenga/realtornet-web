@@ -409,7 +409,9 @@ export function groupAgencyReviewRequests(
     .map((group) => ({
       ...group,
       requests: [...group.requests].sort(
-        (first, second) => new Date(first.created_at).getTime() - new Date(second.created_at).getTime(),
+        (first, second) =>
+          new Date(first.created_at).getTime() - new Date(second.created_at).getTime() ||
+          (first.join_request_id ?? 0) - (second.join_request_id ?? 0),
       ),
     }))
     .sort((first, second) => first.requesterName.localeCompare(second.requesterName));
