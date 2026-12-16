@@ -82,6 +82,13 @@ assert(
     link("join_request_expired", "seeker") === `${SEEKER}?tab=requests&sub=expired`,
   "expiry lands on the expired sub-tab",
 );
+assert(
+  link("review_request_accepted", "agency_owner") === `${AGENCY}?tab=joinRequests&sub=approved` &&
+    link("review_request_accepted", "seeker") === `${SEEKER}?tab=requests&sub=approved` &&
+    link("review_request_declined", "agency_owner") === `${AGENCY}?tab=joinRequests&sub=rejected` &&
+    link("review_request_declined", "seeker") === `${SEEKER}?tab=requests&sub=rejected`,
+  "review decisions land on the settled approved / rejected requests tabs (resolved rows move off the queue)",
+);
 
 // 4. Listing/inquiry rows and unknowns keep legacy behavior.
 assert(

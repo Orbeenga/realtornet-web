@@ -168,6 +168,14 @@ const MEMBERSHIP_NOTIFICATION_LINKS: Record<string, { owner: string; seeker: str
     owner: `${AGENCY_HOME}?tab=joinRequests&sub=expired`,
     seeker: `${SEEKER_HOME}?tab=requests&sub=expired`,
   },
+  review_request_accepted: {
+    owner: `${AGENCY_HOME}?tab=joinRequests&sub=approved`,
+    seeker: `${SEEKER_HOME}?tab=requests&sub=approved`,
+  },
+  review_request_declined: {
+    owner: `${AGENCY_HOME}?tab=joinRequests&sub=rejected`,
+    seeker: `${SEEKER_HOME}?tab=requests&sub=rejected`,
+  },
 };
 
 export function resolveNotificationLink(
