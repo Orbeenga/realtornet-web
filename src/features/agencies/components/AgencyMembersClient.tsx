@@ -75,6 +75,7 @@ import {
   queueRowOrigin,
   requestEventFor,
   resolveLiveStanding,
+  resolveJoinApproveToast,
   resolveReactivationOfferedToast,
   resolveReviewDecisionToast,
   type RequestOrigin,
@@ -972,7 +973,11 @@ export function AgencyMembersClient() {
     invoke: (requestId, values) =>
       approveJoinRequest.mutateAsync({ requestId, note: values.note }),
     title: "Approve join request",
-    successToast: "Join request approved. The applicant can see the decision in My Agencies.",
+    successToast: (requestId) =>
+      resolveJoinApproveToast({
+        person: joinRequests.find((r) => r.join_request_id === requestId)?.seeker_name ?? "the applicant",
+        agency: invitations.find((i) => i.agency_name)?.agency_name ?? "your agency",
+      }),
     errorFallback: "Could not approve join request",
   });
   const rejectGate = useGatedAction<number>("reject_join", {

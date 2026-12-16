@@ -176,10 +176,30 @@ export function resolveReviewDecisionToast(input: {
   }
   const entry = REQUEST_QUALIFIERS[origin];
   const outcome = decider === "seeker" ? (entry.seekerAgrees ?? entry.agencyDecides) : entry.agencyDecides;
-  if (outcome === "reinstated") return `${person}'s membership with ${agency} has been reinstated.`;
+  // Reinstated requires membership evidence (lead ruling): a reinstated
+  // outcome for someone with no prior membership reads created, never
+  // reinstated — parallel single-sentence shape, self-aware like the
+  // member line. Both reinstated emissions (here and the unlinked arm)
+  // gate on hadMembership identically.
+  if (outcome === "reinstated" && input.hadMembership === true)
+    return `${person}'s membership with ${agency} has been reinstated.`;
+  if (outcome === "reinstated") {
+    return input.personIsSelf === true
+      ? `Your membership with ${agency} has been created.`
+      : `${person}'s membership with ${agency} has been created.`;
+  }
   const memberLine =
     input.personIsSelf === true ? `You are now a member of ${agency}.` : `${person} is now a member of ${agency}.`;
   return `${entry.qualifier} ${outcome}. ${memberLine}`;
+}
+
+/* Direct join-approve toast (one composer, locked wording): the
+   Pending-tab approve names the new member and the agency. Owner
+   surface only — third person throughout; direct approves always
+   create (pending join rows have no membership yet), so no
+   hadMembership arm. */
+export function resolveJoinApproveToast(input: { person: string; agency: string }): string {
+  return `Join request approved. ${input.person} is now a member of ${input.agency}.`;
 }
 
 /** Requester CTA labels per origin (Title Case render). Shapes follow

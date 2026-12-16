@@ -20,6 +20,7 @@ import {
   qualifierFor,
   REQUEST_QUALIFIERS,
   requestEventFor,
+  resolveJoinApproveToast,
   resolveReactivationOfferedToast,
   resolveReviewDecisionToast,
   resolveSeekerReactivationRejectToast,
@@ -442,16 +443,29 @@ assert(
 );
 
 // Review-decision toasts (locked strings verbatim; decline composes
-// qualifier + rejected + notified; unknown rows keep legacy copy).
+// qualifier + rejected + notified; unknown rows keep legacy copy;
+// reinstated requires membership evidence, else created).
 assert(
   resolveReviewDecisionToast({ origin: "rejected", decision: "accepted", decider: "agency", person: "Tertsea Apine", agency: "Apine Real Estate" }) ===
     "Reconsideration approved. Tertsea Apine is now a member of Apine Real Estate.",
   "reconsideration approval toast locked verbatim",
 );
 assert(
-  resolveReviewDecisionToast({ origin: "revoked", decision: "accepted", decider: "agency", person: "Tertsea Apine", agency: "Apine Real Estate" }) ===
+  resolveReviewDecisionToast({ origin: "revoked", decision: "accepted", decider: "agency", person: "Tertsea Apine", agency: "Apine Real Estate", hadMembership: true }) ===
     "Tertsea Apine's membership with Apine Real Estate has been reinstated.",
-  "reinstatement toast locked verbatim",
+  "reinstatement toast locked verbatim (membership evidenced)",
+);
+assert(
+  resolveReviewDecisionToast({ origin: "revoked", decision: "accepted", decider: "agency", person: "Tertsea Apine", agency: "Apine Real Estate", hadMembership: false }) ===
+    "Tertsea Apine's membership with Apine Real Estate has been created." &&
+    resolveReviewDecisionToast({ origin: "suspended", decision: "accepted", decider: "agency", agency: "Beta", hadMembership: false, personIsSelf: true }) ===
+      "Your membership with Beta has been created.",
+  "reinstated outcome without membership evidence reads created (third and second person)",
+);
+assert(
+  resolveJoinApproveToast({ person: "Tertsea Apine", agency: "Apine Real Estate" }) ===
+    "Join request approved. Tertsea Apine is now a member of Apine Real Estate.",
+  "direct approve toast locked verbatim",
 );
 assert(
   resolveReviewDecisionToast({ origin: "rejected", decision: "declined", decider: "agency", person: "Tertsea Apine", agency: "Apine Real Estate" }) ===
