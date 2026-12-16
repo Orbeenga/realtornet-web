@@ -23,6 +23,7 @@ import {
   getMembershipHistoryByAction,
   getPairStandingDownstreamEvents,
   getRejectedAppealHistory,
+  getRejectedDecisionHistory,
   getRevokedMembershipHistory,
   groupMyInvitationCycles,
   groupMyJoinRequestCycles,
@@ -50,6 +51,8 @@ import {
   resolvePairWinScan,
   resolveRowAmbientResolution,
   selectInvitationHistoryExtras,
+  compareTimelineEntriesDesc,
+  formatMembershipDate,
   type ApprovalOriginRow,
   type ReactivationInvitationRef,
 } from "./membershipHistory";
@@ -81,13 +84,7 @@ import {
   resolvePairAmbientForRecords,
   splitRecordScan,
 } from "@/lib/membership-lifecycle-messages";
-import { qualifierFor, requesterCtaFor, resolveLiveStanding, standingSentenceFor } from "@/lib/request-qualifier-vocabulary";
-
-function formatDate(value: string) {
-  return new Intl.DateTimeFormat("en-NG", {
-    dateStyle: "medium",
-  }).format(new Date(value));
-}
+import { qualifierFor, requesterCtaFor, resolveLiveStanding, resolveReviewDecisionToast, resolveSeekerReactivationRejectToast, standingSentenceFor, REACTIVATION_REQUESTED_TOAST, REQUEST_SUBMITTED_TOAST } from "@/lib/request-qualifier-vocabulary";
 
 type MyAgenciesTab = "agencies" | "requests" | "invitations" | "memberships";
 
@@ -208,7 +205,7 @@ function SeekerPendingExpiredSection({
   return (
     <>
       <p className="text-sm text-gray-500 dark:text-gray-400">
-        Reactivated {formatDate(invitation.reactivation_requested_at ?? invitation.created_at)}
+        Reactivated {formatMembershipDate(invitation.reactivation_requested_at ?? invitation.created_at)}
       </p>
       {ambient != null ? <PairAmbientText text={ambient.text} tone={ambient.tone} size="sm" /> : null}
       <div className="flex flex-wrap gap-2">
@@ -396,7 +393,14 @@ export function MyJoinRequestsClient() {
       );
     },
     title: "Accept reactivation",
-    successToast: "Invitation accepted",
+    successToast: (invitationId) =>
+      resolveReviewDecisionToast({
+        origin: "expired-invitation",
+        decision: "accepted",
+        decider: "seeker",
+        agency: invitations.find((i) => i.invitation_id === invitationId)?.agency_name ?? "the agency",
+        personIsSelf: true,
+      }),
     errorFallback: "Could not accept reactivation",
   });
 
@@ -408,7 +412,7 @@ export function MyJoinRequestsClient() {
     invoke: (invitationId, values) =>
       rejectInvitationReactivation.mutateAsync({ invitationId, reason: values.reason }),
     title: "Reject reactivation",
-    successToast: "Reactivation rejected",
+    successToast: resolveSeekerReactivationRejectToast("expired-invitation"),
     errorFallback: "Could not reject reactivation",
   });
 
@@ -435,7 +439,7 @@ export function MyJoinRequestsClient() {
     },
     invoke: (invitationId) => requestReactivation.mutateAsync(invitationId),
     title: requesterCtaFor("expired-invitation"),
-    successToast: "Reactivation requested",
+    successToast: REACTIVATION_REQUESTED_TOAST,
     errorFallback: "Could not request reactivation",
   });
 
@@ -447,7 +451,14 @@ export function MyJoinRequestsClient() {
     buildContext: () => emptyGate1Context(user?.user_id ?? null, true),
     invoke: (requestId) => acceptReactivation.mutateAsync(requestId),
     title: "Accept reactivation",
-    successToast: "Reactivation accepted. Request is pending again.",
+    successToast: (requestId) =>
+      resolveReviewDecisionToast({
+        origin: "expired-application",
+        decision: "accepted",
+        decider: "seeker",
+        agency: requests.find((r) => r.join_request_id === requestId)?.agency_name ?? "the agency",
+        personIsSelf: true,
+      }),
     errorFallback: "Could not accept reactivation",
   });
 
@@ -456,7 +467,7 @@ export function MyJoinRequestsClient() {
     buildContext: () => emptyGate1Context(user?.user_id ?? null, true),
     invoke: (requestId) => rejectReactivation.mutateAsync({ requestId }),
     title: "Reject reactivation",
-    successToast: "Reactivation offer rejected.",
+    successToast: resolveSeekerReactivationRejectToast("expired-application"),
     errorFallback: "Could not reject reactivation",
   });
 
@@ -493,7 +504,7 @@ export function MyJoinRequestsClient() {
     invoke: (requestId) =>
       requestJoinRequestReactivationAsApplicant.mutateAsync({ requestId }),
     title: requesterCtaFor("expired-application"),
-    successToast: "Reactivation requested. Awaiting agency response.",
+    successToast: REACTIVATION_REQUESTED_TOAST,
     errorFallback: "Could not request reactivation",
   });
 
@@ -572,7 +583,7 @@ export function MyJoinRequestsClient() {
     buildContext: buildMembershipReviewContext,
     invoke: invokeMembershipReviewRequest,
     title: requesterCtaFor("revoked"),
-    successToast: "Your request has been submitted.",
+    successToast: REQUEST_SUBMITTED_TOAST,
     errorFallback: "Could not submit review request",
     mapError: mapMembershipReviewError,
   });
@@ -580,7 +591,7 @@ export function MyJoinRequestsClient() {
     buildContext: buildMembershipReviewContext,
     invoke: invokeMembershipReviewRequest,
     title: requesterCtaFor("suspended"),
-    successToast: "Your request has been submitted.",
+    successToast: REQUEST_SUBMITTED_TOAST,
     errorFallback: "Could not submit review request",
     mapError: mapMembershipReviewError,
   });
@@ -588,7 +599,7 @@ export function MyJoinRequestsClient() {
     buildContext: buildMembershipReviewContext,
     invoke: invokeMembershipReviewRequest,
     title: requesterCtaFor("left"),
-    successToast: "Your request has been submitted.",
+    successToast: REQUEST_SUBMITTED_TOAST,
     errorFallback: "Could not submit review request",
     mapError: mapMembershipReviewError,
   });
@@ -596,7 +607,7 @@ export function MyJoinRequestsClient() {
     buildContext: buildMembershipReviewContext,
     invoke: invokeMembershipReviewRequest,
     title: requesterCtaFor("inactive"),
-    successToast: "Your request has been submitted.",
+    successToast: REQUEST_SUBMITTED_TOAST,
     errorFallback: "Could not submit review request",
     mapError: mapMembershipReviewError,
   });
@@ -742,7 +753,21 @@ export function MyJoinRequestsClient() {
   const expiredRequestGroups = groupMyJoinRequestCycles(requests, "expired-history");
   // Rejected sub-tab entity groups (grouped by agency_id) — one cumulative card
   // per agency via the shared grouper, mirroring Cancelled/Expired (U-034b).
-  const rejectedRequestGroups = groupMyJoinRequestCycles(requests, "rejected");
+  // Settlement Invariant: evidence-admitted agencies — approved-settled
+  // origins whose feed carries a rejected audit keep their card.
+  const rejectedEvidenceAgencyIds = new Set(
+    (historyQuery.data ?? [])
+      .filter(
+        (h) =>
+          h.source_type === "audit_event" &&
+          h.action === "rejected" &&
+          h.invitation_id == null &&
+          !isMultipathSupersededReason(h.reason) &&
+          h.agency_id != null,
+      )
+      .map((h) => h.agency_id as number),
+  );
+  const rejectedRequestGroups = groupMyJoinRequestCycles(requests, "rejected", rejectedEvidenceAgencyIds);
   // Approved sub-tab entity groups (U-054 addendum): one card per agency
   // with a per-request section each, mirroring Expired.
   const approvedRequestGroups = groupMyJoinRequestCycles(requests, "approved");
@@ -913,7 +938,7 @@ export function MyJoinRequestsClient() {
                         ) : (
                           <div key={invitation.invitation_id} className="mt-3 space-y-2">
                             <p className="text-sm text-gray-500 dark:text-gray-400">
-                              Invited {formatDate(invitation.created_at)}
+                              Invited {formatMembershipDate(invitation.created_at)}
                             </p>
                             {(() => {
                               const ambient = resolvePairAmbient({
@@ -1625,9 +1650,7 @@ export function MyJoinRequestsClient() {
                   // AFTER the most recent `revoked`. The original `joined`
                   // approval from a prior cycle must not suppress the CTA
                   // (DEF-U-REVOKED-TAB-DISCRIMINATOR-001, CTA half).
-                  const sortedHistory = [...fullAgencyHistory].sort(
-                    (a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime(),
-                  );
+                  const sortedHistory = [...fullAgencyHistory].sort(compareTimelineEntriesDesc);
                   const lastRevokedAt = sortedHistory.find((h) => h.action === "revoked")?.timestamp ?? null;
                   const reinstatementEvent = sortedHistory.find(
                     (h) =>
@@ -1865,7 +1888,7 @@ export function MyJoinRequestsClient() {
                       <Badge variant="outline">{qualifierFor("cancelled")}</Badge>
                     ) : null}
                     <p className="text-sm text-gray-500 dark:text-gray-400">
-                      Submitted {formatDate(request.submitted_at)}
+                      Submitted {formatMembershipDate(request.submitted_at)}
                     </p>
                     {request.cover_note ? (
                       <div className="rounded-lg bg-gray-100 p-3 text-sm dark:bg-gray-800/50">
@@ -1978,7 +2001,7 @@ export function MyJoinRequestsClient() {
           </div>
         ) : requestSubTab === "rejected" ? (
           <div className="grid gap-5 md:grid-cols-2 xl:grid-cols-3">
-            {requests.filter(r => r.status === "rejected").length === 0 ? (
+            {rejectedRequestGroups.length === 0 ? (
               <div className="md:col-span-2 xl:col-span-3">
                 <EmptyState title="No rejected requests" description="You have no rejected join requests." />
               </div>
@@ -2006,7 +2029,9 @@ export function MyJoinRequestsClient() {
                   (request) => !isMultipathSupersededReason(request.rejection_reason),
                 );
                 const latestRequest = [...liveRequests].sort(
-                  (a, b) => new Date(a.submitted_at).getTime() - new Date(b.submitted_at).getTime(),
+                  (a, b) =>
+                    new Date(a.submitted_at).getTime() - new Date(b.submitted_at).getTime() ||
+                    a.join_request_id - b.join_request_id,
                 )[liveRequests.length - 1];
                 // Live appeal state (A2 persistence fix): the ambient derives
                 // from the row's pending_appeal, never ephemeral submit state,
@@ -2032,6 +2057,12 @@ export function MyJoinRequestsClient() {
                   { agency_id: group.agencyId },
                   hasLiveAppeal,
                 );
+                // Settlement Invariant: the card's own rejection +
+                // approval rows (audit-sourced, never synthesized).
+                const decisionRows = getRejectedDecisionHistory(historyQuery.data ?? [], {
+                  agency_id: group.agencyId,
+                  user_id: user?.user_id ?? null,
+                });
                 const downstream = getJoinPostAnchorDownstreamEvents(
                   historyQuery.data ?? [],
                   {
@@ -2052,7 +2083,7 @@ export function MyJoinRequestsClient() {
                       name={group.agencyName}
                       verified={latestRequest?.is_verified ?? groupRequests[0]?.is_verified}
                       applicationStatus="rejected"
-                      eventCount={cumulative.entries.length + appealRows.length}
+                      eventCount={cumulative.entries.length + appealRows.length + decisionRows.length}
                       href={resolveAgencyHref(group.agencyId)}
                     />
                     {(() => {
@@ -2108,7 +2139,7 @@ export function MyJoinRequestsClient() {
                     })()}
                     <MembershipTimeline
                       tier="rich"
-                      history={[...cumulative.entries, ...appealRows]}
+                      history={[...cumulative.entries, ...appealRows, ...decisionRows]}
                       showHeader={false}
                       labelScope="application"
                       multipathResolvedNotice={{

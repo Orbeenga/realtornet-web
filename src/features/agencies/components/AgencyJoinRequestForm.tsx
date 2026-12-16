@@ -19,6 +19,7 @@ import { useGatedAction } from "@/hooks/useGatedAction";
 import { useAuth } from "@/features/auth/AuthContext";
 import { normalizeAppRole } from "@/features/auth/navigation";
 import { PairAmbientText } from "@/features/agencies/components/MembershipHistoryList";
+import { REQUEST_SUBMITTED_TOAST } from "@/lib/request-qualifier-vocabulary";
 import {
   useAgencyProfile,
   useCreateAgencyReviewRequest,
@@ -37,6 +38,12 @@ import {
 import { ApiError } from "@/lib/api/client";
 import { getStoredJwtRole } from "@/lib/jwt";
 import { notify } from "@/lib/toast";
+import {
+  JOIN_REQUEST_SUBMIT_FAILED_TOAST,
+  JOIN_REQUEST_SUBMITTED_TOAST,
+  REVIEW_REQUEST_CONFLICT_TOAST,
+  SUBMIT_REVIEW_REQUEST_FAILED_TOAST,
+} from "@/lib/toast-vocabulary";
 import {
   getLatestMembershipRecord,
   isReturningMembershipAction,
@@ -125,7 +132,7 @@ export function AgencyJoinRequestForm({ agencyId }: AgencyJoinRequestFormProps) 
         cover_note: values.cover_note.trim(),
         portfolio_details: profileDetails,
       });
-      notify.success("Join request submitted");
+      notify.success(JOIN_REQUEST_SUBMITTED_TOAST);
       setPendingSubmission(null);
       setSubmitSucceeded(true);
     } catch (error) {
@@ -140,14 +147,14 @@ export function AgencyJoinRequestForm({ agencyId }: AgencyJoinRequestFormProps) 
             signal.kind,
             agencyQuery.data?.name ?? "the agency",
             true,
-          ) ?? "Could not submit your join request. Please try again.",
+          ) ?? JOIN_REQUEST_SUBMIT_FAILED_TOAST,
         );
         return;
       }
       const message =
         error instanceof ApiError && typeof error.detail === "string"
           ? error.detail
-          : "Could not submit your join request. Please try again.";
+          : JOIN_REQUEST_SUBMIT_FAILED_TOAST;
       setError("root", {
         type: "server",
         message,
@@ -195,8 +202,8 @@ export function AgencyJoinRequestForm({ agencyId }: AgencyJoinRequestFormProps) 
     invoke: (agencyId, values) =>
       createReviewRequest.mutateAsync({ agencyId, payload: { message: values.message } }),
     title: "Request to Rejoin",
-    successToast: "Your request has been submitted.",
-    errorFallback: "Could not submit review request.",
+    successToast: REQUEST_SUBMITTED_TOAST,
+    errorFallback: SUBMIT_REVIEW_REQUEST_FAILED_TOAST,
     onSuccess: () => setReviewRequestSubmitted(true),
     mapError: (error) => {
       const detail = error instanceof ApiError ? error.detail : null;
@@ -206,7 +213,7 @@ export function AgencyJoinRequestForm({ agencyId }: AgencyJoinRequestFormProps) 
         error.status === 409 &&
         (text.includes("pending") || text.includes("already"))
       ) {
-        return "Review request already submitted - waiting for agency response.";
+        return REVIEW_REQUEST_CONFLICT_TOAST;
       }
       return null;
     },

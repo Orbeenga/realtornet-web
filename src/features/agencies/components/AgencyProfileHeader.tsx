@@ -19,6 +19,14 @@ import { isVerifiedAgency } from "@/features/agencies/lib/verification";
 import { getStoredJwtRole } from "@/lib/jwt";
 import { ApiError } from "@/lib/api/client";
 import { emptyGate1Context } from "@/lib/gate-registry";
+import { REQUEST_SUBMITTED_TOAST } from "@/lib/request-qualifier-vocabulary";
+import {
+  AGENCY_LEAVE_ACTIVE_LISTINGS_TOAST,
+  AGENCY_LEAVE_FAILED_TOAST,
+  AGENCY_LEFT_TOAST,
+  REVIEW_REQUEST_CONFLICT_TOAST,
+  SUBMIT_REVIEW_REQUEST_FAILED_TOAST,
+} from "@/lib/toast-vocabulary";
 import type { Agency, MyAgencyMembershipResponse } from "@/types";
 import {
   getLatestMembershipRecord,
@@ -71,8 +79,8 @@ export function AgencyProfileHeader({ agency }: AgencyProfileHeaderProps) {
     title: "Leave this agency",
     description:
       "Are you sure you want to leave this agency? If you have active listings through this agency, you'll need to transfer or remove them first.",
-    successToast: "You have left the agency.",
-    errorFallback: "Could not leave this agency.",
+    successToast: AGENCY_LEFT_TOAST,
+    errorFallback: AGENCY_LEAVE_FAILED_TOAST,
     onSuccess: (_seed, result) => {
       const response = result as MyAgencyMembershipResponse;
       if (response.role_changed && response.new_role === "seeker") {
@@ -87,7 +95,7 @@ export function AgencyProfileHeader({ agency }: AgencyProfileHeaderProps) {
         error.status === 409 &&
         (text.includes("active") || text.includes("listings"))
       ) {
-        return "Cannot leave agency while you have active listings.";
+        return AGENCY_LEAVE_ACTIVE_LISTINGS_TOAST;
       }
       return null;
     },
@@ -107,8 +115,8 @@ export function AgencyProfileHeader({ agency }: AgencyProfileHeaderProps) {
     invoke: (agencyId, values) =>
       createReviewRequest.mutateAsync({ agencyId, payload: { message: values.message } }),
     title: "Request to Rejoin",
-    successToast: "Your request has been submitted.",
-    errorFallback: "Could not submit review request.",
+    successToast: REQUEST_SUBMITTED_TOAST,
+    errorFallback: SUBMIT_REVIEW_REQUEST_FAILED_TOAST,
     onSuccess: () => setSubmittedReviewRequest(true),
     mapError: (error) => {
       const detail = error instanceof ApiError ? error.detail : null;
@@ -118,7 +126,7 @@ export function AgencyProfileHeader({ agency }: AgencyProfileHeaderProps) {
         error.status === 409 &&
         (text.includes("pending") || text.includes("already"))
       ) {
-        return "Review request already submitted - waiting for agency response.";
+        return REVIEW_REQUEST_CONFLICT_TOAST;
       }
       return null;
     },

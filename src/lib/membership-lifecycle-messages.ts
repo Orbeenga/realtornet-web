@@ -9,14 +9,7 @@ import {
   type MembershipPath,
   type OpenPairItem,
 } from "./request-qualifier-vocabulary";
-
-function fmtAmbientDate(value: string) {
-  return new Intl.DateTimeFormat("en", {
-    month: "short",
-    day: "numeric",
-    year: "numeric",
-  }).format(new Date(value));
-}
+import { formatMembershipDate } from "./membership-dates";
 
 interface JoinRequestIdentity {
   status?: string | null;
@@ -387,9 +380,9 @@ export function resolvePriorInvitationContextLine(params: {
   sent_at: string;
   rejected_at?: string | null;
 }): string {
-  const sent = fmtAmbientDate(params.sent_at);
+  const sent = formatMembershipDate(params.sent_at);
   if (!params.rejected_at) return `Previously invited ${sent}`;
-  return `Previously invited ${sent}, declined ${fmtAmbientDate(params.rejected_at)}`;
+  return `Previously invited ${sent}, declined ${formatMembershipDate(params.rejected_at)}`;
 }
 
 /**
@@ -433,7 +426,7 @@ export function resolveCancelledApplicationAmbient(params: {
   return {
     text: `You have reached the reapplication limit for ${
       params.agencyName ?? "this agency"
-    }. You can apply again on ${fmtAmbientDate(date)}.`,
+    }. You can apply again on ${formatMembershipDate(date)}.`,
     tone: "caution",
   };
 }
@@ -506,7 +499,7 @@ export function resolveCooldownAmbient(params: {
   return {
     text: `Cooldown period active. ${
       params.applicantName ?? "The applicant"
-    } can apply again on ${fmtAmbientDate(date)}.`,
+    } can apply again on ${formatMembershipDate(date)}.`,
     tone: "caution",
   };
 }

@@ -10,6 +10,9 @@ import {
   composeQualifierDecline,
   composeQualifierOutcome,
   LEGACY_UNKNOWN_QUALIFIER,
+  queueRowOrigin,
+  REACTIVATION_REQUESTED_TOAST,
+  REQUEST_SUBMITTED_TOAST,
   REQUESTER_CTAS,
   requesterCtaFor,
   legacyUnknownRequestEvent,
@@ -17,6 +20,10 @@ import {
   qualifierFor,
   REQUEST_QUALIFIERS,
   requestEventFor,
+  resolveJoinApproveToast,
+  resolveReactivationOfferedToast,
+  resolveReviewDecisionToast,
+  resolveSeekerReactivationRejectToast,
 } from "@/lib/request-qualifier-vocabulary";
 import {
   groupAgencyReviewRequests,
@@ -27,6 +34,7 @@ import {
   reviewQueueNarrativeEvent,
   reviewQueueSourceLabel,
 } from "../AgencyMembersClient";
+import { formatMembershipDate } from "../membershipHistory";
 
 let failures = 0;
 function assert(condition: boolean, message: string) {
@@ -234,15 +242,12 @@ assert(
 );
 
 // 3d. Merged event lines: one self-explanatory "{narrative} {date}" row.
-// Dates render through the card's short-date format; expected values use
-// the identical formatter so the pin holds in any timezone.
-function expectedCardDate(value: string): string {
-  return new Intl.DateTimeFormat("en", {
-    month: "short",
-    day: "numeric",
-    year: "numeric",
-  }).format(new Date(value));
-}
+// Dates render through the central day-first formatter; expected values
+// use it directly so the pin holds in any timezone.
+assert(
+  formatMembershipDate("2026-12-08T12:00:00Z") === "8 Dec 2026",
+  "central date renders day-first en-NG medium",
+);
 assert(
   reviewQueueEventLine(
     queueRow({
@@ -251,7 +256,7 @@ assert(
       origin: "withdrawn_interest",
       interest_expressed_at: "2026-11-18T12:00:00Z",
     }),
-  ) === `Interest expressed ${expectedCardDate("2026-11-18T12:00:00Z")}`,
+  ) === `Interest expressed ${formatMembershipDate("2026-11-18T12:00:00Z")}`,
   "actionable rows merge event and date in one line",
 );
 assert(
@@ -262,19 +267,19 @@ assert(
       prior_membership_status: "blocked",
       status: "pending",
     }),
-  ) === `Requested ${expectedCardDate("2026-09-06T10:00:00Z")}`,
+  ) === `Requested ${formatMembershipDate("2026-09-06T10:00:00Z")}`,
   "null-event actionable rows keep the legacy Requested line",
 );
 assert(
   reviewQueueEventLine(
     queueRow({ id: 37, source_type: "join_request", status: "accepted" }),
-  ) === `Accepted ${expectedCardDate("2026-09-06T10:00:00Z")}`,
+  ) === `Accepted ${formatMembershipDate("2026-09-06T10:00:00Z")}`,
   "decided rows keep the decision line",
 );
 assert(
   reviewQueueEventLine(
     queueRow({ id: 38, source_type: "review_request", origin_status: "rejected", status: "declined" }),
-  ) === `Rejected ${expectedCardDate("2026-09-06T10:00:00Z")}`,
+  ) === `Rejected ${formatMembershipDate("2026-09-06T10:00:00Z")}`,
   "declined rows read Rejected (a decline functions as a terminal rejection)",
 );
 
@@ -415,6 +420,87 @@ assert(
     membershipCloseWording("blocked") === "membership" &&
     membershipCloseWording(null) === "application",
   "blocked is terminal-only, fallback and close tokens fixed",
+);
+
+// Queue-row origin mapping (toast composer input): linked rows are
+// reconsiderations; invitation rows split by origin; join legs by
+// marker; membership reviews by prior standing; unlinked/unknown
+// yield null (legacy fallback copy).
+assert(
+  queueRowOrigin(queueRow({ id: 1, source_type: "review_request", join_request_id: 40 })) === "rejected" &&
+    queueRowOrigin(queueRow({ id: 2, source_type: "invitation", origin: "withdrawn_interest" })) === "withdrawn" &&
+    queueRowOrigin(queueRow({ id: 3, source_type: "invitation", origin: "reactivation" })) === "expired-invitation" &&
+    queueRowOrigin(queueRow({ id: 4, source_type: "join_request", reactivation_requested_by: 7 })) === "expired-application" &&
+    queueRowOrigin(queueRow({ id: 5, source_type: "join_request", reapplied_from_request_id: 40 })) === "cancelled" &&
+    queueRowOrigin(queueRow({ id: 6, source_type: "membership_review_request", prior_membership_status: "suspended" })) === "suspended" &&
+    queueRowOrigin(queueRow({ id: 7, source_type: "membership_review_request", prior_membership_status: "revoked" })) === "revoked" &&
+    queueRowOrigin(queueRow({ id: 8, source_type: "membership_review_request", prior_membership_status: "left" })) === "left" &&
+    queueRowOrigin(queueRow({ id: 9, source_type: "review_request" })) === null &&
+    queueRowOrigin(queueRow({ id: 10, source_type: "invitation" })) === null,
+  "queue rows map to toast origins; unlinked/unknown yield null",
+);
+
+// Review-decision toasts (locked strings verbatim; decline composes
+// qualifier + rejected + notified; unknown rows keep legacy copy;
+// reinstated requires membership evidence, else created).
+assert(
+  resolveReviewDecisionToast({ origin: "rejected", decision: "accepted", decider: "agency", person: "Tertsea Apine", agency: "Apine Real Estate" }) ===
+    "Reconsideration approved. Tertsea Apine is now a member of Apine Real Estate.",
+  "reconsideration approval toast locked verbatim",
+);
+assert(
+  resolveReviewDecisionToast({ origin: "revoked", decision: "accepted", decider: "agency", person: "Tertsea Apine", agency: "Apine Real Estate", hadMembership: true }) ===
+    "Tertsea Apine's membership with Apine Real Estate has been reinstated.",
+  "reinstatement toast locked verbatim (membership evidenced)",
+);
+assert(
+  resolveReviewDecisionToast({ origin: "revoked", decision: "accepted", decider: "agency", person: "Tertsea Apine", agency: "Apine Real Estate", hadMembership: false }) ===
+    "Tertsea Apine's membership with Apine Real Estate has been created." &&
+    resolveReviewDecisionToast({ origin: "suspended", decision: "accepted", decider: "agency", agency: "Beta", hadMembership: false, personIsSelf: true }) ===
+      "Your membership with Beta has been created.",
+  "reinstated outcome without membership evidence reads created (third and second person)",
+);
+assert(
+  resolveJoinApproveToast({ person: "Tertsea Apine", agency: "Apine Real Estate" }) ===
+    "Join request approved. Tertsea Apine is now a member of Apine Real Estate.",
+  "direct approve toast locked verbatim",
+);
+assert(
+  resolveReviewDecisionToast({ origin: "rejected", decision: "declined", decider: "agency", person: "Tertsea Apine", agency: "Apine Real Estate" }) ===
+    "Reconsideration rejected. Tertsea Apine has been notified.",
+  "reconsideration decline composes qualifier + rejected + notified",
+);
+assert(
+  resolveReviewDecisionToast({ origin: "expired-application", decision: "accepted", decider: "seeker", person: "Saater Apine", agency: "Beta", personIsSelf: true }) ===
+    "Application reactivation accepted. You are now a member of Beta.",
+  "self accept uses second person with seeker outcome verb",
+);
+assert(
+  resolveReviewDecisionToast({ origin: null, decision: "accepted", decider: "agency", person: "Zed", agency: "Beta", hadMembership: true }) ===
+    "Zed's membership with Beta has been reinstated." &&
+    resolveReviewDecisionToast({ origin: null, decision: "accepted", decider: "agency", person: "Zed", agency: "Beta", hadMembership: false }) ===
+      "Review request approved. Zed is now a member of Beta." &&
+    resolveReviewDecisionToast({ origin: null, decision: "declined", decider: "agency", person: "Zed", agency: "Beta" }) ===
+      "Review request rejected. The requester has been notified.",
+  "unknown origins keep legacy fallback copy",
+);
+// Shared lifecycle toast copy (central-source sweep): request +
+// submitted consts verbatim; offer-rejects qualify by artifact;
+// offers share the await-response shape with the counterparty name.
+assert(
+  REQUEST_SUBMITTED_TOAST === "Your request has been submitted." &&
+    REACTIVATION_REQUESTED_TOAST === "Reactivation requested. Awaiting agency response.",
+  "shared toast consts verbatim",
+);
+assert(
+  resolveSeekerReactivationRejectToast("expired-invitation") === "Invitation reactivation rejected." &&
+    resolveSeekerReactivationRejectToast("expired-application") === "Application reactivation rejected.",
+  "offer rejects qualify by artifact, never bare",
+);
+assert(
+  resolveReactivationOfferedToast("invitation") === "Reactivation offered. Awaiting invitee response." &&
+    resolveReactivationOfferedToast("application") === "Reactivation offered. Awaiting applicant response.",
+  "offers share the await-response shape per counterparty",
 );
 
 if (failures > 0) {

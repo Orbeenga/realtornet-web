@@ -25,10 +25,11 @@ import {
   type RequestOrigin,
 } from "@/lib/request-qualifier-vocabulary";
 import {
-  REACTIVATION_ACCEPTED_AUDIT_REASON,
   annotateApprovalOrigins,
   annotateInvitationAcceptContext,
+  compareTimelineEntriesDesc,
   formatMembershipDate,
+  isGenuineReactivationAcceptance,
   isMultipathSupersededReason,
   isReactivationFlavoredClose,
   isReapplySubmission,
@@ -188,8 +189,35 @@ export type TimelineLabelScope = "application" | "invitation";
    text suppresses; multipath markers on CLOSE entries map to the resolving
    path in words (with reactivation flavor from the winning row); the same
    marker anywhere else (a human request row the closer stamped) suppresses
-   — machine copy never merges into human rows. Persons render raw. Returns
-   null to suppress the line. */
+   — machine copy never merges into human rows. Appeal decision notes
+   suppress only where their own decision row carries them, else
+   render labelled Agency note. Persons render raw. Returns null to
+   suppress the line. */
+/* Appeal decision-row scan (Settlement Invariant): a generic appeal
+   row's decision note leaves the request row only where its own
+   decision row carries it — same pair, strictly later, identical
+   text (the decision note is copied verbatim, so text equality is
+   the correlator; a later fresh-cycle approval never matches).
+   Decisions are joined (one-step acceptance) or reinstated
+   (unlinked rejoin acceptance). */
+function appealDecisionRowExists(
+  entry: MembershipTimelineEntry,
+  entries: MembershipTimelineEntry[],
+): boolean {
+  if (entry.reason == null) return false;
+  const requestTime = new Date(entry.timestamp).getTime();
+  return entries.some(
+    (candidate) =>
+      candidate !== entry &&
+      candidate.source_type === "audit_event" &&
+      (candidate.action === "joined" || candidate.action === "reinstated") &&
+      candidate.reason === entry.reason &&
+      (candidate.agency_id ?? null) === (entry.agency_id ?? null) &&
+      (candidate.user_id ?? null) === (entry.user_id ?? null) &&
+      new Date(candidate.timestamp).getTime() > requestTime,
+  );
+}
+
 export function resolveHistoryReasonText(
   entry: MembershipTimelineEntry,
   entries: MembershipTimelineEntry[],
@@ -197,6 +225,14 @@ export function resolveHistoryReasonText(
   if (entry.reason == null || isLegacyMachineReason(entry.reason)) return null;
   const resolution = resolveMultipathResolution(entry.reason);
   if (resolution == null) {
+    // Generic appeals (human message present — membership rows keep
+    // their own response path): the decision note renders labelled
+    // unless its decision row carries it. Pending appeals carry no
+    // reason and never reach here.
+    if (entry.source_type === "review_request" && entry.review_message != null) {
+      if (appealDecisionRowExists(entry, entries)) return null;
+      return `Agency note: ${entry.reason}`;
+    }
     return (
       humanizeMachineReasonText(entry.reason, {
         person: entry.user_display_name,
@@ -303,6 +339,12 @@ export function resolveTimelineLabel(
     if (entry.action === "expired") {
       return entry.invitation_id != null ? "Invitation expired" : "Application expired";
     }
+    // Rejected audits qualify by artifact on every surface (machine
+    // closes already returned above): the join reject and the
+    // invitee-note reject both carry their artifact's name.
+    if (entry.action === "rejected") {
+      return entry.invitation_id != null ? "Invitation rejected" : "Application rejected";
+    }
     // Reactivation rows render bare inside their parent tab (the tab's
     // lifecycle disambiguates) and artifact-qualified outside it
     // (History and other mixed surfaces need the origin). The scope is
@@ -315,19 +357,20 @@ export function resolveTimelineLabel(
       return "Application reapplied";
     }
     if (entry.action === "reactivated") {
-      // Legacy reapply audits (written as "reactivated" before the split)
-      // disambiguate by reason: only the backend's exact acceptance
-      // constant marks a genuine reactivation, everything else on this
-      // action is a reapply artifact. Null reads genuine (both writers
-      // always set reason, so null is synthetic, never legacy).
-      // Invitation context flips the legacy reading: the retired
-      // invitation path wrote agency OFFERS as "reactivated" (never
-      // reapplies — current join-side "reactivated" audits never carry
-      // invitation_id), so those rows join the offer family.
-      if (entry.reason != null && entry.reason !== REACTIVATION_ACCEPTED_AUDIT_REASON) {
+      // Genuine acceptances (shared predicate: retired constant or
+      // composer-era named form) skip to the qualified verb below.
+      // Legacy reapply audits (written as "reactivated" before the
+      // split) are everything else join-side: a reapply artifact.
+      // Null reads genuine (both writers always set reason, so null
+      // is synthetic, never legacy). Invitation context flips the
+      // legacy reading: the retired invitation path wrote direct
+      // undos as "reactivated" (withdrawn back to pending — never
+      // offers, never reapplies; no live writer stamps this action
+      // with invitation_id), so those rows read reactivated.
+      if (entry.reason != null && !isGenuineReactivationAcceptance(entry.reason)) {
         if (entry.invitation_id != null) {
-          if (labelScope != null) return "Reactivation offered";
-          return offerEventFor("expired-invitation");
+          if (labelScope != null) return "Reactivated";
+          return "Invitation reactivated";
         }
         if (labelScope != null) return "Reapplied";
         return "Application reapplied";
@@ -367,6 +410,12 @@ export function resolveTimelineLabel(
         : "rejected";
       return `Reactivation ${verb}`;
     }
+    // Fresh-member restoration (lead ruling): a reinstated audit with
+    // explicitly null prior_role means the accept created the
+    // membership (backend stamps None only when no membership row
+    // predated it) — reads created, never reinstated. Absent field
+    // keeps legacy Reinstated (old rows predate the stamp).
+    if (entry.action === "reinstated" && entry.prior_role === null) return "Membership created";
     const raw = entry.action.replace(/_/g, " ");
     if (entry.action === "review_requested") return legacyUnknownRequestEvent();
     return raw.charAt(0).toUpperCase() + raw.slice(1);
@@ -407,6 +456,15 @@ function isRedundant(entry: MembershipTimelineEntry, siblings: MembershipTimelin
   if (action === "joined") return sameDay.some((s) => s.action === "approved");
   if (action === "submitted") return sameDay.some((s) => s.action === "submitted" && s.id !== entry.id);
   return false;
+}
+
+/* Timeline header status lives HERE ONLY (U-019: deriving header
+   fields from history entries is prohibited). The slot carries live
+   standing passed by the caller — never the newest event's label.
+   Headers without standing render no status line (the slot is
+   conditional, so empty leaves no blank line). Both tiers share it. */
+export function resolveTimelineHeaderStatus(status?: string | null): string {
+  return status ?? "";
 }
 
 // Text-colour counterparts of the shared Badge variant palette (resolveStatusBadge variants)
@@ -771,14 +829,12 @@ export function MembershipTimeline({
   if (tier === "simple") {
     // Newest-first like the rich tier (U-054 §3: all timelines render
     // newest-first). Emitters still build ascending; display sorts here.
-    const sorted = [...entries].sort(
-      (a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime(),
-    );
+    const sorted = [...entries].sort(compareTimelineEntriesDesc);
 
     const visible = sorted.filter((entry) => !isRedundant(entry, sorted));
 
     const headerName = defaultUserDisplayName ?? sorted[0]?.user_display_name ?? sorted[0]?.agency_name ?? "Unknown";
-    const headerStatus = status ?? (sorted[0]?.action ? resolveTimelineLabel(sorted[0], labelScope) : "");
+    const headerStatus = resolveTimelineHeaderStatus(status);
     const eventCount = sorted.length;
 
     return (
@@ -821,20 +877,16 @@ export function MembershipTimeline({
   // request and resolution are independent entries with genuine timestamps;
   // no resolvedAt substitution, identical to History. Direction is always
   // descending (newest first); no per-consumer direction.
-  const sortedHistory = [...entries].sort((first, second) => {
-    const diff =
-      new Date(first.timestamp).getTime() - new Date(second.timestamp).getTime();
-    // Canonical newest-first order (lead answer 2): the shared tier always
-    // sorts descending. No per-consumer direction.
-    return -diff;
-  });
+  // Canonical newest-first order (lead answer 2): the shared tier always
+  // sorts descending with the PK tiebreak. No per-consumer direction.
+  const sortedHistory = [...entries].sort(compareTimelineEntriesDesc);
 
   const showAllEntries = isExpanded;
   const visibleEntries = showAllEntries ? sortedHistory : sortedHistory.slice(0, 2);
   const hasMoreEntries = sortedHistory.length > 2;
 
   const headerName = defaultUserDisplayName ?? sortedHistory[0]?.user_display_name ?? sortedHistory[0]?.agency_name ?? "Unknown";
-  const headerStatus = status ?? (sortedHistory[0]?.action ? resolveTimelineLabel(sortedHistory[0], labelScope) : "");
+  const headerStatus = resolveTimelineHeaderStatus(status);
   const eventCount = sortedHistory.length;
 
   return (

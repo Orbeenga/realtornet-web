@@ -163,6 +163,26 @@ assert(
   "marker-carrying appeals leave the Rejected card; human rows stay",
 );
 
+// 9. Evidence admission (Settlement Invariant): an approved-only
+//    agency joins the Rejected tab only through the admit set (its
+//    rejected audit keeps the card anchored after one-step
+//    acceptance); unadmitted approved rows stay out.
+const evidenceGroups = groupMyJoinRequestCycles(
+  [
+    seekerRequest({ join_request_id: 72, agency_id: 4, agency_name: "Delta", status: "approved" }),
+    seekerRequest({ join_request_id: 73, agency_id: 5, agency_name: "Epsilon", status: "approved" }),
+  ],
+  "rejected",
+  new Set([4]),
+);
+assert(
+  evidenceGroups.length === 1 &&
+    evidenceGroups[0]?.agencyId === 4 &&
+    evidenceGroups[0]?.requests.length === 1 &&
+    evidenceGroups[0]?.approvedRequests.length === 1,
+  "admit set anchors evidence agencies with their approved row; others stay out",
+);
+
 if (failures > 0) {
   console.error(`\n${failures} assertion(s) failed`);
   process.exit(1);

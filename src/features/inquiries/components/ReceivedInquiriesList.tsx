@@ -11,6 +11,7 @@ import {
 } from "@/features/inquiries/hooks";
 import type { InquiryDirectoryItem } from "@/features/inquiries/hooks/useInquiryDirectory";
 import { ReplyThread } from "@/features/inquiries/components/ReplyThread";
+import { formatMembershipDateTime } from "@/features/agencies/components/membershipHistory";
 
 interface ReceivedInquiriesListProps {
   source: Exclude<InquiryDirectorySource, "sent">;
@@ -18,13 +19,6 @@ interface ReceivedInquiriesListProps {
   emptyTitle: string;
   emptyDescription: string;
   showStatusActions?: boolean;
-}
-
-function formatDate(value: string) {
-  return new Intl.DateTimeFormat("en-NG", {
-    dateStyle: "medium",
-    timeStyle: "short",
-  }).format(new Date(value));
 }
 
 function statusVariantClasses(status: string) {
@@ -137,7 +131,7 @@ function ReceivedInquiryCard({
                   {formatReceivedInquiryStatus(inquiry.inquiry_status)}
                 </span>
                 <span className="text-sm text-gray-500 dark:text-gray-400">
-                  Received {formatDate(inquiry.created_at)}
+                  Received {formatMembershipDateTime(inquiry.created_at)}
                 </span>
               </div>
               <div className="grid gap-1 text-sm text-gray-600 dark:text-gray-300">

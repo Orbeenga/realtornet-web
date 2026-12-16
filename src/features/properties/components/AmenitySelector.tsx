@@ -5,6 +5,7 @@ import { Skeleton } from "@/components";
 import { PairAmbientText } from "@/features/agencies/components/MembershipHistoryList";
 import { ApiError } from "@/lib/api/client";
 import { notify } from "@/lib/toast";
+import { AMENITIES_UPDATE_FAILED_TOAST } from "@/lib/toast-vocabulary";
 import { cn } from "@/lib/utils";
 import {
   useAmenityCategories,
@@ -97,7 +98,7 @@ export function AmenitySelector({ propertyId }: AmenitySelectorProps) {
         return;
       }
 
-      notify.error("Could not update amenities");
+      notify.error(AMENITIES_UPDATE_FAILED_TOAST);
     }
   };
 

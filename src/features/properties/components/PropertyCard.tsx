@@ -19,6 +19,11 @@ import { formatPrice } from "@/features/properties/lib/formatPrice";
 import { formatUnitMeta } from "@/features/properties/lib/formatUnitMeta";
 import { resolveListingDisplayName } from "@/lib/listing-display";
 import { notify } from "@/lib/toast";
+import {
+  LISTING_SAVED_TOAST,
+  LISTING_UNSAVED_TOAST,
+  SAVED_LISTINGS_UPDATE_FAILED_TOAST,
+} from "@/lib/toast-vocabulary";
 import { cn } from "@/lib/utils";
 
 interface PropertyCardProps {
@@ -80,9 +85,9 @@ export const PropertyCard = memo(function PropertyCard({
         propertyId: property.property_id,
         isFavorited,
       });
-      notify.success(isFavorited ? "Removed from saved listings" : "Listing saved");
+      notify.success(isFavorited ? LISTING_UNSAVED_TOAST : LISTING_SAVED_TOAST);
     } catch {
-      notify.error("Could not update saved listings");
+      notify.error(SAVED_LISTINGS_UPDATE_FAILED_TOAST);
     }
   };
 

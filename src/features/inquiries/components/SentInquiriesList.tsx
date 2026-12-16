@@ -6,13 +6,7 @@ import { useAuth } from "@/features/auth/AuthContext";
 import { Button, EmptyState, ErrorState, Skeleton } from "@/components";
 import { useInquiryDirectory } from "@/features/inquiries/hooks";
 import { ReplyThread } from "@/features/inquiries/components/ReplyThread";
-
-function formatDate(value: string) {
-  return new Intl.DateTimeFormat("en-NG", {
-    dateStyle: "medium",
-    timeStyle: "short",
-  }).format(new Date(value));
-}
+import { formatMembershipDateTime } from "@/features/agencies/components/membershipHistory";
 
 function InquiryListSkeleton() {
   return (
@@ -118,7 +112,7 @@ export function SentInquiriesList() {
 
               <div className="flex items-center gap-3">
                 <div className="text-sm text-gray-500 dark:text-gray-400">
-                  {formatDate(inquiry.created_at)}
+                  {formatMembershipDateTime(inquiry.created_at)}
                 </div>
                 <Button
                   type="button"

@@ -34,6 +34,11 @@ import {
 import { isVerifiedModerationStatus } from "@/features/properties/lib/moderation";
 import { ApiError } from "@/lib/api/client";
 import { notify } from "@/lib/toast";
+import {
+  LISTING_SAVED_TOAST,
+  LISTING_UNSAVED_TOAST,
+  SAVED_LISTINGS_UPDATE_FAILED_TOAST,
+} from "@/lib/toast-vocabulary";
 
 interface PropertyDetailClientProps {
   id: string;
@@ -159,11 +164,9 @@ export function PropertyDetailClient({ id }: PropertyDetailClientProps) {
         propertyId: property.property_id,
         isFavorited,
       });
-      notify.success(
-        isFavorited ? "Removed from saved listings" : "Listing saved",
-      );
+      notify.success(isFavorited ? LISTING_UNSAVED_TOAST : LISTING_SAVED_TOAST);
     } catch {
-      notify.error("Could not update saved listings");
+      notify.error(SAVED_LISTINGS_UPDATE_FAILED_TOAST);
     }
   };
 

@@ -6,6 +6,11 @@ import { useAuth } from "@/features/auth/AuthContext";
 import { Button } from "@/components/Button";
 import { Input } from "@/components/Input";
 import { notify } from "@/lib/toast";
+import {
+  FILTERS_REQUIRED_TOAST,
+  SEARCH_SAVED_TOAST,
+  SEARCH_SAVE_FAILED_TOAST,
+} from "@/lib/toast-vocabulary";
 import { ApiError } from "@/lib/api/client";
 import { useCreateSavedSearch } from "@/features/properties/hooks";
 import { getSavableSearchParams } from "@/features/properties/lib/savedSearchParams";
@@ -40,7 +45,7 @@ export function PropertyFiltersSavedSearch({
 
   const handleSaveSearch = async () => {
     if (!hasSavableFilters) {
-      notify.error("Apply at least one filter before saving a search");
+      notify.error(FILTERS_REQUIRED_TOAST);
       return;
     }
 
@@ -51,14 +56,14 @@ export function PropertyFiltersSavedSearch({
       });
       setSearchName("");
       setShowSaveForm(false);
-      notify.success("Search saved");
+      notify.success(SEARCH_SAVED_TOAST);
     } catch (error) {
       if (error instanceof ApiError && typeof error.detail === "string") {
         notify.error(error.detail);
         return;
       }
 
-      notify.error("Could not save search");
+      notify.error(SEARCH_SAVE_FAILED_TOAST);
     }
   };
 

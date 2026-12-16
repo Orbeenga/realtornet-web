@@ -32,7 +32,21 @@ import {
   moderationStatusLabel,
 } from "@/features/properties/lib/moderation";
 import { notify } from "@/lib/toast";
+import {
+  LISTING_PERMANENTLY_REJECTED_TOAST,
+  LISTING_PERMANENT_REJECT_FAILED_TOAST,
+  LISTING_PUBLISHED_TOAST,
+  LISTING_REINSTATED_TOAST,
+  LISTING_REINSTATE_FAILED_TOAST,
+  LISTING_REJECTED_TO_AGENT_TOAST,
+  LISTING_REVOKED_TOAST,
+  LISTING_REVOKE_FAILED_TOAST,
+  LISTING_VERIFY_FAILED_TOAST,
+  REJECT_LISTING_FAILED_TOAST,
+  resolveReasonRequiredToast,
+} from "@/lib/toast-vocabulary";
 import type { ListingEventResponse, ModerationStatus, Property } from "@/types";
+import { formatMembershipDateTime } from "@/features/agencies/components/membershipHistory";
 
 type ModerationTab = ModerationStatus | "all";
 
@@ -49,10 +63,7 @@ function formatDateTime(value?: string | null) {
     return "Not recorded";
   }
 
-  return new Intl.DateTimeFormat("en-NG", {
-    dateStyle: "medium",
-    timeStyle: "short",
-  }).format(new Date(value));
+  return formatMembershipDateTime(value);
 }
 
 function formatPrice(price: string, currency: string | null) {
@@ -400,7 +411,7 @@ export function AdminPropertiesClient() {
     const reason = reasons[propertyId]?.trim();
 
     if (!reason) {
-      notify.error(`Enter a reason before ${action} this listing.`);
+      notify.error(resolveReasonRequiredToast(action, "this listing"));
       return null;
     }
 
@@ -410,11 +421,11 @@ export function AdminPropertiesClient() {
   const handleVerify = async (propertyId: number) => {
     try {
       await adminApproveProperty.mutateAsync(propertyId);
-      notify.success("Listing approved and published.");
+      notify.success(LISTING_PUBLISHED_TOAST);
       setActiveTab(MODERATION_STATUS.live);
       clearReason(propertyId);
     } catch {
-      notify.error("Could not verify listing.");
+      notify.error(LISTING_VERIFY_FAILED_TOAST);
     }
   };
 
@@ -430,11 +441,11 @@ export function AdminPropertiesClient() {
         propertyId,
         reason,
       });
-      notify.success("Listing rejected and returned to agent.");
+      notify.success(LISTING_REJECTED_TO_AGENT_TOAST);
       setActiveTab(MODERATION_STATUS.adminRejected);
       clearReason(propertyId);
     } catch {
-      notify.error("Could not reject listing.");
+      notify.error(REJECT_LISTING_FAILED_TOAST);
     }
   };
 
@@ -450,22 +461,22 @@ export function AdminPropertiesClient() {
         propertyId,
         reason,
       });
-      notify.success("Listing revoked.");
+      notify.success(LISTING_REVOKED_TOAST);
       setActiveTab(MODERATION_STATUS.revoked);
       clearReason(propertyId);
     } catch {
-      notify.error("Could not revoke listing.");
+      notify.error(LISTING_REVOKE_FAILED_TOAST);
     }
   };
 
   const handleReinstate = async (propertyId: number) => {
     try {
       await reinstateProperty.mutateAsync(propertyId);
-      notify.success("Listing reinstated to admin review.");
+      notify.success(LISTING_REINSTATED_TOAST);
       setActiveTab(MODERATION_STATUS.adminReview);
       clearReason(propertyId);
     } catch {
-      notify.error("Could not reinstate listing.");
+      notify.error(LISTING_REINSTATE_FAILED_TOAST);
     }
   };
 
@@ -473,16 +484,16 @@ export function AdminPropertiesClient() {
     if (!rejectPermanentDialog) return;
     const reason = rejectPermanentReason.trim();
     if (!reason) {
-      notify.error("Enter a reason before permanently rejecting this listing.");
+      notify.error(resolveReasonRequiredToast("permanently rejecting", "this listing"));
       return;
     }
     try {
       await rejectPermanent.mutateAsync({ propertyId: rejectPermanentDialog.property_id, reason });
-      notify.success("Listing permanently rejected.");
+      notify.success(LISTING_PERMANENTLY_REJECTED_TOAST);
       setRejectPermanentDialog(null);
       setRejectPermanentReason("");
     } catch {
-      notify.error("Could not permanently reject listing.");
+      notify.error(LISTING_PERMANENT_REJECT_FAILED_TOAST);
     }
   };
 

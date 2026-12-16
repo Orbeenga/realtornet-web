@@ -9,6 +9,14 @@ import { useAuth } from "@/features/auth/AuthContext";
 import { normalizeAppRole } from "@/features/auth/navigation";
 import { ApiError } from "@/lib/api/client";
 import { notify } from "@/lib/toast";
+import {
+  REVIEW_DELETE_FAILED_TOAST,
+  REVIEW_DELETED_TOAST,
+  REVIEW_SUBMIT_FAILED_TOAST,
+  REVIEW_SUBMITTED_TOAST,
+  REVIEW_UPDATE_FAILED_TOAST,
+  REVIEW_UPDATED_TOAST,
+} from "@/lib/toast-vocabulary";
 import type { AgentReviewResponse, PropertyReviewResponse, ReviewUpdate } from "@/types";
 import {
   useAgentReviews,
@@ -20,6 +28,7 @@ import {
   useUpdateAgentReview,
   useUpdatePropertyReview,
 } from "./hooks";
+import { formatMembershipDate } from "@/features/agencies/components/membershipHistory";
 
 const reviewSchema = z.object({
   rating: z.coerce.number().min(1, "Choose a rating from 1 to 5").max(5, "Choose a rating from 1 to 5"),
@@ -34,12 +43,6 @@ type ReviewRecord = PropertyReviewResponse | AgentReviewResponse;
 interface ReviewSectionProps {
   target: ReviewTarget;
   targetId: number;
-}
-
-function formatDate(value: string) {
-  return new Intl.DateTimeFormat("en-NG", {
-    dateStyle: "medium",
-  }).format(new Date(value));
 }
 
 function getErrorMessage(error: unknown, fallback: string) {
@@ -154,9 +157,9 @@ export function ReviewSection({ target, targetId }: ReviewSectionProps) {
           comment: values.comment?.trim() || null,
         });
       }
-      notify.success("Review submitted");
+      notify.success(REVIEW_SUBMITTED_TOAST);
     } catch (error) {
-      notify.error(getErrorMessage(error, "Could not submit review"));
+      notify.error(getErrorMessage(error, REVIEW_SUBMIT_FAILED_TOAST));
     }
   };
 
@@ -173,9 +176,9 @@ export function ReviewSection({ target, targetId }: ReviewSectionProps) {
         await updateAgentReview.mutateAsync({ reviewId, payload });
       }
       setEditingReviewId(null);
-      notify.success("Review updated");
+      notify.success(REVIEW_UPDATED_TOAST);
     } catch (error) {
-      notify.error(getErrorMessage(error, "Could not update review"));
+      notify.error(getErrorMessage(error, REVIEW_UPDATE_FAILED_TOAST));
     }
   };
 
@@ -190,9 +193,9 @@ export function ReviewSection({ target, targetId }: ReviewSectionProps) {
       } else {
         await deleteAgentReview.mutateAsync(reviewId);
       }
-      notify.success("Review deleted");
+      notify.success(REVIEW_DELETED_TOAST);
     } catch (error) {
-      notify.error(getErrorMessage(error, "Could not delete review"));
+      notify.error(getErrorMessage(error, REVIEW_DELETE_FAILED_TOAST));
     }
   };
 
@@ -236,7 +239,7 @@ export function ReviewSection({ target, targetId }: ReviewSectionProps) {
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <Badge>{review.rating} / 5</Badge>
                   <p className="text-xs text-gray-500 dark:text-gray-400">
-                    {formatDate(review.created_at)}
+                    {formatMembershipDate(review.created_at)}
                   </p>
                 </div>
                 {editingReviewId === review.review_id ? (

@@ -3,6 +3,18 @@
 import { useRef, useState } from "react";
 import { ApiError } from "@/lib/api/client";
 import { notify } from "@/lib/toast";
+import {
+  IMAGES_UPLOADED_TOAST,
+  IMAGE_DELETE_FAILED_TOAST,
+  IMAGE_DELETED_TOAST,
+  IMAGE_FILES_REQUIRED_TOAST,
+  IMAGE_ORDER_UPDATED_TOAST,
+  IMAGE_REORDER_FAILED_TOAST,
+  IMAGE_UPLOADED_TOAST,
+  IMAGE_UPLOAD_FAILED_TOAST,
+  PRIMARY_IMAGE_FAILED_TOAST,
+  PRIMARY_IMAGE_UPDATED_TOAST,
+} from "@/lib/toast-vocabulary";
 import { Button, Card, CardBody, CardHeader, FormError } from "@/components";
 import { ConfirmDestructiveDialog } from "@/components/ui/ConfirmDestructiveDialog";
 import { useGatedAction } from "@/hooks/useGatedAction";
@@ -41,7 +53,7 @@ export function PropertyImageManager({
       return;
     }
 
-    notify.error("Could not upload image");
+    notify.error(IMAGE_UPLOAD_FAILED_TOAST);
   };
 
   const handleFiles = async (files: FileList | null) => {
@@ -54,7 +66,7 @@ export function PropertyImageManager({
     );
 
     if (imageFiles.length === 0) {
-      notify.error("Select valid image files to upload");
+      notify.error(IMAGE_FILES_REQUIRED_TOAST);
       return;
     }
 
@@ -67,9 +79,7 @@ export function PropertyImageManager({
           }),
         ),
       );
-      notify.success(
-        imageFiles.length === 1 ? "Image uploaded" : "Images uploaded",
-      );
+      notify.success(imageFiles.length === 1 ? IMAGE_UPLOADED_TOAST : IMAGES_UPLOADED_TOAST);
     } catch (error) {
       handleUploadError(error);
     }
@@ -81,8 +91,8 @@ export function PropertyImageManager({
     buildContext: () => emptyGate1Context(),
     invoke: (imageId) => deleteMutation.mutateAsync(imageId),
     title: "Delete image",
-    successToast: "Image deleted",
-    errorFallback: "Could not delete image",
+    successToast: IMAGE_DELETED_TOAST,
+    errorFallback: IMAGE_DELETE_FAILED_TOAST,
   });
 
   const handleDelete = (imageId: number) => {
@@ -92,14 +102,14 @@ export function PropertyImageManager({
   const handleSetPrimary = async (imageId: number) => {
     try {
       await setPrimaryMutation.mutateAsync(imageId);
-      notify.success("Primary image updated");
+      notify.success(PRIMARY_IMAGE_UPDATED_TOAST);
     } catch (error) {
       if (error instanceof ApiError && typeof error.detail === "string") {
         notify.error(error.detail);
         return;
       }
 
-      notify.error("Could not set primary image");
+      notify.error(PRIMARY_IMAGE_FAILED_TOAST);
     }
   };
 
@@ -124,12 +134,12 @@ export function PropertyImageManager({
 
     try {
       await reorderMutation.mutateAsync(reorderedIds);
-      notify.success("Image order updated");
+      notify.success(IMAGE_ORDER_UPDATED_TOAST);
     } catch (error) {
       if (error instanceof ApiError && typeof error.detail === "string") {
         notify.error(error.detail);
       } else {
-        notify.error("Could not reorder images");
+        notify.error(IMAGE_REORDER_FAILED_TOAST);
       }
     } finally {
       setDraggingId(null);

@@ -72,14 +72,20 @@ import {
   LEGACY_UNKNOWN_QUALIFIER,
   legacyUnknownRequestEvent,
   qualifierFor,
+  queueRowOrigin,
   requestEventFor,
   resolveLiveStanding,
+  resolveJoinApproveToast,
+  resolveReactivationOfferedToast,
+  resolveReviewDecisionToast,
+  type RequestOrigin,
 } from "@/lib/request-qualifier-vocabulary";
 import {
   annotateCloseWording,
   annotateReactivationAcceptedJoins,
   countDistinctEntities,
   dedupeReapplyTwins,
+  formatMembershipDate,
   getApprovedDownstreamEvents,
   getApprovedRequestCycleHistory,
   getInvitationDecisionResults,
@@ -88,6 +94,7 @@ import {
   getMembershipHistoryByAction,
   getPairStandingDownstreamEvents,
   getRejectedAppealHistory,
+  getRejectedDecisionHistory,
   getRevokedMembershipHistory,
   groupAgencyInvitationCycles,
   groupAgencyRequestCycles,
@@ -154,6 +161,10 @@ type ReviewDecisionSeed = {
   requesterName: string;
   kind: string;
   userId: number;
+  // Toast inputs, resolved at attempt time (never at toast time — the
+  // post-decision refetch would already have moved standing/rows).
+  origin: RequestOrigin | null;
+  hadMembership: boolean;
 };
 
 /* Registry seed for roster lifecycle decisions. agentName feeds dialog copy
@@ -194,16 +205,8 @@ const AGENCY_SUB_TABS = {
 } as const;
 type AgencySubTab<T extends keyof typeof AGENCY_SUB_TABS> = (typeof AGENCY_SUB_TABS)[T][number];
 
-function formatDate(value: string) {
-  return new Intl.DateTimeFormat("en", {
-    month: "short",
-    day: "numeric",
-    year: "numeric",
-  }).format(new Date(value));
-}
-
 function formatOptionalDate(value?: string | null) {
-  return value ? formatDate(value) : "Not recorded";
+  return value ? formatMembershipDate(value) : "Not recorded";
 }
 
 function formatMembershipStatus(status: string) {
@@ -334,7 +337,7 @@ export function reviewQueueNarrativeEvent(row: AgencyReviewRequestResponse): str
    the legacy Requested line only where no event exists (null event rows
    are legacy-only, since conforming rows always resolve). */
 export function reviewQueueEventLine(row: AgencyReviewRequestResponse): string {
-  const when = formatDate(queueRowActionableAt(row));
+  const when = formatMembershipDate(queueRowActionableAt(row));
   if (!isQueueActionableRequest(row)) {
     return `${row.status === "accepted" ? "Accepted" : "Rejected"} ${when}`;
   }
@@ -406,7 +409,9 @@ export function groupAgencyReviewRequests(
     .map((group) => ({
       ...group,
       requests: [...group.requests].sort(
-        (first, second) => new Date(first.created_at).getTime() - new Date(second.created_at).getTime(),
+        (first, second) =>
+          new Date(first.created_at).getTime() - new Date(second.created_at).getTime() ||
+          (first.join_request_id ?? 0) - (second.join_request_id ?? 0),
       ),
     }))
     .sort((first, second) => first.requesterName.localeCompare(second.requesterName));
@@ -551,6 +556,21 @@ export function AgencyMembersClient() {
   const approvedHistoryByRequestId = new Map(
     approvedRequests.map((request, index) => [request.join_request_id, approvedHistoryQueries[index]?.data ?? []] as const),
   );
+  // Settlement Invariant: evidence-anchored Rejected users — approved-
+  // settled origins whose feed carries a rejected audit keep their
+  // Rejected card. Reuses the Approved tab's per-user feeds (same
+  // React Query keys, no new fan-out).
+  const approvedHistoryByUserId = new Map();
+  approvedRequests.forEach((request, index) => {
+    if (!approvedHistoryByUserId.has(request.user_id)) {
+      approvedHistoryByUserId.set(request.user_id, approvedHistoryQueries[index]?.data ?? []);
+    }
+  });
+  const rejectedEvidenceUserIds = [...approvedHistoryByUserId.entries()]
+    .filter(([, feed]) =>
+      getRejectedDecisionHistory(feed, {}).some((entry) => entry.action === "rejected"),
+    )
+    .map(([userId]) => userId);
 
   // U-028 + DEF-U-AGENCY-HISTORY-TAB-001 fix: the Revoked tab's card list uses
   // a HISTORICAL-FACT predicate (has ever had a revoked audit event), not a
@@ -639,9 +659,14 @@ export function AgencyMembersClient() {
     rejectedHistoryUserIds,
     Boolean(agencyId) && rejectedHistoryUserIds.length > 0,
   );
-  const rejectedHistoryByUserId = new Map(
-    rejectedHistoryUserIds.map((userId, index) => [userId, rejectedHistoryQueries[index]?.data ?? []] as const),
-  );
+  const rejectedHistoryByUserId = new Map([
+    ...rejectedEvidenceUserIds.map(
+      (userId) => [userId, approvedHistoryByUserId.get(userId) ?? []] as const,
+    ),
+    ...rejectedHistoryUserIds.map(
+      (userId, index) => [userId, rejectedHistoryQueries[index]?.data ?? []] as const,
+    ),
+  ]);
   // Rejected/Cancelled downstream: per-user member history for cancelled
   // users (rejected users reuse the batch above), so winning downstream
   // events ride both cards. Same batch shape throughout this file.
@@ -791,7 +816,10 @@ export function AgencyMembersClient() {
   const ambientPendingJoinApproved =
     agentsQuery.isLoading || invitationsQuery.isLoading || approvedHistoryQueries.some((query) => query.isLoading);
   const ambientPendingJoinRejected =
-    agentsQuery.isLoading || invitationsQuery.isLoading || rejectedHistoryQueries.some((query) => query.isLoading);
+    agentsQuery.isLoading ||
+    invitationsQuery.isLoading ||
+    rejectedHistoryQueries.some((query) => query.isLoading) ||
+    approvedHistoryQueries.some((query) => query.isLoading);
   const ambientPendingJoinExpired =
     agentsQuery.isLoading || invitationsQuery.isLoading || expiredJoinHistoryQueries.some((query) => query.isLoading);
   const ambientPendingJoinCancelled =
@@ -856,7 +884,15 @@ export function AgencyMembersClient() {
         sourceType: seed.sourceType,
       }),
     title: "Accept review request",
-    successToast: "Review request accepted. The agent role has been reinstated if needed.",
+    successToast: (seed) =>
+      resolveReviewDecisionToast({
+        origin: seed.origin,
+        decision: "accepted",
+        decider: "agency",
+        person: seed.requesterName,
+        agency: invitations.find((i) => i.agency_name)?.agency_name ?? "your agency",
+        hadMembership: seed.hadMembership,
+      }),
     errorFallback: "Could not update review request.",
   });
   const declineReviewGate = useGatedAction<ReviewDecisionSeed>("decline_review", {
@@ -868,7 +904,15 @@ export function AgencyMembersClient() {
         sourceType: seed.sourceType,
       }),
     title: "Decline review request",
-    successToast: "Review request rejected. The requester has been notified.",
+    successToast: (seed) =>
+      resolveReviewDecisionToast({
+        origin: seed.origin,
+        decision: "declined",
+        decider: "agency",
+        person: seed.requesterName,
+        agency: invitations.find((i) => i.agency_name)?.agency_name ?? "your agency",
+        hadMembership: seed.hadMembership,
+      }),
     errorFallback: "Could not update review request.",
   });
   /* U-033 contract guard (not a gate): the queue discriminator must be echoed
@@ -884,6 +928,7 @@ export function AgencyMembersClient() {
       join_request_id?: number | null;
       reapplied_from_request_id?: number | null;
       reactivation_requested_by?: number | null;
+      prior_membership_status?: string | null;
       user_id: number;
     },
     requesterName: string,
@@ -898,6 +943,8 @@ export function AgencyMembersClient() {
       requesterName,
       kind: declineRequestKind(request),
       userId: request.user_id,
+      origin: queueRowOrigin(request),
+      hadMembership: agents.some((a) => a.user_id === request.user_id),
     };
     if (action === "accept") acceptReviewGate.attempt(seed);
     else declineReviewGate.attempt(seed);
@@ -921,7 +968,11 @@ export function AgencyMembersClient() {
     invoke: (requestId, values) =>
       approveJoinRequest.mutateAsync({ requestId, note: values.note }),
     title: "Approve join request",
-    successToast: "Join request approved. The applicant can see the decision in My Agencies.",
+    successToast: (requestId) =>
+      resolveJoinApproveToast({
+        person: joinRequests.find((r) => r.join_request_id === requestId)?.seeker_name ?? "the applicant",
+        agency: invitations.find((i) => i.agency_name)?.agency_name ?? "your agency",
+      }),
     errorFallback: "Could not approve join request",
   });
   const rejectGate = useGatedAction<number>("reject_join", {
@@ -1016,7 +1067,7 @@ export function AgencyMembersClient() {
     buildContext: () => emptyGate1Context(user?.user_id ?? null),
     invoke: (invitationId) => reactivateInvitation.mutateAsync(invitationId),
     title: "Reactivate invitation",
-    successToast: "Reactivation offered. Awaiting invitee response.",
+    successToast: resolveReactivationOfferedToast("invitation"),
     errorFallback: "Could not reactivate invitation.",
   });
 
@@ -1031,7 +1082,7 @@ export function AgencyMembersClient() {
     successToast: (_membershipId, result) =>
       (result as MemberNudgeResponse | undefined)?.nudged === false
         ? "Nudge budget already spent for this episode."
-        : "Nudge sent.",
+        : "Nudge sent",
     errorFallback: "Could not send nudge.",
   });
 
@@ -1057,7 +1108,7 @@ export function AgencyMembersClient() {
     invoke: (requestId) =>
       requestJoinRequestReactivation.mutateAsync({ requestId }),
     title: "Reactivate application",
-    successToast: "Reactivation offered. Applicant will be notified.",
+    successToast: resolveReactivationOfferedToast("application"),
     errorFallback: "Could not offer reactivation.",
   });
 
@@ -1167,9 +1218,11 @@ export function AgencyMembersClient() {
   // standings would otherwise read the generic "the agency". Falls back
   // to undefined (resolver default) when no invitation row carries it.
   const dashboardAgencyName = invitations.find((i) => i.agency_name)?.agency_name;
-  // Pending join rows for this surface (reactivation-accepted and reapplied
-  // rows route to Review Requests instead). Shared by the broad badge, the
-  // Pending sub-tab counter, and its body — one predicate, one set.
+  // Pending join rows for this surface (reapplied rows route to Review
+  // Requests instead; reactivation-accepted rows settle to approved at
+  // accept, so the accepted_at arm below is dead-but-harmless). Shared
+  // by the broad badge, the Pending sub-tab counter, and its body —
+  // one predicate, one set.
   const pendingJoinRows = joinRequests.filter(r => r.status === "pending" && !(r.reactivation_accepted_at || r.reapplied_from_request_id));
   // Membership history tab: PER-MEMBER cursor pagination (lead decision — not
   // per-tab). Grouped by user_id; every member block is always visible and each
@@ -1241,7 +1294,11 @@ export function AgencyMembersClient() {
   const cancelledCycleGroups = groupAgencyRequestCycles(joinRequests, "cancelled");
   // Rejected sub-tab entity groups (grouped by user_id) — one cumulative card
   // per applicant, mirroring the Cancelled tab (U-028/U-009).
-  const rejectedCycleGroups = groupAgencyRequestCycles(joinRequests, "rejected");
+  const rejectedCycleGroups = groupAgencyRequestCycles(
+    joinRequests,
+    "rejected",
+    new Set(rejectedEvidenceUserIds),
+  );
   const approvedCycleGroups = groupAgencyRequestCycles(joinRequests, "approved");
   // Expired sub-tab entity groups (grouped by user_id) — one cumulative card
   // per applicant, mirroring the Cancelled tab (answer 4: grouping global).
@@ -1375,7 +1432,7 @@ export function AgencyMembersClient() {
                               <Badge variant="outline">Invited</Badge>
                             ) : null}
                             <p className="text-sm text-gray-500 dark:text-gray-400">
-                              Submitted {formatDate(request.created_at)}
+                              Submitted {formatMembershipDate(request.created_at)}
                             </p>
                             {request.prior_invitation ? (
                               <p className="text-sm text-gray-500 dark:text-gray-400">
@@ -1535,6 +1592,12 @@ export function AgencyMembersClient() {
                         { user_id: group.userId },
                         groupHasLiveAppeal,
                       );
+                      // Settlement Invariant: the card's own rejection +
+                      // approval rows (audit-sourced, never synthesized).
+                      const decisionRows = getRejectedDecisionHistory(
+                        rejectedHistoryByUserId.get(group.userId) ?? [],
+                        { agency_id: agencyId, user_id: group.userId },
+                      );
                       const downstream = getJoinPostAnchorDownstreamEvents(
                         rejectedHistoryByUserId.get(group.userId) ?? [],
                         {
@@ -1557,7 +1620,7 @@ export function AgencyMembersClient() {
                           qualifiers={member?.qualifiers}
                           verified={group.requests[0]?.is_verified}
                           applicationStatus="rejected"
-                          eventCount={cumulative.entries.length + appealRows.length}
+                          eventCount={cumulative.entries.length + appealRows.length + decisionRows.length}
                           href={resolvePersonProfileHref(member?.profileId)}
                         />
                         {(() => {
@@ -1602,7 +1665,7 @@ export function AgencyMembersClient() {
                         <div className="mt-3 space-y-2">
                           <MembershipTimeline
                             tier="rich"
-                            history={[...cumulative.entries, ...appealRows]}
+                            history={[...cumulative.entries, ...appealRows, ...decisionRows]}
                             showHeader={false}
                             labelScope="application"
                             pendingReconsiderationNotice={{
@@ -2381,7 +2444,7 @@ export function AgencyMembersClient() {
                       <TimelineHeader entity="person" name={member?.displayName ?? group.inviteeName} email={member?.email ?? group.inviteeEmail ?? undefined} qualifiers={resolveInviteeHeaderQualifiers(historyMemberById, group.userId)} href={resolvePersonProfileHref(member?.profileId)} />
                       {group.invitations.map((invitation) => (
                         <div key={invitation.invitation_id} className="mt-3 space-y-2">
-                          <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">Sent {formatDate(invitation.created_at)}</p>
+                          <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">Sent {formatMembershipDate(invitation.created_at)}</p>
                           {(() => {
                             const ambient = resolvePairAmbient({
                               kind: "invitation-pending",
@@ -2891,7 +2954,7 @@ export function AgencyMembersClient() {
                           eventCount={suspendedEvents.length > 0 ? suspendedEvents.length : undefined}
                           href={resolvePersonProfileHref(agent.profile_id)}
                           qualifiers={[
-                            ...(agent.status_decided_at ? [`Suspended ${formatDate(agent.status_decided_at)}`] : []),
+                            ...(agent.status_decided_at ? [`Suspended ${formatMembershipDate(agent.status_decided_at)}`] : []),
                             ...(agent.status_reason ? [`Reason: ${agent.status_reason}`] : []),
                             `${agent.listing_count} active listing${agent.listing_count !== 1 ? "s" : ""}.`,
                           ]}
@@ -2977,7 +3040,7 @@ export function AgencyMembersClient() {
                           eventCount={leftEvents.length > 0 ? leftEvents.length : undefined}
                           href={resolvePersonProfileHref(agent.profile_id)}
                           qualifiers={[
-                            ...(agent.status_decided_at ? [`Left ${formatDate(agent.status_decided_at)}`] : []),
+                            ...(agent.status_decided_at ? [`Left ${formatMembershipDate(agent.status_decided_at)}`] : []),
                             ...(agent.status_reason ? [`Reason: ${agent.status_reason}`] : []),
                             `${agent.listing_count} active listing${agent.listing_count !== 1 ? "s" : ""}.`,
                           ]}
@@ -3142,7 +3205,7 @@ export function AgencyMembersClient() {
                           eventCount={blockedEvents.length > 0 ? blockedEvents.length : undefined}
                           href={resolvePersonProfileHref(agent.profile_id)}
                           qualifiers={[
-                            ...(agent.status_decided_at ? [`Blocked ${formatDate(agent.status_decided_at)}`] : []),
+                            ...(agent.status_decided_at ? [`Blocked ${formatMembershipDate(agent.status_decided_at)}`] : []),
                             ...(agent.status_reason ? [`Reason: ${agent.status_reason}`] : []),
                           ]}
                         />

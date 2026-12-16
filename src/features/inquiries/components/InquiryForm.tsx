@@ -10,6 +10,7 @@ import { useSubmitInquiry } from "@/features/inquiries/hooks";
 import { Button, FormError } from "@/components";
 import { PairAmbientText } from "@/features/agencies/components/MembershipHistoryList";
 import { notify } from "@/lib/toast";
+import { INQUIRY_SENT_TOAST } from "@/lib/toast-vocabulary";
 import { ApiError } from "@/lib/api/client";
 
 const inquirySchema = z.object({
@@ -47,7 +48,7 @@ export function InquiryForm({ propertyId }: InquiryFormProps) {
         message: values.message,
       });
       reset();
-      notify.success("Your inquiry has been sent. The agent will be in touch.");
+      notify.success(INQUIRY_SENT_TOAST);
     } catch (error) {
       if (error instanceof ApiError) {
         const messageError = error.fieldErrors?.message?.[0];

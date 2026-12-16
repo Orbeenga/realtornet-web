@@ -1584,26 +1584,6 @@ export interface paths {
         patch: operations["reject_agency_join_request_api_v1_agencies__agency_id__join_requests__request_id__reject__patch"];
         trace?: never;
     };
-    "/api/v1/agencies/{agency_id}/join-requests/{request_id}/reconsider/": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        /**
-         * Reconsider Agency Join Request
-         * @description Reconsider a rejected join request by resetting it to pending.
-         */
-        patch: operations["reconsider_agency_join_request_api_v1_agencies__agency_id__join_requests__request_id__reconsider__patch"];
-        trace?: never;
-    };
     "/api/v1/agencies/{agency_id}/join-requests/{request_id}/request-reactivation/": {
         parameters: {
             query?: never;
@@ -3782,8 +3762,11 @@ export interface paths {
          * Accept Join Request Reactivation
          * @description Applicant accepts reactivation of their expired join request.
          *
-         *     Transitions back to `pending` with a fresh `expires_at`. Writes
-         *     `reactivation_accepted_at` and an audit row. Notifies agency owner.
+         *     Path-1 settlement (Settlement Invariant): membership at once via the
+         *     canonical approve path - never a pending round-trip. Writes
+         *     `reactivation_accepted_at`, the reactivated audit (composer shape kept
+         *     byte-identical for frontend exact-match), and the joined audit. Emails
+         *     the new member; notifies the agency owner.
          */
         patch: operations["accept_join_request_reactivation_api_v1_join_requests__request_id__accept_reactivation__patch"];
         trace?: never;
@@ -10615,38 +10598,6 @@ export interface operations {
                 "application/json": components["schemas"]["AgencyJoinRequestRejectRequest"];
             };
         };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["AgencyJoinRequestResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    reconsider_agency_join_request_api_v1_agencies__agency_id__join_requests__request_id__reconsider__patch: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                agency_id: number;
-                request_id: number;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
         responses: {
             /** @description Successful Response */
             200: {

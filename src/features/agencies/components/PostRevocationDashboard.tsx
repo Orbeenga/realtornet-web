@@ -17,6 +17,11 @@ import {
   getLatestRevocation,
 } from "@/features/agencies/components/membershipHistory";
 import { PairAmbientText } from "@/features/agencies/components/MembershipHistoryList";
+import { REQUEST_SUBMITTED_TOAST } from "@/lib/request-qualifier-vocabulary";
+import {
+  REVIEW_REQUEST_CONFLICT_TOAST,
+  SUBMIT_REVIEW_REQUEST_FAILED_TOAST,
+} from "@/lib/toast-vocabulary";
 import { useAuth } from "@/features/auth/AuthContext";
 import { ApiError } from "@/lib/api/client";
 
@@ -43,8 +48,8 @@ export function PostRevocationDashboard() {
     invoke: (agencyId, values) =>
       createReviewRequest.mutateAsync({ agencyId, payload: { message: values.message } }),
     title: "Request Review",
-    successToast: "Your request has been submitted.",
-    errorFallback: "Could not submit review request.",
+    successToast: REQUEST_SUBMITTED_TOAST,
+    errorFallback: SUBMIT_REVIEW_REQUEST_FAILED_TOAST,
     onSuccess: (agencyId) => setSubmittedAgencyIds((current) => new Set(current).add(agencyId)),
     mapError: (error) => {
       const detail = error instanceof ApiError ? error.detail : null;
@@ -54,7 +59,7 @@ export function PostRevocationDashboard() {
         error.status === 409 &&
         (text.includes("pending") || text.includes("already"))
       ) {
-        return "Review request already submitted - waiting for agency response.";
+        return REVIEW_REQUEST_CONFLICT_TOAST;
       }
       return null;
     },

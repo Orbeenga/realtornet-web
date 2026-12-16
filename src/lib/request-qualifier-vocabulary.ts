@@ -82,6 +82,126 @@ export function composeQualifierDecline(origin: RequestOrigin): string {
   return `${REQUEST_QUALIFIERS[origin].qualifier} rejected`;
 }
 
+/* Queue-row origin mapping lives HERE ONLY (one mapping — the toast
+   composer reads origin here, never inline). Precedence mirrors
+   declineRequestKind exactly: linked review rows are
+   reconsiderations; invitation rows split by origin; join legs by
+   marker; membership reviews by prior standing. Unlinked generic
+   appeals and unknown rows yield null (the composer falls back to
+   legacy copy). */
+export interface QueueRowOriginInput {
+  source_type?: string | null;
+  origin?: string | null;
+  join_request_id?: number | null;
+  reapplied_from_request_id?: number | null;
+  reactivation_requested_by?: number | null;
+  prior_membership_status?: string | null;
+}
+
+export function queueRowOrigin(row: QueueRowOriginInput): RequestOrigin | null {
+  if (row.source_type === "review_request" && row.join_request_id != null) return "rejected";
+  if (row.source_type === "invitation") {
+    if (row.origin === "withdrawn_interest") return "withdrawn";
+    if (row.origin === "reactivation") return "expired-invitation";
+    return null;
+  }
+  if (row.reactivation_requested_by != null) return "expired-application";
+  if (row.reapplied_from_request_id != null) return "cancelled";
+  if (row.source_type === "membership_review_request") {
+    if (row.prior_membership_status === "suspended") return "suspended";
+    if (row.prior_membership_status === "revoked") return "revoked";
+    if (row.prior_membership_status === "left") return "left";
+    if (row.prior_membership_status === "inactive") return "inactive";
+    return null;
+  }
+  return null;
+}
+
+/* Review-decision toast copy lives HERE ONLY (one composer — queue
+   accept/decline success toasts, both deciders). Accepts compose
+   qualifier + U-053 outcome + membership consequence; declines
+   compose qualifier + rejected + notified. Unknown rows keep the
+   legacy generic copy verbatim. Locked: reconsideration approval
+   ("...now a member of...") and reinstatement. */
+/* Shared lifecycle toast copy lives HERE ONLY (with the review
+   composer above — every successToast below is a reference, never a
+   retyped string). Single-use surface confirmations stay inline at
+   their call sites; anything rendered twice or parameterized lives
+   here. */
+// Generic request-submission confirmation (join apply, reapply,
+// reconsideration, membership reviews, revocation rejoin).
+export const REQUEST_SUBMITTED_TOAST = "Your request has been submitted.";
+// Seeker reactivation request (both artifacts await the agency).
+export const REACTIVATION_REQUESTED_TOAST = "Reactivation requested. Awaiting agency response.";
+
+/* Seeker offer-reject toasts (one composer): an offer refused reads
+   the offer's qualifier + rejected (R4), artifact-qualified on both
+   paths — never the bare "Reactivation rejected". */
+export function resolveSeekerReactivationRejectToast(
+  origin: "expired-invitation" | "expired-application",
+): string {
+  return `${composeQualifierDecline(origin)}.`;
+}
+
+/* Agency offer toasts (one composer): both artifacts await the
+   counterparty's decision in Pending/Expired, so both read the
+   await-response shape with the counterparty's name. */
+export function resolveReactivationOfferedToast(artifact: "invitation" | "application"): string {
+  const counterparty = artifact === "invitation" ? "invitee" : "applicant";
+  return `Reactivation offered. Awaiting ${counterparty} response.`;
+}
+
+export type ReviewToastDecision = "accepted" | "declined";
+
+export function resolveReviewDecisionToast(input: {
+  origin: RequestOrigin | null;
+  decision: ReviewToastDecision;
+  decider: QualifierDecider;
+  person?: string;
+  agency: string;
+  hadMembership?: boolean;
+  personIsSelf?: boolean;
+}): string {
+  const { origin, decision, decider, person, agency } = input;
+  // personIsSelf branches never read person (second person throughout).
+  if (decision === "declined") {
+    if (origin == null) return "Review request rejected. The requester has been notified.";
+    return `${composeQualifierDecline(origin)}. ${person} has been notified.`;
+  }
+  if (origin == null) {
+    if (input.hadMembership === true) return `${person}'s membership with ${agency} has been reinstated.`;
+    const memberLine =
+      input.personIsSelf === true ? `You are now a member of ${agency}.` : `${person} is now a member of ${agency}.`;
+    return `Review request approved. ${memberLine}`;
+  }
+  const entry = REQUEST_QUALIFIERS[origin];
+  const outcome = decider === "seeker" ? (entry.seekerAgrees ?? entry.agencyDecides) : entry.agencyDecides;
+  // Reinstated requires membership evidence (lead ruling): a reinstated
+  // outcome for someone with no prior membership reads created, never
+  // reinstated — parallel single-sentence shape, self-aware like the
+  // member line. Both reinstated emissions (here and the unlinked arm)
+  // gate on hadMembership identically.
+  if (outcome === "reinstated" && input.hadMembership === true)
+    return `${person}'s membership with ${agency} has been reinstated.`;
+  if (outcome === "reinstated") {
+    return input.personIsSelf === true
+      ? `Your membership with ${agency} has been created.`
+      : `${person}'s membership with ${agency} has been created.`;
+  }
+  const memberLine =
+    input.personIsSelf === true ? `You are now a member of ${agency}.` : `${person} is now a member of ${agency}.`;
+  return `${entry.qualifier} ${outcome}. ${memberLine}`;
+}
+
+/* Direct join-approve toast (one composer, locked wording): the
+   Pending-tab approve names the new member and the agency. Owner
+   surface only — third person throughout; direct approves always
+   create (pending join rows have no membership yet), so no
+   hadMembership arm. */
+export function resolveJoinApproveToast(input: { person: string; agency: string }): string {
+  return `Join request approved. ${input.person} is now a member of ${input.agency}.`;
+}
+
 /** Requester CTA labels per origin (Title Case render). Shapes follow
     the action, not the qualifier noun: suspended appeals its
     suspension, left asks to rejoin, expired rows stay scope-bare

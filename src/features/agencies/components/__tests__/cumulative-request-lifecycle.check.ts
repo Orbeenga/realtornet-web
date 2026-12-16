@@ -5,12 +5,15 @@
  * Run: pnpm exec tsx src/features/agencies/components/__tests__/cumulative-request-lifecycle.check.ts
  */
 import {
+  getRejectedDecisionHistory,
+  groupAgencyRequestCycles,
   resolveCumulativeRequestLifecycleTimeline,
   resolveExpiredNarrativeTimeline,
   resolveExpiredPairBadgeStatus,
   timelineEntryKey,
   type CumulativeRequestMatch,
 } from "../membershipHistory";
+import type { AgencyJoinRequestResponse } from "@/types";
 import type { MembershipTimelineEntry } from "@/types";
 import { resolveHistoryReasonText } from "../MembershipHistoryList";
 
@@ -477,7 +480,7 @@ const declined = resolveCumulativeRequestLifecycleTimeline(declinedOrigin, { kin
   pair: { agency_id: 42, user_id: 7 },
 });
 assert(
-  declined.terminal === true && declined.hasDeclinedAppeal === true,
+  declined.terminal === true && declined.hasDecidedAppeal === true,
   "declined appeal on the origin terminalizes (CTA hides)",
 );
 assert(
@@ -509,6 +512,107 @@ assert(
     }).terminal === false &&
     resolveCumulativeRequestLifecycleTimeline(declinedOrigin, { kind: "rejected" }).terminal === false,
   "undecided appeals, other pairs, and missing feeds stay non-terminal",
+);
+
+// 13. Decided-appeal terminality (Settlement Invariant): a joined audit
+//     after the appeal (one-step acceptance) terminalizes exactly like
+//     a decline — the backend 400s a second appeal per decided origin.
+const acceptedFeed = [
+  feedEntry({ id: 90, source_type: "review_request", author_role: "seeker", timestamp: "2026-09-03T10:00:00Z", join_request_id: 80 }),
+  feedEntry({ id: 91, action: "joined", timestamp: "2026-09-04T10:00:00Z", reason: "Welcome!" }),
+];
+const accepted = resolveCumulativeRequestLifecycleTimeline(declinedOrigin, { kind: "rejected" }, {
+  historyFeed: acceptedFeed,
+  pair: { agency_id: 42, user_id: 7 },
+});
+assert(
+  accepted.terminal === true && accepted.hasDecidedAppeal === true,
+  "accepted appeal (joined after) terminalizes (CTA hides)",
+);
+
+// 14. Audit coverage (Settlement Invariant): a rejected row whose
+//     decided_at sits inside the instant window of a non-marker
+//     rejected audit suppresses its synthesized decision row (the
+//     audit renders instead); legacy rows without audits keep
+//     synthesis; approved rows lend a submit anchor only.
+const covered = resolveCumulativeRequestLifecycleTimeline(
+  [request({ join_request_id: 92, status: "rejected", decided_at: "2026-09-02T10:00:00Z", rejection_reason: "No fit" })],
+  { kind: "rejected" },
+  {
+    historyFeed: [feedEntry({ id: 93, action: "rejected", timestamp: "2026-09-02T10:00:00.300Z", reason: "No fit" })],
+    pair: { agency_id: 42, user_id: 7 },
+  },
+);
+assert(
+  covered.entries.length === 1 && covered.entries[0]?.source_type === "join_request",
+  "covering audit suppresses synthesis (submit anchor only)",
+);
+const legacy = resolveCumulativeRequestLifecycleTimeline(
+  [request({ join_request_id: 93, status: "rejected", decided_at: "2026-09-02T10:00:00Z", rejection_reason: "No fit" })],
+  { kind: "rejected" },
+  { historyFeed: [], pair: { agency_id: 42, user_id: 7 } },
+);
+assert(
+  legacy.entries.length === 2 && legacy.entries.some((e) => e.action === "rejected" && e.reason === "No fit"),
+  "legacy row without audit keeps synthesized decision",
+);
+const settled = resolveCumulativeRequestLifecycleTimeline(
+  [request({ join_request_id: 94, status: "approved", decided_at: "2026-09-05T10:00:00Z" })],
+  { kind: "rejected" },
+  {
+    historyFeed: [feedEntry({ id: 95, action: "rejected", timestamp: "2026-09-02T10:00:00Z", reason: "No fit" })],
+    pair: { agency_id: 42, user_id: 7 },
+  },
+);
+assert(
+  settled.entries.length === 1 && settled.entries[0]?.source_type === "join_request",
+  "approved row lends submit anchor only, never a decision",
+);
+
+// 15. Decision rows (Settlement Invariant): join rejected + joined
+//     audits in; marker, invitation-context, and review rows out.
+const decisions = getRejectedDecisionHistory(
+  [
+    feedEntry({ id: 96, action: "rejected", reason: "No fit" }),
+    feedEntry({ id: 97, action: "joined", reason: "Welcome!" }),
+    feedEntry({ id: 98, action: "rejected", reason: "SYS_CLOSE:JOIN_APPROVE" }),
+    feedEntry({ id: 99, action: "joined", invitation_id: 3 }),
+    feedEntry({ id: 100, source_type: "review_request", join_request_id: 94 }),
+  ],
+  { agency_id: 42, user_id: 7 },
+);
+assert(
+  decisions.map((e) => e.id).join(",") === "96,97",
+  "decision rows: join rejected+joined in; marker, invitation, review rows out",
+);
+
+// 16. Agency grouper admit set (Settlement Invariant): evidence users
+//     anchor a Rejected card without a live rejected row; everyone
+//     else stays out.
+function agencyRequest(
+  partial: Partial<AgencyJoinRequestResponse> & { join_request_id: number },
+): AgencyJoinRequestResponse {
+  return {
+    agency_id: 42,
+    user_id: 7,
+    is_verified: false,
+    status: "approved",
+    created_at: "2026-09-01T10:00:00Z",
+    updated_at: "2026-09-01T10:00:00Z",
+    ...partial,
+  };
+}
+const admittedGroups = groupAgencyRequestCycles(
+  [
+    agencyRequest({ join_request_id: 101, user_id: 7 }),
+    agencyRequest({ join_request_id: 102, user_id: 8 }),
+  ],
+  "rejected",
+  new Set([7]),
+);
+assert(
+  admittedGroups.length === 1 && admittedGroups[0]?.userId === 7 && admittedGroups[0]?.requests.length === 1,
+  "admit set anchors evidence users; others stay out",
 );
 
 if (failures > 0) {

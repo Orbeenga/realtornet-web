@@ -280,14 +280,14 @@ assert(
   resolvePriorInvitationContextLine({
     sent_at: "2026-10-01T10:00:00Z",
     rejected_at: "2026-10-03T10:00:00Z",
-  }) === "Previously invited Oct 1, 2026, declined Oct 3, 2026",
+  }) === "Previously invited 1 Oct 2026, declined 3 Oct 2026",
   "context line is verbatim with both dates",
 );
 assert(
   resolvePriorInvitationContextLine({
     sent_at: "2026-10-01T10:00:00Z",
     rejected_at: null,
-  }) === "Previously invited Oct 1, 2026",
+  }) === "Previously invited 1 Oct 2026",
   "context line degrades without a declined date",
 );
 
