@@ -23,11 +23,10 @@ import type {
 } from "@/types";
 import { resolveInviteRoleRefusalMessage } from "@/lib/gate-registry";
 
-export function formatMembershipDate(value: string) {
-  return new Intl.DateTimeFormat("en-NG", {
-    dateStyle: "medium",
-  }).format(new Date(value));
-}
+/* Central date renders live in @/lib/membership-dates (lib home
+   avoids a lib<->features cycle); re-exported here for the
+   existing importer spelling. */
+export { formatMembershipDate, formatMembershipDateTime } from "@/lib/membership-dates";
 
 export function formatMembershipAction(action?: string | null) {
   if (!action) return "event";

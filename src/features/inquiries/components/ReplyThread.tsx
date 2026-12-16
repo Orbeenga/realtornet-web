@@ -5,13 +5,7 @@ import { Button, Skeleton } from "@/components";
 import { useEditReply, useReplies, useReplyToInquiry } from "@/features/inquiries/hooks";
 import type { InquiryReplyResponse } from "@/types";
 import { formatRoleLabel } from "@/lib/role-labels";
-
-function formatDate(value: string) {
-  return new Intl.DateTimeFormat("en-NG", {
-    dateStyle: "medium",
-    timeStyle: "short",
-  }).format(new Date(value));
-}
+import { formatMembershipDateTime } from "@/features/agencies/components/membershipHistory";
 
 function truncateQuote(value: string, maxLength = 60): string {
   if (value.length <= maxLength) return value;
@@ -167,7 +161,7 @@ function ReplyBubble({
             <>
               <p className="mt-1 whitespace-pre-wrap text-sm leading-6">{body}</p>
               <div className="mt-1 flex items-center gap-2">
-                <span className="text-[11px] opacity-60">{formatDate(createdAt)}</span>
+                <span className="text-[11px] opacity-60">{formatMembershipDateTime(createdAt)}</span>
                 {editedAt ? (
                   <span className="text-[10px] italic opacity-50">edited</span>
                 ) : null}

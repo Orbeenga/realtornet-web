@@ -33,6 +33,7 @@ import {
 } from "@/features/properties/lib/moderation";
 import { notify } from "@/lib/toast";
 import type { ListingEventResponse, ModerationStatus, Property } from "@/types";
+import { formatMembershipDateTime } from "@/features/agencies/components/membershipHistory";
 
 type ModerationTab = ModerationStatus | "all";
 
@@ -49,10 +50,7 @@ function formatDateTime(value?: string | null) {
     return "Not recorded";
   }
 
-  return new Intl.DateTimeFormat("en-NG", {
-    dateStyle: "medium",
-    timeStyle: "short",
-  }).format(new Date(value));
+  return formatMembershipDateTime(value);
 }
 
 function formatPrice(price: string, currency: string | null) {

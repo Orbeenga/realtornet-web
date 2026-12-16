@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import { formatMembershipDate } from "@/features/agencies/components/membershipHistory";
 import { PairAmbientText } from "@/features/agencies/components/MembershipHistoryList";
 import Link from "next/link";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -562,7 +563,7 @@ export function AgencyOwnerDashboardClient() {
                       <p className="text-sm text-gray-500">Agent: {listing.owner_display_name}</p>
                     ) : null}
                     <p className="text-xs text-gray-400">
-                      Submitted {listing.created_at ? new Intl.DateTimeFormat("en", { dateStyle: "medium" }).format(new Date(listing.created_at)) : "Unknown"}
+                      Submitted {listing.created_at ? formatMembershipDate(listing.created_at) : "Unknown"}
                     </p>
                   </div>
                   <div className="flex shrink-0 gap-2">

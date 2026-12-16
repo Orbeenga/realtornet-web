@@ -22,13 +22,7 @@ import type {
   AgentReviewResponse,
   PropertyReviewResponse,
 } from "@/types";
-
-function formatDate(value: string) {
-  return new Intl.DateTimeFormat("en", {
-    dateStyle: "medium",
-    timeStyle: "short",
-  }).format(new Date(value));
-}
+import { formatMembershipDateTime } from "@/features/agencies/components/membershipHistory";
 
 function ReviewSkeleton() {
   return (
@@ -63,7 +57,7 @@ function ReviewCard({
         </span>
       </div>
       <p className="mt-3 text-xs text-gray-500 dark:text-gray-400">
-        Submitted {formatDate(review.created_at)}
+        Submitted {formatMembershipDateTime(review.created_at)}
       </p>
     </article>
   );

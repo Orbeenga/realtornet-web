@@ -15,6 +15,7 @@ import { PairAmbientText } from "@/features/agencies/components/MembershipHistor
 import { ApiError } from "@/lib/api/client";
 import { notify } from "@/lib/toast";
 import type { Agency, AgencyStatus } from "@/types";
+import { formatMembershipDateTime } from "@/features/agencies/components/membershipHistory";
 
 type AdminAgencyTab = AgencyStatus | "revocation";
 
@@ -36,10 +37,7 @@ function formatDateTime(value?: string | null) {
     return "Not recorded";
   }
 
-  return new Intl.DateTimeFormat("en-NG", {
-    dateStyle: "medium",
-    timeStyle: "short",
-  }).format(new Date(value));
+  return formatMembershipDateTime(value);
 }
 
 function getStatusBadgeVariant(status: AgencyStatus) {
