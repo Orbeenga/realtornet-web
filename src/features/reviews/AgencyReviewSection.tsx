@@ -10,6 +10,7 @@ import { normalizeAppRole } from "@/features/auth/navigation";
 import { ApiError } from "@/lib/api/client";
 import { notify } from "@/lib/toast";
 import { useAgencyReviews, useCreateAgencyReview } from "./hooks";
+import { formatMembershipDate } from "@/features/agencies/components/membershipHistory";
 
 const reviewSchema = z.object({
   rating: z.coerce.number().min(1, "Choose a rating from 1 to 5").max(5, "Choose a rating from 1 to 5"),
@@ -18,12 +19,6 @@ const reviewSchema = z.object({
 
 type ReviewFormValues = z.infer<typeof reviewSchema>;
 type ReviewFormInput = z.input<typeof reviewSchema>;
-
-function formatDate(value: string) {
-  return new Intl.DateTimeFormat("en-NG", {
-    dateStyle: "medium",
-  }).format(new Date(value));
-}
 
 function getErrorMessage(error: unknown, fallback: string) {
   return error instanceof ApiError && typeof error.detail === "string"
@@ -164,7 +159,7 @@ export function AgencyReviewSection({ agencyId }: AgencyReviewSectionProps) {
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <Badge>{review.rating} / 5</Badge>
                   <p className="text-xs text-gray-500 dark:text-gray-400">
-                    {formatDate(review.created_at)}
+                    {formatMembershipDate(review.created_at)}
                   </p>
                 </div>
                 <p className="text-sm leading-6 text-gray-600 dark:text-gray-300">

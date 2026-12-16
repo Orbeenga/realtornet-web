@@ -17,6 +17,7 @@ import {
 import { buildSavedSearchHref, summarizeSavedSearch } from "@/features/properties/lib/savedSearchParams";
 import { notify } from "@/lib/toast";
 import { ApiError } from "@/lib/api/client";
+import { formatMembershipDate } from "@/features/agencies/components/membershipHistory";
 
 function SavedSearchListSkeleton() {
   return (
@@ -26,12 +27,6 @@ function SavedSearchListSkeleton() {
       ))}
     </div>
   );
-}
-
-function formatDate(value: string) {
-  return new Intl.DateTimeFormat("en-NG", {
-    dateStyle: "medium",
-  }).format(new Date(value));
 }
 
 export default function SavedSearchesPage() {
@@ -222,7 +217,7 @@ export default function SavedSearchesPage() {
                     </>
                   )}
                   <p className="text-xs text-gray-500 dark:text-gray-400">
-                    Saved {formatDate(search.created_at)}
+                    Saved {formatMembershipDate(search.created_at)}
                   </p>
                 </div>
 

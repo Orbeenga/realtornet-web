@@ -20,6 +20,7 @@ import {
   useUpdateAgentReview,
   useUpdatePropertyReview,
 } from "./hooks";
+import { formatMembershipDate } from "@/features/agencies/components/membershipHistory";
 
 const reviewSchema = z.object({
   rating: z.coerce.number().min(1, "Choose a rating from 1 to 5").max(5, "Choose a rating from 1 to 5"),
@@ -34,12 +35,6 @@ type ReviewRecord = PropertyReviewResponse | AgentReviewResponse;
 interface ReviewSectionProps {
   target: ReviewTarget;
   targetId: number;
-}
-
-function formatDate(value: string) {
-  return new Intl.DateTimeFormat("en-NG", {
-    dateStyle: "medium",
-  }).format(new Date(value));
 }
 
 function getErrorMessage(error: unknown, fallback: string) {
@@ -236,7 +231,7 @@ export function ReviewSection({ target, targetId }: ReviewSectionProps) {
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <Badge>{review.rating} / 5</Badge>
                   <p className="text-xs text-gray-500 dark:text-gray-400">
-                    {formatDate(review.created_at)}
+                    {formatMembershipDate(review.created_at)}
                   </p>
                 </div>
                 {editingReviewId === review.review_id ? (

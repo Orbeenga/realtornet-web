@@ -85,6 +85,7 @@ import {
   annotateReactivationAcceptedJoins,
   countDistinctEntities,
   dedupeReapplyTwins,
+  formatMembershipDate,
   getApprovedDownstreamEvents,
   getApprovedRequestCycleHistory,
   getInvitationDecisionResults,
@@ -204,16 +205,8 @@ const AGENCY_SUB_TABS = {
 } as const;
 type AgencySubTab<T extends keyof typeof AGENCY_SUB_TABS> = (typeof AGENCY_SUB_TABS)[T][number];
 
-function formatDate(value: string) {
-  return new Intl.DateTimeFormat("en", {
-    month: "short",
-    day: "numeric",
-    year: "numeric",
-  }).format(new Date(value));
-}
-
 function formatOptionalDate(value?: string | null) {
-  return value ? formatDate(value) : "Not recorded";
+  return value ? formatMembershipDate(value) : "Not recorded";
 }
 
 function formatMembershipStatus(status: string) {
@@ -344,7 +337,7 @@ export function reviewQueueNarrativeEvent(row: AgencyReviewRequestResponse): str
    the legacy Requested line only where no event exists (null event rows
    are legacy-only, since conforming rows always resolve). */
 export function reviewQueueEventLine(row: AgencyReviewRequestResponse): string {
-  const when = formatDate(queueRowActionableAt(row));
+  const when = formatMembershipDate(queueRowActionableAt(row));
   if (!isQueueActionableRequest(row)) {
     return `${row.status === "accepted" ? "Accepted" : "Rejected"} ${when}`;
   }
@@ -1437,7 +1430,7 @@ export function AgencyMembersClient() {
                               <Badge variant="outline">Invited</Badge>
                             ) : null}
                             <p className="text-sm text-gray-500 dark:text-gray-400">
-                              Submitted {formatDate(request.created_at)}
+                              Submitted {formatMembershipDate(request.created_at)}
                             </p>
                             {request.prior_invitation ? (
                               <p className="text-sm text-gray-500 dark:text-gray-400">
@@ -2449,7 +2442,7 @@ export function AgencyMembersClient() {
                       <TimelineHeader entity="person" name={member?.displayName ?? group.inviteeName} email={member?.email ?? group.inviteeEmail ?? undefined} qualifiers={resolveInviteeHeaderQualifiers(historyMemberById, group.userId)} href={resolvePersonProfileHref(member?.profileId)} />
                       {group.invitations.map((invitation) => (
                         <div key={invitation.invitation_id} className="mt-3 space-y-2">
-                          <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">Sent {formatDate(invitation.created_at)}</p>
+                          <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">Sent {formatMembershipDate(invitation.created_at)}</p>
                           {(() => {
                             const ambient = resolvePairAmbient({
                               kind: "invitation-pending",
@@ -2959,7 +2952,7 @@ export function AgencyMembersClient() {
                           eventCount={suspendedEvents.length > 0 ? suspendedEvents.length : undefined}
                           href={resolvePersonProfileHref(agent.profile_id)}
                           qualifiers={[
-                            ...(agent.status_decided_at ? [`Suspended ${formatDate(agent.status_decided_at)}`] : []),
+                            ...(agent.status_decided_at ? [`Suspended ${formatMembershipDate(agent.status_decided_at)}`] : []),
                             ...(agent.status_reason ? [`Reason: ${agent.status_reason}`] : []),
                             `${agent.listing_count} active listing${agent.listing_count !== 1 ? "s" : ""}.`,
                           ]}
@@ -3045,7 +3038,7 @@ export function AgencyMembersClient() {
                           eventCount={leftEvents.length > 0 ? leftEvents.length : undefined}
                           href={resolvePersonProfileHref(agent.profile_id)}
                           qualifiers={[
-                            ...(agent.status_decided_at ? [`Left ${formatDate(agent.status_decided_at)}`] : []),
+                            ...(agent.status_decided_at ? [`Left ${formatMembershipDate(agent.status_decided_at)}`] : []),
                             ...(agent.status_reason ? [`Reason: ${agent.status_reason}`] : []),
                             `${agent.listing_count} active listing${agent.listing_count !== 1 ? "s" : ""}.`,
                           ]}
@@ -3210,7 +3203,7 @@ export function AgencyMembersClient() {
                           eventCount={blockedEvents.length > 0 ? blockedEvents.length : undefined}
                           href={resolvePersonProfileHref(agent.profile_id)}
                           qualifiers={[
-                            ...(agent.status_decided_at ? [`Blocked ${formatDate(agent.status_decided_at)}`] : []),
+                            ...(agent.status_decided_at ? [`Blocked ${formatMembershipDate(agent.status_decided_at)}`] : []),
                             ...(agent.status_reason ? [`Reason: ${agent.status_reason}`] : []),
                           ]}
                         />

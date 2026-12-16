@@ -51,6 +51,7 @@ import {
   resolvePairWinScan,
   resolveRowAmbientResolution,
   selectInvitationHistoryExtras,
+  formatMembershipDate,
   type ApprovalOriginRow,
   type ReactivationInvitationRef,
 } from "./membershipHistory";
@@ -83,12 +84,6 @@ import {
   splitRecordScan,
 } from "@/lib/membership-lifecycle-messages";
 import { qualifierFor, requesterCtaFor, resolveLiveStanding, resolveReviewDecisionToast, resolveSeekerReactivationRejectToast, standingSentenceFor, REACTIVATION_REQUESTED_TOAST, REQUEST_SUBMITTED_TOAST } from "@/lib/request-qualifier-vocabulary";
-
-function formatDate(value: string) {
-  return new Intl.DateTimeFormat("en-NG", {
-    dateStyle: "medium",
-  }).format(new Date(value));
-}
 
 type MyAgenciesTab = "agencies" | "requests" | "invitations" | "memberships";
 
@@ -209,7 +204,7 @@ function SeekerPendingExpiredSection({
   return (
     <>
       <p className="text-sm text-gray-500 dark:text-gray-400">
-        Reactivated {formatDate(invitation.reactivation_requested_at ?? invitation.created_at)}
+        Reactivated {formatMembershipDate(invitation.reactivation_requested_at ?? invitation.created_at)}
       </p>
       {ambient != null ? <PairAmbientText text={ambient.text} tone={ambient.tone} size="sm" /> : null}
       <div className="flex flex-wrap gap-2">
@@ -942,7 +937,7 @@ export function MyJoinRequestsClient() {
                         ) : (
                           <div key={invitation.invitation_id} className="mt-3 space-y-2">
                             <p className="text-sm text-gray-500 dark:text-gray-400">
-                              Invited {formatDate(invitation.created_at)}
+                              Invited {formatMembershipDate(invitation.created_at)}
                             </p>
                             {(() => {
                               const ambient = resolvePairAmbient({
@@ -1894,7 +1889,7 @@ export function MyJoinRequestsClient() {
                       <Badge variant="outline">{qualifierFor("cancelled")}</Badge>
                     ) : null}
                     <p className="text-sm text-gray-500 dark:text-gray-400">
-                      Submitted {formatDate(request.submitted_at)}
+                      Submitted {formatMembershipDate(request.submitted_at)}
                     </p>
                     {request.cover_note ? (
                       <div className="rounded-lg bg-gray-100 p-3 text-sm dark:bg-gray-800/50">
