@@ -734,6 +734,21 @@ assert(
   ) === "We are full right now",
   "human reactivation rejection reason renders verbatim on Rejected cards",
 );
+// Native decline admission: a noted invitee decline renders its human
+// reason verbatim on the Rejected card (same pipeline as transition
+// rejections — every rejection records with its reason).
+assert(
+  resolveHistoryReasonText(
+    entry({
+      source_type: "audit_event",
+      action: "rejected",
+      invitation_id: 94,
+      reason: "Timing is bad",
+    }),
+    [],
+  ) === "Timing is bad",
+  "human native decline reason renders verbatim on Rejected cards",
+);
 
 // Invitation-accept context fallback: bare legacy accepts (no
 // invitation_id) in a proven invitation-only pair take the invitation

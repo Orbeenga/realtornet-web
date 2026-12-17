@@ -123,6 +123,7 @@ import {
   resolveOpenPairItem,
   resolvePairWinScan,
   resolveRowAmbientResolution,
+  scopeRejectedInvitationHistory,
   selectInvitationHistoryExtras,
   type ApprovalOriginRow,
   type ReactivationInvitationRef,
@@ -1195,7 +1196,7 @@ export function AgencyMembersClient() {
      with their tabs — an unloadable rejection reads open until its tab
      loads (transient, self-correcting; the skeleton holds cover first
      paint for each card's own batch). */
-  const openItemForUser = (userId: number | null) => {
+  const openItemForUser = (userId: number | null, foreignRecord?: "invitation" | null) => {
     if (userId == null) return null;
     const pairInvitations = invitations.filter((i) => i.invited_user_id === userId);
     return resolveOpenPairItem({
@@ -1224,6 +1225,7 @@ export function AgencyMembersClient() {
         ]),
       ],
       viewerIsApplicant: false,
+      foreignRecord: foreignRecord ?? null,
     });
   };
   const dualLiveForUser = (userId: number | null) => {
@@ -1555,7 +1557,7 @@ export function AgencyMembersClient() {
                             }),
                             viewerIsApplicant: false,
                             seekerName: member?.displayName ?? group.seekerName,
-                            openItem: openItemForUser(group.userId),
+                            openItem: openItemForUser(group.userId, "invitation"),
                           });
                           return ambientPendingJoinApproved ? (
                             <PairAmbientSkeleton size="xs" />
@@ -1670,7 +1672,7 @@ export function AgencyMembersClient() {
                             tabContent: cumulative.hasReturningAppealRejection
                               ? resolvePairAmbient({ kind: "terminal", viewerIsApplicant: false })
                               : null,
-                            openItem: openItemForUser(group.userId),
+                            openItem: openItemForUser(group.userId, "invitation"),
                             recordTab: "rejected",
                             reconsiderationClosed:
                               cumulative.terminal || groupHasLiveAppeal || isPairActive(member?.status),
@@ -1784,7 +1786,7 @@ export function AgencyMembersClient() {
                         viewerIsApplicant: false,
                         seekerName: member?.displayName ?? group.seekerName,
                         agencyName: dashboardAgencyName,
-                        openItem: openItemForUser(group.userId),
+                        openItem: openItemForUser(group.userId, "invitation"),
                         dualLiveRoute: dualLiveForUser(group.userId),
                         recordTab: "expired",
                       });
@@ -1919,7 +1921,7 @@ export function AgencyMembersClient() {
                               cooldownDate,
                               standing,
                             }),
-                            openItem: openItemForUser(group.userId),
+                            openItem: openItemForUser(group.userId, "invitation"),
                             recordTab: "cancelled",
                           });
                           return ambientPendingJoinCancelled ? (
@@ -2603,16 +2605,23 @@ export function AgencyMembersClient() {
                         },
                         { viewerUserId: user?.user_id ?? null, viewerIsApplicant: false },
                       );
-                      // Admitted cards ride their rejection decision rows
-                      // (same merge as Expired/Withdrawn cards), scoped to
-                      // this invitation so sibling records never leak in.
+                      // Rejected sections carry the rejection (column verdict
+                      // for native declines, decision rows for transition
+                      // admissions) plus the single most-recent origin
+                      // column event — never the record's entire
+                      // lifecycle. Scoped to this invitation so sibling
+                      // records never leak in.
                       const decision = getInvitationDecisionResults(
                         memberHistory.filter((entry) => entry.invitation_id === invitation.invitation_id),
                         invitation,
                       );
                       return {
                         invitation,
-                        history: [...resolveInvitationColumnTimeline(invitation), ...decision],
+                        history: scopeRejectedInvitationHistory(
+                          resolveInvitationColumnTimeline(invitation),
+                          decision,
+                          invitation.rejected_at,
+                        ),
                         ambientResolution: resolveRowAmbientResolution({ downstream }),
                       };
                     });

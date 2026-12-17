@@ -136,6 +136,11 @@ const GUIDE_CASES: Array<[OpenPairItem, string, string]> = [
     "Your reconsideration request is pending a decision from Beta.",
     "Zed requested reconsideration of their rejected application. Respond to it in Review Requests.",
   ],
+  [
+    { kind: "rejection", record: "invitation", awaitingViewer: false },
+    "Your invitation was rejected. Find it in the Rejected tab.",
+    "Zed's invitation was rejected. Find it in the Rejected tab.",
+  ],
 ];
 for (const [openItem, seeker, agency] of GUIDE_CASES) {
   assert(
@@ -158,6 +163,38 @@ assert(
       openItem: { kind: "invitation", record: "invitation", awaitingViewer: true },
     }) === null,
   "active, blocked, and unknown stay silent even with a live route",
+);
+
+// 3c. Rejection report meets record tabs: cancelled appends the note
+//     after its own return path; expired reports it alone (otherwise
+//     quiet); rejected skips it (own verdict dominates, pointer kept).
+const REJECTION_ITEM: OpenPairItem = { kind: "rejection", record: "invitation", awaitingViewer: false };
+assert(
+  standingSuggestionFor(NONE, true, { ...GUIDE_SUBJECT, openItem: REJECTION_ITEM, recordTab: "cancelled" }) ===
+    "You can reapply to Beta from the Cancelled tab. Your invitation was rejected. Find it in the Rejected tab." &&
+    standingSuggestionFor(NONE, false, { ...GUIDE_SUBJECT, openItem: REJECTION_ITEM, recordTab: "cancelled" }) ===
+      "Zed can reapply from the Cancelled tab. Zed's invitation was rejected. Find it in the Rejected tab.",
+  "cancelled appends the foreign rejection after its return path",
+);
+assert(
+  standingSuggestionFor(NONE, true, { ...GUIDE_SUBJECT, openItem: REJECTION_ITEM, recordTab: "expired" }) ===
+    "Your invitation was rejected. Find it in the Rejected tab." &&
+    standingSuggestionFor(NONE, false, { ...GUIDE_SUBJECT, openItem: REJECTION_ITEM, recordTab: "expired" }) ===
+      "Zed's invitation was rejected. Find it in the Rejected tab.",
+  "expired reports the foreign rejection alone",
+);
+assert(
+  standingSuggestionFor(NONE, true, { ...GUIDE_SUBJECT, openItem: REJECTION_ITEM, recordTab: "rejected" }) ===
+    "You can request reconsideration from the Rejected tab." &&
+    standingSuggestionFor(NONE, false, { ...GUIDE_SUBJECT, openItem: REJECTION_ITEM, recordTab: "rejected" }) ===
+      "Zed can request reconsideration from the Rejected tab." &&
+    standingSuggestionFor(NONE, true, {
+      ...GUIDE_SUBJECT,
+      openItem: REJECTION_ITEM,
+      recordTab: "rejected",
+      reconsiderationClosed: true,
+    }) === null,
+  "rejected skips the foreign note and keeps its own pointer",
 );
 
 // 4. Dispatcher kinds resolve the path alone; the combiner owns

@@ -340,9 +340,25 @@ export function standingSentenceFor(
     fresh pendings, and appeals for agencies); otherwise the
     counterparty holds it. */
 export interface OpenPairItem {
-  kind: "invitation" | "application" | "reactivation" | "reconsideration";
+  kind: "invitation" | "application" | "reactivation" | "reconsideration" | "rejection";
   record: "invitation" | "application";
   awaitingViewer: boolean;
+}
+
+/** Cross-tab rejection sentence (one composer): passive voice is honest —
+    the decider varies (invitee declines, agency reactivation decisions)
+    and the home tab holds the verdict plus reason. Shared by the
+    non-record replacement arm and the record-tab append arm. */
+function rejectionReport(
+  viewerIsApplicant: boolean,
+  record: OpenPairItem["record"],
+  seekerName?: string | null,
+): string {
+  const noun = record === "invitation" ? "invitation" : "application";
+  const seeker = seekerName ?? "This seeker";
+  return viewerIsApplicant
+    ? `Your ${noun} was rejected. Find it in the Rejected tab.`
+    : `${seeker}'s ${noun} was rejected. Find it in the Rejected tab.`;
 }
 
 /** Standing-gated suggestion (CTA vocabulary, terminal/buttonless
@@ -427,14 +443,30 @@ export function standingSuggestionFor(
         ? `Your reconsideration request is pending a decision from ${agency}.`
         : `${seeker} requested reconsideration of their rejected application. Respond to it in Review Requests.`;
     }
-    if (viewerIsApplicant) {
-      return openItem.awaitingViewer
-        ? `You have a pending reactivation from ${agency}. Find it in the Pending tab.`
-        : pendingResponseFrom(REACTIVATION_REQUEST_SUBJECT, agency);
+    // Cross-tab rejection report (terminal, never a pointer to action):
+    // a foreign-lifecycle rejection the pair would otherwise never see
+    // from this card. Non-record cards replace the generic default
+    // with it; record-tab cards append it to their own pointer
+    // below (dual-live two-sentence precedent) — except the Rejected
+    // tab itself, where the card's own verdict dominates and a
+    // same-kind note would read as a self-pointer. The reactivation
+    // arm below is kind-guarded, so skipped kinds fall past safely.
+    if (openItem.kind === "rejection" && options?.recordTab == null) {
+      return rejectionReport(viewerIsApplicant, openItem.record, options?.seekerName);
     }
-    return openItem.awaitingViewer
-      ? `${seeker} reactivated their expired ${noun}. Find it in the Review Requests tab.`
-      : pendingResponseFrom(REACTIVATION_OFFER_SUBJECT, seeker);
+    // Kind-guarded (never a bare fallthrough): later kinds must fall
+    // past to the recordTab/standing defaults below, never inherit
+    // reactivation copy.
+    if (openItem.kind === "reactivation") {
+      if (viewerIsApplicant) {
+        return openItem.awaitingViewer
+          ? `You have a pending reactivation from ${agency}. Find it in the Pending tab.`
+          : pendingResponseFrom(REACTIVATION_REQUEST_SUBJECT, agency);
+      }
+      return openItem.awaitingViewer
+        ? `${seeker} reactivated their expired ${noun}. Find it in the Review Requests tab.`
+        : pendingResponseFrom(REACTIVATION_OFFER_SUBJECT, seeker);
+    }
   }
   if (
     guideYielded &&
@@ -449,9 +481,13 @@ export function standingSuggestionFor(
     if (options.recordTab === "cancelled") {
       const agency = options?.agencyName ?? "the agency";
       const seeker = options?.seekerName ?? "This seeker";
-      return viewerIsApplicant
+      const pointer = viewerIsApplicant
         ? `You can reapply to ${agency} from the Cancelled tab.`
         : `${seeker} can reapply from the Cancelled tab.`;
+      // Foreign rejection appends (return path first — the card's own
+      // business dominates; the outside verdict rides second).
+      if (openItem?.kind !== "rejection") return pointer;
+      return `${pointer} ${rejectionReport(viewerIsApplicant, openItem.record, options?.seekerName)}`;
     }
     if (options.recordTab === "rejected") {
       if (options.reconsiderationClosed === true) return null;
@@ -460,7 +496,10 @@ export function standingSuggestionFor(
         ? "You can request reconsideration from the Rejected tab."
         : `${seeker} can request reconsideration from the Rejected tab.`;
     }
-    return null;
+    // Expired record tabs suppress the generic default; a foreign
+    // rejection still reports (the card is otherwise quiet).
+    if (openItem?.kind !== "rejection") return null;
+    return rejectionReport(viewerIsApplicant, openItem.record, options?.seekerName);
   }
   if (standing.kind !== "known") {
     if (standing.kind === "none") {

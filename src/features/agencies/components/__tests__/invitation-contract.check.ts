@@ -66,6 +66,7 @@ import {
   resolveMultipathResolution,
   resolveOpenPairItem,
   resolveRowAmbientResolution,
+  scopeRejectedInvitationHistory,
 } from "../membershipHistory";
 import type { AgencyInvitationResponse, MembershipTimelineEntry } from "@/types";
 
@@ -262,6 +263,14 @@ assert(
     feedEntry({ id: 9, action: "joined", reason: "SYS_CLOSE:BLOCK" }),
   ]).map((r) => r.id).join(",") === "8,9",
   "machine reactivation declines leave decision rows; human declines and wins ride",
+);
+assert(
+  getInvitationDecisionResults([
+    feedEntry({ id: 11, action: "rejected", invitation_id: 9, reason: "Timing is bad" }),
+    feedEntry({ id: 12, action: "rejected", reason: "Join-side verdict" }),
+    feedEntry({ id: 13, action: "rejected", invitation_id: 9, reason: "SYS_CLOSE:BLOCK" }),
+  ]).map((r) => r.id).join(",") === "11",
+  "noted native declines ride invitation-scoped; join-side and machine rejected rows stay out",
 );
 assert(
   resolveInvitationDecided({ status: "accepted" }, []) === true &&
@@ -1875,6 +1884,74 @@ assert(
   ) === JSON.stringify({ kind: "reactivation", record: "invitation", awaitingViewer: true }),
   "actionable reactivation outranks a fresh pending",
 );
+// Terminal fallback (item 3, cross-tab rejection report): a foreign
+// invitation rejection surfaces only when asked for (join cards pass
+// foreignRecord) and only when no live route outranks it.
+const declinedRow = invitation({ invitation_id: 97, status: "rejected", invited_user_id: 5 });
+const REJECTION_ITEM = { kind: "rejection", record: "invitation", awaitingViewer: false };
+assert(
+  JSON.stringify(
+    resolveOpenPairItem({
+      invitations: [declinedRow],
+      joinRequests: [],
+      downstream: [],
+      viewerIsApplicant: true,
+      foreignRecord: "invitation",
+    }),
+  ) === JSON.stringify(REJECTION_ITEM),
+  "native declined row surfaces as the foreign rejection fallback",
+);
+assert(
+  JSON.stringify(
+    resolveOpenPairItem({
+      invitations: [decidedOffer],
+      joinRequests: [],
+      downstream: rejectedFeed,
+      viewerIsApplicant: true,
+      foreignRecord: "invitation",
+    }),
+  ) === JSON.stringify(REJECTION_ITEM),
+  "feed-evidenced transition decline surfaces as the foreign rejection fallback",
+);
+assert(
+  JSON.stringify(
+    resolveOpenPairItem({
+      invitations: [openInvite, declinedRow],
+      joinRequests: [],
+      downstream: [],
+      viewerIsApplicant: true,
+      foreignRecord: "invitation",
+    }),
+  ) === JSON.stringify({ kind: "invitation", record: "invitation", awaitingViewer: true }),
+  "a live route outranks the foreign rejection fallback",
+);
+assert(
+  resolveOpenPairItem({
+    invitations: [declinedRow],
+    joinRequests: [],
+    downstream: [],
+    viewerIsApplicant: true,
+  }) === null,
+  "without foreignRecord the scorer stays live-only (invitation cards unchanged)",
+);
+assert(
+  resolveOpenPairItem({
+    invitations: [decidedOffer],
+    joinRequests: [],
+    downstream: [
+      feedEntry({
+        id: 98,
+        action: "reactivation_rejected",
+        invitation_id: 94,
+        reason: "Auto-closed: membership resolved through another path.",
+        timestamp: "2026-11-21T10:00:00Z",
+      }),
+    ],
+    viewerIsApplicant: true,
+    foreignRecord: "invitation",
+  }) === null,
+  "machine-only declines never surface as the foreign rejection fallback",
+);
 const appealedRequest = {
   status: "rejected",
   user_id: 5,
@@ -1960,6 +2037,77 @@ assert(
   groupAgencyInvitationCycles(rejectedTransitionFeed, "expired-history").length === 1 &&
     groupAgencyInvitationCycles(rejectedTransitionFeed, "expired-history")[0]?.invitations.length === 2,
   "dual-list: expired keeps both rows while rejected dual-lists the evidenced one",
+);
+
+// 36. Rejected section scoping: the section carries its rejection (column
+//     verdict for native declines, decision rows for transition admissions)
+//     plus the single most-recent origin column event — never the full
+//     lifecycle tail.
+const nativeDeclined = invitation({
+  invitation_id: 94,
+  status: "rejected",
+  rejected_at: "2026-10-08T10:00:00Z",
+  interest_expressed_at: "2026-10-03T10:00:00Z",
+});
+const nativeScoped = scopeRejectedInvitationHistory(resolveInvitationColumnTimeline(nativeDeclined), [], nativeDeclined.rejected_at);
+assert(
+  nativeScoped.map((e) => e.action).join(",") === "interest_expressed,rejected",
+  "native decline keeps verdict plus latest pre-rejection origin event (sent tail dropped)",
+);
+const admittedExpired = invitation({
+  invitation_id: 95,
+  status: "expired",
+  expires_at: "2026-10-20T10:00:00Z",
+  reactivation_requested_at: "2026-10-25T10:00:00Z",
+  reactivation_requested_by: 7,
+});
+const admittedDecisions = [
+  feedEntry({ id: 95, action: "reactivation_rejected", invitation_id: 95, reason: "Not now", timestamp: "2026-10-26T10:00:00Z" }),
+];
+const admittedScoped = scopeRejectedInvitationHistory(
+  resolveInvitationColumnTimeline(admittedExpired),
+  admittedDecisions,
+  admittedExpired.rejected_at,
+);
+assert(
+  admittedScoped.map((e) => e.action).join(",") === "reactivation_requested,reactivation_rejected",
+  "admitted transition keeps decisions plus latest pre-rejection origin event (sent/expired tail dropped)",
+);
+const degenerateScoped = scopeRejectedInvitationHistory(
+  resolveInvitationColumnTimeline(invitation({ invitation_id: 96 })),
+  [],
+  "2026-09-01T10:00:00Z",
+);
+assert(
+  degenerateScoped.length === 1 && degenerateScoped[0]?.action === "sent",
+  "degenerate clock falls back to the earliest column row (provenance never empty)",
+);
+// Audit covers verdict: a noted native decline renders its real audit
+// (timestamp + reason, strictly richer) and the dateless column
+// synthesis stands down; noteless declines keep the column verdict.
+const notedDecisions = [
+  feedEntry({
+    id: 99,
+    action: "rejected",
+    invitation_id: 94,
+    reason: "Timing is bad",
+    timestamp: "2026-10-08T10:00:00Z",
+  }),
+];
+const notedScoped = scopeRejectedInvitationHistory(
+  resolveInvitationColumnTimeline(nativeDeclined),
+  notedDecisions,
+  nativeDeclined.rejected_at,
+);
+assert(
+  notedScoped.map((e) => e.action).join(",") === "interest_expressed,rejected" &&
+    notedScoped[1]?.id === 99 &&
+    notedScoped[1]?.reason === "Timing is bad",
+  "noted native decline renders its audit; the column verdict stands down",
+);
+assert(
+  nativeScoped[1]?.action === "rejected" && nativeScoped[1]?.id == null,
+  "noteless native decline keeps the dateless column verdict",
 );
 if (failures > 0) {
   console.error(`\n${failures} assertion(s) failed`);

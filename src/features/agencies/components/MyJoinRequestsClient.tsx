@@ -50,6 +50,7 @@ import {
   resolveOpenPairItem,
   resolvePairWinScan,
   resolveRowAmbientResolution,
+  scopeRejectedInvitationHistory,
   selectInvitationHistoryExtras,
   collectReactivationRejectedInvitationIds,
   compareTimelineEntriesDesc,
@@ -736,7 +737,7 @@ export function MyJoinRequestsClient() {
      reactivation) or null. Full member history plus the invitation
      event batches bound rejection attribution to this pair; cards pass
      the result into the combiner, whose suggestion slot guides to it. */
-  const openItemForAgency = (agencyId: number) => {
+  const openItemForAgency = (agencyId: number, foreignRecord?: "invitation" | null) => {
     const pairInvitations = invitations.filter((i) => i.agency_id === agencyId);
     return resolveOpenPairItem({
       invitations: pairInvitations,
@@ -749,6 +750,7 @@ export function MyJoinRequestsClient() {
         ]),
       ],
       viewerIsApplicant: true,
+      foreignRecord: foreignRecord ?? null,
     });
   };
   const dualLiveForAgency = (agencyId: number) =>
@@ -1105,16 +1107,23 @@ export function MyJoinRequestsClient() {
                       },
                       { viewerUserId: user?.user_id ?? null, viewerIsApplicant: true },
                     );
-                    // Admitted cards ride their rejection decision rows
-                    // (same merge as Expired/Withdrawn cards), scoped to
-                    // this invitation so sibling records never leak in.
+                    // Rejected sections carry the rejection (column verdict
+                    // for native declines, decision rows for transition
+                    // admissions) plus the single most-recent origin
+                    // column event — never the record's entire
+                    // lifecycle. Scoped to this invitation so sibling
+                    // records never leak in.
                     const decision = getInvitationDecisionResults(
                       memberHistory.filter((entry) => entry.invitation_id === invitation.invitation_id),
                       invitation,
                     );
                     return {
                       invitation,
-                      history: [...resolveInvitationColumnTimeline(invitation), ...decision],
+                      history: scopeRejectedInvitationHistory(
+                        resolveInvitationColumnTimeline(invitation),
+                        decision,
+                        invitation.rejected_at,
+                      ),
                       ambientResolution: resolveRowAmbientResolution({ downstream }),
                     };
                   });
@@ -1992,7 +2001,7 @@ export function MyJoinRequestsClient() {
                             }),
                             viewerIsApplicant: true,
                             agencyName: group.agencyName,
-                            openItem: openItemForAgency(group.agencyId),
+                            openItem: openItemForAgency(group.agencyId, "invitation"),
                           });
                           return ambientHistoryPending ? (
                             <PairAmbientSkeleton size="sm" />
@@ -2143,7 +2152,7 @@ export function MyJoinRequestsClient() {
                         viewerIsApplicant: true,
                         agencyName: group.agencyName,
                         tabContent,
-                        openItem: openItemForAgency(group.agencyId),
+                        openItem: openItemForAgency(group.agencyId, "invitation"),
                         recordTab: "rejected",
                         yieldRoute: reconsiderationOpen ? "reconsideration" : null,
                         reconsiderationClosed: !canReconsider,
@@ -2258,7 +2267,7 @@ export function MyJoinRequestsClient() {
                   standing,
                   viewerIsApplicant: true,
                   agencyName: group.agencyName,
-                  openItem: openItemForAgency(group.agencyId),
+                  openItem: openItemForAgency(group.agencyId, "invitation"),
                   dualLiveRoute: dualLiveForAgency(group.agencyId),
                   recordTab: "expired",
                 });
@@ -2389,7 +2398,7 @@ export function MyJoinRequestsClient() {
                           applyAgainDate,
                           standing,
                         }),
-                        openItem: openItemForAgency(group.agencyId),
+                        openItem: openItemForAgency(group.agencyId, "invitation"),
                         recordTab: "cancelled",
                       });
                       return ambientHistoryPending ? (
