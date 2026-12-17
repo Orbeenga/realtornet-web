@@ -649,6 +649,30 @@ export function MyJoinRequestsClient() {
   const expiredInvitationLoadingById = new Map(
     expiredInvitationEventIds.map((invitationId, index) => [invitationId, expiredInvitationEventQueries[index]?.isLoading ?? false] as const),
   );
+  // Pending visibility (Saater counter finding): merged expired rows
+  // vanish once decided or while their feed loads (the feed is the
+  // only decided signal); live pendings always show. The counter,
+  // empty guard, and cards below all read these visible groups, never
+  // the raw pending groups — mirroring the Withdrawn tab.
+  const visiblePendingInvitationGroups = pendingInvitationGroups
+    .map((group) => ({
+      ...group,
+      invitations: group.invitations.filter((invitation) => {
+        if (invitation.status !== "expired") return true;
+        if (expiredInvitationLoadingById.get(invitation.invitation_id)) return false;
+        // Widened: the pending anchor admits pendings and
+        // expired rows only, but the decided rule stays
+        // verbatim with the pre-grouping card.
+        const status: string = invitation.status;
+        const decided =
+          status === "accepted" ||
+          getInvitationDecisionResults(
+            expiredInvitationEventsById.get(invitation.invitation_id) ?? [],
+          ).some((entry) => entry.action === "reactivation_rejected");
+        return !decided;
+      }),
+    }))
+    .filter((group) => group.invitations.length > 0);
   const withdrawnInvitationEventIds = withdrawnInvitationGroups.flatMap((group) =>
     group.invitations.map((invitation) => invitation.invitation_id),
   );
@@ -826,7 +850,7 @@ export function MyJoinRequestsClient() {
         label: "Invitations",
         count: withdrawnFeedsReady
           ? countDistinctEntities(
-              [pendingInvitationGroups, acceptedInvitationGroups, rejectedInvitationGroups, expiredInvitationGroups, visibleWithdrawnInvitationGroups].flatMap((groups) =>
+              [visiblePendingInvitationGroups, acceptedInvitationGroups, rejectedInvitationGroups, expiredInvitationGroups, visibleWithdrawnInvitationGroups].flatMap((groups) =>
                 groups.map((group) => group.agencyId),
               ),
             )
@@ -883,7 +907,7 @@ export function MyJoinRequestsClient() {
 
           <div className="flex flex-wrap gap-2 rounded-lg border border-gray-200 bg-white p-1.5 dark:border-gray-800 dark:bg-gray-900">
             {[
-              { value: "pending" as const, label: `Pending (${pendingInvitationGroups.length})` },
+              { value: "pending" as const, label: `Pending (${visiblePendingInvitationGroups.length})` },
               { value: "accepted" as const, label: `Accepted (${acceptedInvitationGroups.length})` },
               { value: "rejected" as const, label: `Rejected (${rejectedInvitationGroups.length})` },
               { value: "expired" as const, label: `Expired (${expiredInvitationGroups.length})` },
@@ -897,31 +921,16 @@ export function MyJoinRequestsClient() {
 
           {invitationSubTab === "pending" ? (
             <div className="grid gap-5 md:grid-cols-2 xl:grid-cols-3">
-              {pendingInvitationGroups.length === 0 ? (
+              {visiblePendingInvitationGroups.length === 0 ? (
                 <div className="md:col-span-2 xl:col-span-3">
                   <EmptyState title="No pending invitations" description="All invitations have been resolved." />
                 </div>
               ) : (
-                pendingInvitationGroups.map((group) => {
-                  // Merged expired rows vanish once decided or while their
-                  // feed loads (the feed is the only decided signal); live
-                  // pendings always show. Groups left with no visible row
-                  // render nothing, as their cards did before grouping.
-                  const visibleRows = group.invitations.filter((invitation) => {
-                    if (invitation.status !== "expired") return true;
-                    if (expiredInvitationLoadingById.get(invitation.invitation_id)) return false;
-                    // Widened: the pending anchor admits pendings and
-                    // expired rows only, but the decided rule stays
-                    // verbatim with the pre-grouping card.
-                    const status: string = invitation.status;
-                    const decided =
-                      status === "accepted" ||
-                      getInvitationDecisionResults(
-                        expiredInvitationEventsById.get(invitation.invitation_id) ?? [],
-                      ).some((entry) => entry.action === "reactivation_rejected");
-                    return !decided;
-                  });
-                  if (visibleRows.length === 0) return null;
+                visiblePendingInvitationGroups.map((group) => {
+                  // Rows arrive pre-filtered (visible groups above):
+                  // merged expired rows already vanished once decided
+                  // or while their feed loads; live pendings always show.
+                  const visibleRows = group.invitations;
                   return (
                   <Card key={group.agencyId}>
                     <CardBody className="space-y-4">
