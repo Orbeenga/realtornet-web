@@ -28,7 +28,7 @@ import {
   annotateApprovalOrigins,
   annotateInvitationAcceptContext,
   compareTimelineEntriesDesc,
-  formatMembershipDate,
+  formatMembershipDateTime,
   isGenuineReactivationAcceptance,
   isMultipathSupersededReason,
   isReactivationFlavoredClose,
@@ -866,7 +866,7 @@ export function MembershipTimeline({
             {/* Shared zebra banding lives HERE ONLY (canonical timeline component).
                 Light pair: transparent / gray-50. Dark pair: transparent / white/5. */}
 
-            {resolveTimelineLabel(entry, labelScope)} - {formatMembershipDate(entry.timestamp)}
+            {resolveTimelineLabel(entry, labelScope)} - {formatMembershipDateTime(entry.timestamp)}
           </p>
         ))}
       </div>
@@ -1045,7 +1045,7 @@ export function MembershipTimeline({
             >
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div className="text-xs text-gray-500 dark:text-gray-400">
-                  {formatMembershipDate(entry.timestamp)}
+                  {formatMembershipDateTime(entry.timestamp)}
                 </div>
                 {label !== "Event" ? (
                   /* U-035: every row renders its OWN canonical badge —

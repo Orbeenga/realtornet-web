@@ -9,7 +9,7 @@ import {
   type MembershipPath,
   type OpenPairItem,
 } from "./request-qualifier-vocabulary";
-import { formatMembershipDate } from "./membership-dates";
+import { formatMembershipDate, formatMembershipDateTime } from "./membership-dates";
 
 interface JoinRequestIdentity {
   status?: string | null;
@@ -380,9 +380,9 @@ export function resolvePriorInvitationContextLine(params: {
   sent_at: string;
   rejected_at?: string | null;
 }): string {
-  const sent = formatMembershipDate(params.sent_at);
+  const sent = formatMembershipDateTime(params.sent_at);
   if (!params.rejected_at) return `Previously invited ${sent}`;
-  return `Previously invited ${sent}, declined ${formatMembershipDate(params.rejected_at)}`;
+  return `Previously invited ${sent}, declined ${formatMembershipDateTime(params.rejected_at)}`;
 }
 
 /**

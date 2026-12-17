@@ -13,7 +13,7 @@ import {
 import { useGatedAction } from "@/hooks/useGatedAction";
 import { emptyGate1Context } from "@/lib/gate-registry";
 import {
-  formatMembershipDate,
+  formatMembershipDateTime,
   getLatestRevocation,
 } from "@/features/agencies/components/membershipHistory";
 import { PairAmbientText } from "@/features/agencies/components/MembershipHistoryList";
@@ -104,7 +104,7 @@ export function PostRevocationDashboard() {
           </h2>
           <p className="text-sm leading-6 text-gray-600 dark:text-gray-300">
             You are currently browsing as a seeker. This change was recorded on{" "}
-            {formatMembershipDate(latestRevocation.timestamp)}.
+            {formatMembershipDateTime(latestRevocation.timestamp)}.
           </p>
         </div>
 

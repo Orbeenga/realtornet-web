@@ -34,6 +34,7 @@ import {
   resolvePriorInvitationContextLine,
   type PairAmbientInput,
 } from "@/lib/membership-lifecycle-messages";
+import { formatMembershipDateTime } from "@/lib/membership-dates";
 import {
   annotateCloseWording,
   annotateReactivationAcceptedJoins,
@@ -275,20 +276,23 @@ assert(
   "decided reads live status plus any feed decline, human or machine",
 );
 
-// 5. Prior-invitation context line (agency Pending card), verbatim.
+// 5. Prior-invitation context line (agency Pending card): shape and slot
+// wiring pinned verbatim; datetimes render through the central formatter
+// (expected values use it directly so the pin holds in any timezone).
 assert(
   resolvePriorInvitationContextLine({
     sent_at: "2026-10-01T10:00:00Z",
     rejected_at: "2026-10-03T10:00:00Z",
-  }) === "Previously invited 1 Oct 2026, declined 3 Oct 2026",
-  "context line is verbatim with both dates",
+  }) ===
+    `Previously invited ${formatMembershipDateTime("2026-10-01T10:00:00Z")}, declined ${formatMembershipDateTime("2026-10-03T10:00:00Z")}`,
+  "context line is verbatim with both datetimes",
 );
 assert(
   resolvePriorInvitationContextLine({
     sent_at: "2026-10-01T10:00:00Z",
     rejected_at: null,
-  }) === "Previously invited 1 Oct 2026",
-  "context line degrades without a declined date",
+  }) === `Previously invited ${formatMembershipDateTime("2026-10-01T10:00:00Z")}`,
+  "context line degrades without a declined datetime",
 );
 
 // 6. U-041 Applied emission removed (lead ruling, this session):

@@ -52,7 +52,7 @@ import {
   resolveRowAmbientResolution,
   selectInvitationHistoryExtras,
   compareTimelineEntriesDesc,
-  formatMembershipDate,
+  formatMembershipDateTime,
   type ApprovalOriginRow,
   type ReactivationInvitationRef,
 } from "./membershipHistory";
@@ -205,7 +205,7 @@ function SeekerPendingExpiredSection({
   return (
     <>
       <p className="text-sm text-gray-500 dark:text-gray-400">
-        Reactivated {formatMembershipDate(invitation.reactivation_requested_at ?? invitation.created_at)}
+        Reactivated {formatMembershipDateTime(invitation.reactivation_requested_at ?? invitation.created_at)}
       </p>
       {ambient != null ? <PairAmbientText text={ambient.text} tone={ambient.tone} size="sm" /> : null}
       <div className="flex flex-wrap gap-2">
@@ -938,7 +938,7 @@ export function MyJoinRequestsClient() {
                         ) : (
                           <div key={invitation.invitation_id} className="mt-3 space-y-2">
                             <p className="text-sm text-gray-500 dark:text-gray-400">
-                              Invited {formatMembershipDate(invitation.created_at)}
+                              Invited {formatMembershipDateTime(invitation.created_at)}
                             </p>
                             {(() => {
                               const ambient = resolvePairAmbient({
@@ -1888,7 +1888,7 @@ export function MyJoinRequestsClient() {
                       <Badge variant="outline">{qualifierFor("cancelled")}</Badge>
                     ) : null}
                     <p className="text-sm text-gray-500 dark:text-gray-400">
-                      Submitted {formatMembershipDate(request.submitted_at)}
+                      Submitted {formatMembershipDateTime(request.submitted_at)}
                     </p>
                     {request.cover_note ? (
                       <div className="rounded-lg bg-gray-100 p-3 text-sm dark:bg-gray-800/50">
