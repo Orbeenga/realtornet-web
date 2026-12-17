@@ -1876,6 +1876,74 @@ assert(
   ) === JSON.stringify({ kind: "reactivation", record: "invitation", awaitingViewer: true }),
   "actionable reactivation outranks a fresh pending",
 );
+// Terminal fallback (item 3, cross-tab rejection report): a foreign
+// invitation rejection surfaces only when asked for (join cards pass
+// foreignRecord) and only when no live route outranks it.
+const declinedRow = invitation({ invitation_id: 97, status: "rejected", invited_user_id: 5 });
+const REJECTION_ITEM = { kind: "rejection", record: "invitation", awaitingViewer: false };
+assert(
+  JSON.stringify(
+    resolveOpenPairItem({
+      invitations: [declinedRow],
+      joinRequests: [],
+      downstream: [],
+      viewerIsApplicant: true,
+      foreignRecord: "invitation",
+    }),
+  ) === JSON.stringify(REJECTION_ITEM),
+  "native declined row surfaces as the foreign rejection fallback",
+);
+assert(
+  JSON.stringify(
+    resolveOpenPairItem({
+      invitations: [decidedOffer],
+      joinRequests: [],
+      downstream: rejectedFeed,
+      viewerIsApplicant: true,
+      foreignRecord: "invitation",
+    }),
+  ) === JSON.stringify(REJECTION_ITEM),
+  "feed-evidenced transition decline surfaces as the foreign rejection fallback",
+);
+assert(
+  JSON.stringify(
+    resolveOpenPairItem({
+      invitations: [openInvite, declinedRow],
+      joinRequests: [],
+      downstream: [],
+      viewerIsApplicant: true,
+      foreignRecord: "invitation",
+    }),
+  ) === JSON.stringify({ kind: "invitation", record: "invitation", awaitingViewer: true }),
+  "a live route outranks the foreign rejection fallback",
+);
+assert(
+  resolveOpenPairItem({
+    invitations: [declinedRow],
+    joinRequests: [],
+    downstream: [],
+    viewerIsApplicant: true,
+  }) === null,
+  "without foreignRecord the scorer stays live-only (invitation cards unchanged)",
+);
+assert(
+  resolveOpenPairItem({
+    invitations: [decidedOffer],
+    joinRequests: [],
+    downstream: [
+      feedEntry({
+        id: 98,
+        action: "reactivation_rejected",
+        invitation_id: 94,
+        reason: "Auto-closed: membership resolved through another path.",
+        timestamp: "2026-11-21T10:00:00Z",
+      }),
+    ],
+    viewerIsApplicant: true,
+    foreignRecord: "invitation",
+  }) === null,
+  "machine-only declines never surface as the foreign rejection fallback",
+);
 const appealedRequest = {
   status: "rejected",
   user_id: 5,

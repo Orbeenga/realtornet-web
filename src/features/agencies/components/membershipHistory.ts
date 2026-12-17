@@ -2026,6 +2026,11 @@ export function resolveOpenPairItem(input: {
   joinRequests: OpenPairRow[];
   downstream: MembershipTimelineEntry[];
   viewerIsApplicant: boolean;
+  /* Cross-tab rejection report (terminal fallback only): the foreign
+     lifecycle whose rejections this card cross-reports. Join cards
+     pass "invitation" (ruled); invitation cards omit it (live-only —
+     the reverse direction is a named next step, not built here). */
+  foreignRecord?: "invitation" | null;
 }): OpenPairItem | null {
   const rejectedAfter = (row: OpenPairRow, requestedAt: string, idKey: "invitation_id" | "join_request_id"): boolean => {
     const requestedMs = new Date(requestedAt).getTime();
@@ -2092,6 +2097,25 @@ export function resolveOpenPairItem(input: {
       item: { kind: "reactivation", record: "application", awaitingViewer },
       score: awaitingViewer ? 0 : 2,
     });
+  }
+  // Terminal fallback (state-transition-aware): a foreign-lifecycle
+  // rejection surfaces only when no live route outranks it (score
+  // below every live kind) — a pending item is hotter than a settled
+  // verdict, and members never see guides at all (the suggestion
+  // slot stays silent on active standing). Evidence mirrors the
+  // Rejected admission rule: native declined rows (status flip is
+  // human-only — no machine path writes it) plus feed-evidenced
+  // transition declines (the shared collector: human rows only).
+  // awaitingViewer is false — a verdict awaits nobody.
+  if (input.foreignRecord === "invitation") {
+    const nativeDecline = input.invitations.some((invitation) => invitation.status === "rejected");
+    const transitionDecline = collectReactivationRejectedInvitationIds(input.downstream).size > 0;
+    if (nativeDecline || transitionDecline) {
+      scored.push({
+        item: { kind: "rejection", record: "invitation", awaitingViewer: false },
+        score: 3,
+      });
+    }
   }
   if (scored.length === 0) return null;
   scored.sort((a, b) => a.score - b.score);
