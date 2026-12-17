@@ -226,7 +226,6 @@ const UNGATED_ALLOWLIST: Record<string, string> = {
   useDeletePropertyReview: "[own-confirm] native confirm verified",
   useDeleteAgentReview: "[own-confirm] native confirm verified",
   // Form tier (dedicated validated forms; submit is the confirm).
-  useApplyForAgency: "[form] agency-application create form",
   useUpdateAgencyProfile: "[form] settings form",
   useCreateProperty: "[form] listing create form",
   useUpdateProperty: "[form] listing edit form",
@@ -1373,7 +1372,8 @@ assert(
 /* Agency-application Gate-1 role check: the public intake refuses
    logged-in admins and owners pre-submit; seekers, agents, and
    logged-out submitters pass and the server decides (including the
-   owner_email arm). Dialog-less spec — the form owns its UI. */
+   owner_email arm). Profile A: Gate-1 first, then one shared-dialog
+   confirm naming the drafted agency. */
 {
   const spec = GATE_REGISTRY.agency_application;
   const base: Gate1Context = {
@@ -1401,10 +1401,15 @@ assert(
   );
   assert(
     spec.migrated === true &&
-      spec.dialog === false &&
+      spec.dialog === true &&
+      spec.profile === "A" &&
       spec.gate1.map((c) => c.id).join(",") === "agency-application-role" &&
-      spec.hooks.includes("useApplyForAgency"),
-    "agency_application runs role-only pre-submit (form-owned UI, no dialog)",
+      spec.hooks.includes("useApplyForAgency") &&
+      spec.steps.length === 1 &&
+      spec.steps[0]?.id === "confirm" &&
+      spec.steps[0]?.fields.length === 0 &&
+      spec.steps[0]?.bodyTemplate === "Your application for {agency} will be submitted for review.",
+    "agency_application runs role-only Gate-1 then a single registry confirm (Profile A)",
   );
 }
 // Structural: the registration form actually runs the spec pre-submit.
@@ -1413,10 +1418,12 @@ const agencyApplicationFormSource = readFileSync(
   "utf8",
 );
 assert(
-  agencyApplicationFormSource.includes('resolveActionSpec("agency_application")') &&
-    agencyApplicationFormSource.includes("runGate1Checks(") &&
+  agencyApplicationFormSource.includes('"agency_application"') &&
+    agencyApplicationFormSource.includes("useGatedAction<AgencyApplicationFormValues>") &&
+    agencyApplicationFormSource.includes("ConfirmDestructiveDialog") &&
+    agencyApplicationFormSource.includes("tokens={{ agency:") &&
     agencyApplicationFormSource.includes("actorRole: user?.user_role"),
-  "agency-application form runs the registry Gate-1 with the viewer role",
+  "agency-application form confirms Submit through the registry dialog with the viewer role",
 );
 // Structural: the homepage entry runs the same spec at click time (fail
 // fast for logged-in admins/owners; anonymous navigates untouched).

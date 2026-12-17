@@ -38,6 +38,8 @@ export const AGENCY_SUSPEND_FAILED_TOAST = "Could not suspend agency";
 
 // --- Agency apply / join ---
 export const JOIN_REQUEST_SUBMITTED_TOAST = "Join request submitted";
+export const AGENCY_APPLICATION_SUBMITTED_TOAST =
+  "Application submitted. We'll review and get back to you.";
 export const JOIN_REQUEST_SUBMIT_FAILED_TOAST =
   "Could not submit your join request. Please try again.";
 export const SUBMIT_REVIEW_REQUEST_FAILED_TOAST = "Could not submit review request.";
