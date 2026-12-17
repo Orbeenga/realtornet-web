@@ -195,6 +195,7 @@ export interface RequestLifecycleMatch {
   agency_id?: number | null;
   agency_name?: string | null;
   user_id?: number | null;
+  join_request_id?: number | null;
 }
 
 /* Shared join-request cycle-scoping lives HERE ONLY (canonical membershipHistory module).
@@ -349,6 +350,18 @@ export function getApprovedRequestCycleHistory(
 
     if (entry.source_type === "join_request") {
       return sameLifecycleMoment(entry.timestamp, submittedTime);
+    }
+    // Reconsideration-chain parity with the Rejected side
+    // (getRejectedAppealHistory): the request's own appeal rows ride
+    // the cycle on exact join linkage — the reconsideration POST is
+    // the sole linking flow, so no window is needed. Membership
+    // appeals (null linkage) stay out: they belong to no cycle.
+    if (entry.source_type === "review_request") {
+      return (
+        request.join_request_id != null &&
+        entry.join_request_id === request.join_request_id &&
+        !isMultipathSupersededReason(entry.reason)
+      );
     }
     if (entry.source_type !== "audit_event") return false;
     if (

@@ -158,6 +158,44 @@ assert(
   "reinstatement rides the Approved card like revocation",
 );
 
+// 3b. Reconsideration-chain parity with the Rejected side: the
+//     request's own join-linked appeal rows ride the Approved cycle
+//     on exact FK linkage; other cycles' appeals and membership
+//     appeals (null linkage) stay out.
+function reviewEntry(partial: Record<string, unknown>): MembershipTimelineEntry {
+  return {
+    source_type: "review_request",
+    timestamp: "2026-09-03T10:00:00Z",
+    agency_id: 42,
+    user_id: 7,
+    ...partial,
+  } as unknown as MembershipTimelineEntry;
+}
+assert(
+  getApprovedRequestCycleHistory(
+    [reviewEntry({ id: 98, join_request_id: 21 })],
+    approvedRequest({ join_request_id: 21 }),
+  ).some((entry) => entry.source_type === "review_request" && entry.id === 98),
+  "join-linked appeal rides the Approved cycle",
+);
+assert(
+  !getApprovedRequestCycleHistory(
+    [
+      reviewEntry({ id: 99, join_request_id: 22 }),
+      reviewEntry({ id: 100, join_request_id: null }),
+    ],
+    approvedRequest({ join_request_id: 21 }),
+  ).some((entry) => entry.source_type === "review_request"),
+  "foreign-cycle and membership appeals stay off the Approved cycle",
+);
+assert(
+  getApprovedRequestCycleHistory(
+    [reviewEntry({ id: 101, join_request_id: 21 })],
+    approvedRequest({}),
+  ).every((entry) => entry.source_type !== "review_request" || entry.id !== 101),
+  "appeals stay out when the request carries no join id",
+);
+
 // 4. Active-pair ambient (path first, standing second): a win reads
 //    path plus live standing plus the standing-gated suggestion;
 //    anything else reads standing plus suggestion.
