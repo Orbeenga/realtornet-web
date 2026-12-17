@@ -1196,7 +1196,7 @@ export function AgencyMembersClient() {
      with their tabs — an unloadable rejection reads open until its tab
      loads (transient, self-correcting; the skeleton holds cover first
      paint for each card's own batch). */
-  const openItemForUser = (userId: number | null, foreignRecord?: "invitation" | null) => {
+  const openItemForUser = (userId: number | null, foreignRecord?: "invitation" | "application" | null) => {
     if (userId == null) return null;
     const pairInvitations = invitations.filter((i) => i.invited_user_id === userId);
     return resolveOpenPairItem({
@@ -2551,7 +2551,7 @@ export function AgencyMembersClient() {
                         joinRequests,
                         group.invitations,
                       ),
-                      openItem: openItemForUser(group.userId),
+                      openItem: openItemForUser(group.userId, "application"),
                     });
                     return (
                     <div key={group.key} className="rounded-lg border border-border p-3 text-sm">
@@ -2651,7 +2651,13 @@ export function AgencyMembersClient() {
                       viewerIsApplicant: false,
                       seekerName,
                       agencyName: dashboardAgencyName,
-                      openItem: openItemForUser(group.userId),
+                      openItem: openItemForUser(group.userId, "application"),
+                      // Own-verdict skip: the foreign join-rejection note
+                      // would read as a self-pointer here. Invitations
+                      // offer no reconsideration, so the pointer retires
+                      // permanently and the slot stays silent when settled.
+                      recordTab: "rejected",
+                      reconsiderationClosed: true,
                     });
                     return (
                       <div key={group.key} className="rounded-lg border border-border p-3 text-sm">
@@ -2776,7 +2782,7 @@ export function AgencyMembersClient() {
                       agencyName: dashboardAgencyName,
                       tabContent: scanSplit.tabContent,
                       yieldRoute: scanSplit.yieldRoute,
-                      openItem: openItemForUser(group.userId),
+                      openItem: openItemForUser(group.userId, "application"),
                     });
                     return (
                     <div key={group.key} className="rounded-lg border border-border p-3 text-sm">
@@ -2917,7 +2923,7 @@ export function AgencyMembersClient() {
                       ),
                       tabContent: scanSplit.tabContent,
                       yieldRoute: scanSplit.yieldRoute,
-                      openItem: openItemForUser(group.userId),
+                      openItem: openItemForUser(group.userId, "application"),
                     });
                     return (
                     <div key={group.key} className="rounded-lg border border-border p-3 text-sm">

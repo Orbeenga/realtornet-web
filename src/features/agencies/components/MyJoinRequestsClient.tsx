@@ -761,7 +761,7 @@ export function MyJoinRequestsClient() {
      reactivation) or null. Full member history plus the invitation
      event batches bound rejection attribution to this pair; cards pass
      the result into the combiner, whose suggestion slot guides to it. */
-  const openItemForAgency = (agencyId: number, foreignRecord?: "invitation" | null) => {
+  const openItemForAgency = (agencyId: number, foreignRecord?: "invitation" | "application" | null) => {
     const pairInvitations = invitations.filter((i) => i.agency_id === agencyId);
     return resolveOpenPairItem({
       invitations: pairInvitations,
@@ -1061,7 +1061,7 @@ export function MyJoinRequestsClient() {
                       requests,
                       invitations.filter((invitation) => invitation.agency_id === group.agencyId),
                     ),
-                    openItem: openItemForAgency(group.agencyId),
+                    openItem: openItemForAgency(group.agencyId, "application"),
                   });
                   return (
                   <Card key={group.agencyId}>
@@ -1160,7 +1160,13 @@ export function MyJoinRequestsClient() {
                     standing,
                     viewerIsApplicant: true,
                     agencyName: group.agencyName,
-                    openItem: openItemForAgency(group.agencyId),
+                    openItem: openItemForAgency(group.agencyId, "application"),
+                    // Own-verdict skip: the foreign join-rejection note
+                    // would read as a self-pointer here. Invitations
+                    // offer no reconsideration, so the pointer retires
+                    // permanently and the slot stays silent when settled.
+                    recordTab: "rejected",
+                    reconsiderationClosed: true,
                   });
                   return (
                     <Card key={group.agencyId}>
@@ -1279,7 +1285,7 @@ export function MyJoinRequestsClient() {
                     agencyName: group.agencyName,
                     tabContent: scanSplit.tabContent,
                     yieldRoute: scanSplit.yieldRoute,
-                    openItem: openItemForAgency(group.agencyId),
+                    openItem: openItemForAgency(group.agencyId, "application"),
                   });
                   return (
                   <Card key={group.agencyId}>
@@ -1423,7 +1429,7 @@ export function MyJoinRequestsClient() {
                     ),
                     tabContent: scanSplit.tabContent,
                     yieldRoute: scanSplit.yieldRoute,
-                    openItem: openItemForAgency(group.agencyId),
+                    openItem: openItemForAgency(group.agencyId, "application"),
                   });
                   return (
                   <Card key={group.agencyId}>

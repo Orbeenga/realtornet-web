@@ -1932,7 +1932,7 @@ assert(
     downstream: [],
     viewerIsApplicant: true,
   }) === null,
-  "without foreignRecord the scorer stays live-only (invitation cards unchanged)",
+  "without foreignRecord the scorer stays live-only",
 );
 assert(
   resolveOpenPairItem({
@@ -1951,6 +1951,62 @@ assert(
     foreignRecord: "invitation",
   }) === null,
   "machine-only declines never surface as the foreign rejection fallback",
+);
+// Reverse cross-report (item 4): an invitation card names the pair's
+// join rejections — human rejected rows (transitions flip too) plus
+// feed-evidenced rejected audits (evidence-admitted settled origins).
+// Machine supersessions stay quiet; live routes still outrank.
+const REVERSE_REJECTION_ITEM = { kind: "rejection", record: "application", awaitingViewer: false };
+const rejectedJoinRow = { status: "rejected", user_id: 5, join_request_id: 9, rejection_reason: "Not a fit." };
+const machineClosedJoinRow = { status: "rejected", user_id: 5, join_request_id: 10, rejection_reason: "SYS_CLOSE:JOIN_APPROVE" };
+const rejectedAuditFeed = [
+  feedEntry({ id: 99, action: "rejected", reason: "Not a fit.", timestamp: "2026-11-21T10:00:00Z" }),
+];
+assert(
+  JSON.stringify(
+    resolveOpenPairItem({
+      invitations: [],
+      joinRequests: [rejectedJoinRow],
+      downstream: [],
+      viewerIsApplicant: true,
+      foreignRecord: "application",
+    }),
+  ) === JSON.stringify(REVERSE_REJECTION_ITEM),
+  "human rejected join row surfaces as the reverse rejection fallback",
+);
+assert(
+  JSON.stringify(
+    resolveOpenPairItem({
+      invitations: [],
+      joinRequests: [],
+      downstream: rejectedAuditFeed,
+      viewerIsApplicant: false,
+      foreignRecord: "application",
+    }),
+  ) === JSON.stringify(REVERSE_REJECTION_ITEM),
+  "feed-evidenced rejected audit surfaces as the reverse rejection fallback",
+);
+assert(
+  resolveOpenPairItem({
+    invitations: [],
+    joinRequests: [machineClosedJoinRow],
+    downstream: [],
+    viewerIsApplicant: true,
+    foreignRecord: "application",
+  }) === null,
+  "machine-superseded join rows never surface as the reverse fallback",
+);
+assert(
+  JSON.stringify(
+    resolveOpenPairItem({
+      invitations: [openInvite],
+      joinRequests: [rejectedJoinRow],
+      downstream: [],
+      viewerIsApplicant: true,
+      foreignRecord: "application",
+    }),
+  ) === JSON.stringify({ kind: "invitation", record: "invitation", awaitingViewer: true }),
+  "a live route outranks the reverse rejection fallback",
 );
 const appealedRequest = {
   status: "rejected",

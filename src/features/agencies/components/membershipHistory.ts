@@ -2048,6 +2048,7 @@ export interface OpenPairRow {
   user_id?: number | null;
   invitation_id?: number | null;
   join_request_id?: number | null;
+  rejection_reason?: string | null;
 }
 
 export function resolveOpenPairItem(input: {
@@ -2057,9 +2058,9 @@ export function resolveOpenPairItem(input: {
   viewerIsApplicant: boolean;
   /* Cross-tab rejection report (terminal fallback only): the foreign
      lifecycle whose rejections this card cross-reports. Join cards
-     pass "invitation" (ruled); invitation cards omit it (live-only —
-     the reverse direction is a named next step, not built here). */
-  foreignRecord?: "invitation" | null;
+     pass "invitation" (ruled); invitation cards pass "application"
+     (reverse direction, ruled). */
+  foreignRecord?: "invitation" | "application" | null;
 }): OpenPairItem | null {
   const rejectedAfter = (row: OpenPairRow, requestedAt: string, idKey: "invitation_id" | "join_request_id"): boolean => {
     const requestedMs = new Date(requestedAt).getTime();
@@ -2142,6 +2143,27 @@ export function resolveOpenPairItem(input: {
     if (nativeDecline || transitionDecline) {
       scored.push({
         item: { kind: "rejection", record: "invitation", awaitingViewer: false },
+        score: 3,
+      });
+    }
+  }
+  // Reverse cross-report (same terminal fallback, same score): an
+  // invitation card names the pair's join rejections. Evidence
+  // mirrors the join Rejected admission rule — human rejected rows
+  // (the reject endpoint flips transitions to rejected too, so rows
+  // cover them) plus feed-evidenced rejected audits (evidence-admitted
+  // settled origins). Machine supersessions never report: the
+  // multipath closer rejects pending joins with a SYS_CLOSE marker.
+  if (input.foreignRecord === "application") {
+    const nativeRejection = input.joinRequests.some(
+      (request) => request.status === "rejected" && !isMultipathSupersededReason(request.rejection_reason),
+    );
+    const auditEvidenced = getRejectedDecisionHistory(input.downstream, {}).some(
+      (entry) => entry.action === "rejected",
+    );
+    if (nativeRejection || auditEvidenced) {
+      scored.push({
+        item: { kind: "rejection", record: "application", awaitingViewer: false },
         score: 3,
       });
     }
