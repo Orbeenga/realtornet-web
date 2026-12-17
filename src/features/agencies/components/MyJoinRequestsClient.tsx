@@ -50,6 +50,7 @@ import {
   resolveOpenPairItem,
   resolvePairWinScan,
   resolveRowAmbientResolution,
+  scopeRejectedInvitationHistory,
   selectInvitationHistoryExtras,
   collectReactivationRejectedInvitationIds,
   compareTimelineEntriesDesc,
@@ -1105,16 +1106,23 @@ export function MyJoinRequestsClient() {
                       },
                       { viewerUserId: user?.user_id ?? null, viewerIsApplicant: true },
                     );
-                    // Admitted cards ride their rejection decision rows
-                    // (same merge as Expired/Withdrawn cards), scoped to
-                    // this invitation so sibling records never leak in.
+                    // Rejected sections carry the rejection (column verdict
+                    // for native declines, decision rows for transition
+                    // admissions) plus the single most-recent origin
+                    // column event — never the record's entire
+                    // lifecycle. Scoped to this invitation so sibling
+                    // records never leak in.
                     const decision = getInvitationDecisionResults(
                       memberHistory.filter((entry) => entry.invitation_id === invitation.invitation_id),
                       invitation,
                     );
                     return {
                       invitation,
-                      history: [...resolveInvitationColumnTimeline(invitation), ...decision],
+                      history: scopeRejectedInvitationHistory(
+                        resolveInvitationColumnTimeline(invitation),
+                        decision,
+                        invitation.rejected_at,
+                      ),
                       ambientResolution: resolveRowAmbientResolution({ downstream }),
                     };
                   });

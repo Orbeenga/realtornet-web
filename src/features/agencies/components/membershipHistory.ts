@@ -892,6 +892,111 @@ export function collectReactivationRejectedInvitationIds(
   return ids;
 }
 
+/* Rejected-card provenance row lives HERE ONLY (one selector).
+   Transition-state rule: a rejected row whose history began elsewhere
+   (expired/reactivation origin — on the join side exactly the backend's
+   reactivation-reject flip, since direct reject needs live pending)
+   carries the single most-recent origin event before its rejection,
+   so the card shows where the rejection came from without collecting
+   the origin's entire lifecycle (the full story stays on its home
+   tabs — the Revoked bounded-card shape). Native rows (no origin
+   moments) return null — their anchor + verdict shape is unchanged.
+   Column truth, never feed-derived; row shapes mirror the Approved
+   composer arms (expired, reactivation_requested, reactivated) so
+   the shared U-017 map renders them identically. No feed-suppression
+   guard: Rejected cards never admit expired/reactivation audits
+   (decisions take rejected/joined only), so no twin can exist. */
+export function resolveRejectedProvenanceRow(
+  request: RequestLifecycleMatch,
+): MembershipTimelineEntry | null {
+  const decidedAt =
+    request.decided_at != null ? new Date(request.decided_at).getTime() : Number.POSITIVE_INFINITY;
+  const identity = {
+    agency_id: request.agency_id ?? undefined,
+    agency_name: request.agency_name ?? undefined,
+    user_id: request.user_id ?? undefined,
+  };
+  const candidates: Array<{ at: number; entry: MembershipTimelineEntry }> = [];
+  if (request.originally_expired_at) {
+    candidates.push({
+      at: new Date(request.originally_expired_at).getTime(),
+      entry: {
+        source_type: "audit_event",
+        action: "expired",
+        author_role: "system",
+        timestamp: request.originally_expired_at,
+        ...identity,
+      },
+    });
+  }
+  if (request.reactivation_requested_at) {
+    candidates.push({
+      at: new Date(request.reactivation_requested_at).getTime(),
+      entry: {
+        source_type: "audit_event",
+        action: "reactivation_requested",
+        author_role:
+          request.reactivation_requested_by != null && request.reactivation_requested_by !== request.user_id
+            ? "agency"
+            : "seeker",
+        timestamp: request.reactivation_requested_at,
+        ...identity,
+      },
+    });
+  }
+  if (request.reactivation_accepted_at) {
+    const requesterIsSeeker =
+      request.reactivation_requested_by != null && request.reactivation_requested_by === request.user_id;
+    candidates.push({
+      at: new Date(request.reactivation_accepted_at).getTime(),
+      entry: {
+        source_type: "audit_event",
+        action: "reactivated",
+        author_role: requesterIsSeeker ? "agency" : "seeker",
+        timestamp: request.reactivation_accepted_at,
+        ...identity,
+      },
+    });
+  }
+  const preceding = candidates
+    .filter((candidate) => candidate.at < decidedAt)
+    .sort((first, second) => first.at - second.at);
+  return preceding.length > 0 ? (preceding[preceding.length - 1]?.entry ?? null) : null;
+}
+
+/* Rejected-tab invitation section scoping lives HERE ONLY (one
+   selector). Transition-state rule, invitation form: a Rejected
+   section carries its rejection (the column verdict row for native
+   declines, the decision rows for transition admissions) plus the
+   single most-recent origin column event before the rejection —
+   never the record's entire lifecycle (sent/interest/withdrawn/
+   expired tails stay on their home tabs). The rejection instant is
+   the latest decision, else the rejected_at column; when no origin
+   row precedes it (degenerate clock), the earliest column row stands
+   in — a rejection with zero provenance is worse than an old one. */
+export function scopeRejectedInvitationHistory(
+  columnTimeline: MembershipTimelineEntry[],
+  decisions: MembershipTimelineEntry[],
+  rejectedAt?: string | null,
+): MembershipTimelineEntry[] {
+  const verdictRows = columnTimeline.filter((entry) => entry.action === "rejected");
+  const originRows = columnTimeline.filter((entry) => entry.action !== "rejected");
+  const rejectionInstant = Math.max(
+    ...decisions.map((entry) => new Date(entry.timestamp).getTime()),
+    ...(rejectedAt != null ? [new Date(rejectedAt).getTime()] : []),
+  );
+  const preceding = originRows
+    .filter((entry) => new Date(entry.timestamp).getTime() < rejectionInstant)
+    .sort((first, second) => new Date(first.timestamp).getTime() - new Date(second.timestamp).getTime());
+  const provenance =
+    preceding.length > 0
+      ? preceding[preceding.length - 1]
+      : [...originRows].sort(
+          (first, second) => new Date(first.timestamp).getTime() - new Date(second.timestamp).getTime(),
+        )[0];
+  return [...(provenance != null ? [provenance] : []), ...verdictRows, ...decisions];
+}
+
 /* Reactivation-accept annotation lives HERE ONLY (one annotator).
    Tags joined rows whose invitation carried a reactivation request
    strictly before the accept: the accept resolves the reactivation,
@@ -1476,6 +1581,9 @@ export interface CumulativeRequestMatch {
   reapplication_message?: string | null;
   reapplied_from_request_id?: number | null;
   reactivation_requested_at?: string | null;
+  reactivation_requested_by?: number | null;
+  reactivation_accepted_at?: string | null;
+  originally_expired_at?: string | null;
   agency_id?: number | null;
   agency_name?: string | null;
   user_id?: number | null;
@@ -2823,6 +2931,16 @@ export function resolveCumulativeRequestLifecycleTimeline(
         (request.reapplication_message != null || request.reapplied_from_request_id != null),
       ...identity,
     });
+    // Transition provenance (rejected kind only — Cancelled never
+    // scopes): a rejected row with an expired/reactivation origin
+    // carries its single most-recent origin event between the anchor
+    // and the verdict, so the card shows where the rejection came
+    // from without collecting the origin's entire lifecycle. Native
+    // rows return null (anchor + verdict, unchanged).
+    if (entity.kind === "rejected" && request.status === "rejected") {
+      const provenance = resolveRejectedProvenanceRow(request);
+      if (provenance != null) entries.push(provenance);
+    }
     // Decision row. Rejected rows record the reason inline (U-026 downstream
     // extension: everything downstream of the first canonical rejection,
     // including decision reason/message, stays visible in the card).

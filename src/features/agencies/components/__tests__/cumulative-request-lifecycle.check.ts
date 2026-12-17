@@ -615,6 +615,59 @@ assert(
   "admit set anchors evidence users; others stay out",
 );
 
+// 17. Transition provenance (rejected kind only): a rejected row with an
+//     expired/reactivation origin carries its single most-recent origin
+//     event between the anchor and the verdict; native rows are unchanged
+//     (anchor + verdict, no provenance row).
+const transition = resolveCumulativeRequestLifecycleTimeline(
+  [
+    request({
+      join_request_id: 40,
+      status: "rejected",
+      decided_at: "2026-09-07T10:00:00Z",
+      rejection_reason: "Role filled",
+      originally_expired_at: "2026-09-05T10:00:00Z",
+      reactivation_requested_at: "2026-09-06T10:00:00Z",
+      reactivation_requested_by: 9,
+    }),
+  ],
+  { kind: "rejected" },
+);
+assert(
+  transition.entries.length === 3 &&
+    transition.entries.filter((e) => e.action === "reactivation_requested").length === 1 &&
+    transition.entries.every((e) => e.action !== "expired"),
+  "transition row carries exactly the latest origin moment (requested wins over expired)",
+);
+assert(
+  transition.entries.find((e) => e.action === "reactivation_requested")?.author_role === "agency",
+  "agency-initiated provenance stamps the offer direction",
+);
+const native = resolveCumulativeRequestLifecycleTimeline(
+  [request({ join_request_id: 41, status: "rejected", decided_at: "2026-09-07T10:00:00Z" })],
+  { kind: "rejected" },
+);
+assert(
+  native.entries.length === 2 && native.entries.every((e) => e.action !== "reactivation_requested" && e.action !== "expired"),
+  "native row keeps anchor + verdict with no provenance row",
+);
+const seekerTransition = resolveCumulativeRequestLifecycleTimeline(
+  [
+    request({
+      join_request_id: 42,
+      status: "rejected",
+      decided_at: "2026-09-07T10:00:00Z",
+      reactivation_requested_at: "2026-09-06T10:00:00Z",
+      reactivation_requested_by: 7,
+    }),
+  ],
+  { kind: "rejected" },
+);
+assert(
+  seekerTransition.entries.find((e) => e.action === "reactivation_requested")?.author_role === "seeker",
+  "seeker-initiated provenance stamps the request direction",
+);
+
 if (failures > 0) {
   console.error(`\n${failures} assertion(s) failed`);
   process.exit(1);

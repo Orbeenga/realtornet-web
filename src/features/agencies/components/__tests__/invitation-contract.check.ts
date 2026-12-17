@@ -66,6 +66,7 @@ import {
   resolveMultipathResolution,
   resolveOpenPairItem,
   resolveRowAmbientResolution,
+  scopeRejectedInvitationHistory,
 } from "../membershipHistory";
 import type { AgencyInvitationResponse, MembershipTimelineEntry } from "@/types";
 
@@ -1960,6 +1961,50 @@ assert(
   groupAgencyInvitationCycles(rejectedTransitionFeed, "expired-history").length === 1 &&
     groupAgencyInvitationCycles(rejectedTransitionFeed, "expired-history")[0]?.invitations.length === 2,
   "dual-list: expired keeps both rows while rejected dual-lists the evidenced one",
+);
+
+// 36. Rejected section scoping: the section carries its rejection (column
+//     verdict for native declines, decision rows for transition admissions)
+//     plus the single most-recent origin column event — never the full
+//     lifecycle tail.
+const nativeDeclined = invitation({
+  invitation_id: 94,
+  status: "rejected",
+  rejected_at: "2026-10-08T10:00:00Z",
+  interest_expressed_at: "2026-10-03T10:00:00Z",
+});
+const nativeScoped = scopeRejectedInvitationHistory(resolveInvitationColumnTimeline(nativeDeclined), [], nativeDeclined.rejected_at);
+assert(
+  nativeScoped.map((e) => e.action).join(",") === "interest_expressed,rejected",
+  "native decline keeps verdict plus latest pre-rejection origin event (sent tail dropped)",
+);
+const admittedExpired = invitation({
+  invitation_id: 95,
+  status: "expired",
+  expires_at: "2026-10-20T10:00:00Z",
+  reactivation_requested_at: "2026-10-25T10:00:00Z",
+  reactivation_requested_by: 7,
+});
+const admittedDecisions = [
+  feedEntry({ id: 95, action: "reactivation_rejected", invitation_id: 95, reason: "Not now", timestamp: "2026-10-26T10:00:00Z" }),
+];
+const admittedScoped = scopeRejectedInvitationHistory(
+  resolveInvitationColumnTimeline(admittedExpired),
+  admittedDecisions,
+  admittedExpired.rejected_at,
+);
+assert(
+  admittedScoped.map((e) => e.action).join(",") === "reactivation_requested,reactivation_rejected",
+  "admitted transition keeps decisions plus latest pre-rejection origin event (sent/expired tail dropped)",
+);
+const degenerateScoped = scopeRejectedInvitationHistory(
+  resolveInvitationColumnTimeline(invitation({ invitation_id: 96 })),
+  [],
+  "2026-09-01T10:00:00Z",
+);
+assert(
+  degenerateScoped.length === 1 && degenerateScoped[0]?.action === "sent",
+  "degenerate clock falls back to the earliest column row (provenance never empty)",
 );
 if (failures > 0) {
   console.error(`\n${failures} assertion(s) failed`);
