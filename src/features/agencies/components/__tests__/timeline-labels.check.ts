@@ -351,6 +351,27 @@ assert(
   "scoped legacy invitation undo renders bare Reactivated",
 );
 assert(
+  resolveTimelineLabel(
+    entry({
+      source_type: "audit_event",
+      action: "reactivated",
+      reason: "Agency owner reactivated invitation",
+    }),
+  ) === "Invitation reactivated",
+  "unstamped invitation undo (frozen constant, no invitation_id) reads Invitation reactivated, never reapplied",
+);
+assert(
+  resolveTimelineLabel(
+    entry({
+      source_type: "audit_event",
+      action: "reactivated",
+      reason: "Agency owner reactivated invitation",
+    }),
+    "invitation",
+  ) === "Reactivated",
+  "scoped unstamped invitation undo renders bare Reactivated",
+);
+assert(
   resolveTimelineLabel(entry({ source_type: "audit_event", action: "reactivated", reason: "Applicant accepted reactivation of expired join request" })) ===
     "Application reactivated",
   "genuine reactivation audit (constant reason) still renders Application reactivated",

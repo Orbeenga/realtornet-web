@@ -103,6 +103,19 @@ assert(
   "composer-era acceptance audit never drops as a twin",
 );
 
+// 3c. Invitation undo never pairs: the frozen undo constant marks a
+//     real invitation event, not a reapply artifact, even unstamped
+//     beside a same-instant reapply join.
+const undoAudit = auditEntry({
+  id: 508,
+  action: "reactivated",
+  reason: "Agency owner reactivated invitation",
+});
+assert(
+  dedupeReapplyTwins([reapplyJoin, undoAudit]).length === 2,
+  "invitation undo audit never drops as a twin",
+);
+
 // 4. Cancels are not twins: join rows never render terminal labels, so
 //    the join (submission label) and the audit (Cancelled) are distinct
 //    events and both stay.

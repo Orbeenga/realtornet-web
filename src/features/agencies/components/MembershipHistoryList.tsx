@@ -30,6 +30,7 @@ import {
   compareTimelineEntriesDesc,
   formatMembershipDateTime,
   isGenuineReactivationAcceptance,
+  isInvitationUndoAudit,
   isMultipathSupersededReason,
   isReactivationFlavoredClose,
   isReapplySubmission,
@@ -366,9 +367,12 @@ export function resolveTimelineLabel(
       // legacy reading: the retired invitation path wrote direct
       // undos as "reactivated" (withdrawn back to pending — never
       // offers, never reapplies; no live writer stamps this action
-      // with invitation_id), so those rows read reactivated.
+      // with invitation_id), so those rows read reactivated. The
+      // undo rows carry no stamp, so the stamp alone cannot flip
+      // them — the frozen undo constant flips them (shared
+      // predicate; the stored string names its own artifact).
       if (entry.reason != null && !isGenuineReactivationAcceptance(entry.reason)) {
-        if (entry.invitation_id != null) {
+        if (entry.invitation_id != null || isInvitationUndoAudit(entry.reason)) {
           if (labelScope != null) return "Reactivated";
           return "Invitation reactivated";
         }
