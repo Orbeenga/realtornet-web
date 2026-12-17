@@ -18,7 +18,7 @@ import { ConfirmDestructiveDialog } from "@/components/ui/ConfirmDestructiveDial
 import { useGatedAction } from "@/hooks/useGatedAction";
 import { useAuth } from "@/features/auth/AuthContext";
 import { normalizeAppRole } from "@/features/auth/navigation";
-import { PairAmbientText } from "@/features/agencies/components/MembershipHistoryList";
+import { PairAmbientText, resolveHistoryReasonText } from "@/features/agencies/components/MembershipHistoryList";
 import { REQUEST_SUBMITTED_TOAST } from "@/lib/request-qualifier-vocabulary";
 import {
   useAgencyProfile,
@@ -275,6 +275,10 @@ export function AgencyJoinRequestForm({ agencyId }: AgencyJoinRequestFormProps) 
     ?.filter((request) => String(request.agency_id) === agencyId)
     .find((request) => request.status === "approved" || request.status === "pending");
   const latestHistory = getLatestMembershipRecord(historyQuery.data ?? [], agencyId);
+  // Central reason pipeline (same resolver as the rich tier): machine
+  // reasons humanize, legacy machine rows suppress — never raw.
+  const latestHistoryReasonText =
+    latestHistory != null ? resolveHistoryReasonText(latestHistory, historyQuery.data ?? []) : null;
   const isReturningApplicant = isReturningMembershipAction(latestHistory?.action);
 
   if (reviewRequestSubmitted) {
@@ -371,8 +375,8 @@ export function AgencyJoinRequestForm({ agencyId }: AgencyJoinRequestFormProps) 
                 Request to rejoin {agencyQuery.data.name}
               </h1>
             </div>
-            {latestHistory?.reason ? (
-              <PairAmbientText text={latestHistory.reason} tone="caution" size="sm" />
+            {latestHistoryReasonText ? (
+              <PairAmbientText text={latestHistoryReasonText} tone="caution" size="sm" />
             ) : null}
             <div className="flex flex-wrap gap-3">
               <Button

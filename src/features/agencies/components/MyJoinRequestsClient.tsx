@@ -51,8 +51,9 @@ import {
   resolvePairWinScan,
   resolveRowAmbientResolution,
   selectInvitationHistoryExtras,
+  collectReactivationRejectedInvitationIds,
   compareTimelineEntriesDesc,
-  formatMembershipDate,
+  formatMembershipDateTime,
   type ApprovalOriginRow,
   type ReactivationInvitationRef,
 } from "./membershipHistory";
@@ -205,7 +206,7 @@ function SeekerPendingExpiredSection({
   return (
     <>
       <p className="text-sm text-gray-500 dark:text-gray-400">
-        Reactivated {formatMembershipDate(invitation.reactivation_requested_at ?? invitation.created_at)}
+        Reactivated {formatMembershipDateTime(invitation.reactivation_requested_at ?? invitation.created_at)}
       </p>
       {ambient != null ? <PairAmbientText text={ambient.text} tone={ambient.tone} size="sm" /> : null}
       <div className="flex flex-wrap gap-2">
@@ -619,7 +620,16 @@ export function MyJoinRequestsClient() {
   // viewer-relative predicate); decided rows hide per section below.
   const pendingInvitationGroups = groupMyInvitationCycles(invitations, "pending", user?.user_id ?? null);
   const acceptedInvitationGroups = groupMyInvitationCycles(invitations, "accepted");
-  const rejectedInvitationGroups = groupMyInvitationCycles(invitations, "rejected");
+  // Transition-state rule: reactivation rejections re-home their
+  // invitation to Rejected (dual-listed; Expired/Withdrawn keep them).
+  // Own feed carries the audits (invitation-scoped by the collector).
+  const rejectedInvitationAdmitIds = collectReactivationRejectedInvitationIds(historyQuery.data ?? []);
+  const rejectedInvitationGroups = groupMyInvitationCycles(
+    invitations,
+    "rejected",
+    undefined,
+    rejectedInvitationAdmitIds,
+  );
   const expiredInvitationGroups = groupMyInvitationCycles(invitations, "expired-history");
   const withdrawnInvitationGroups = groupMyInvitationCycles(invitations, "withdrawn-history");
   // Pair-card event feeds (Expired/Withdrawn/Pending-expired rows):
@@ -938,7 +948,7 @@ export function MyJoinRequestsClient() {
                         ) : (
                           <div key={invitation.invitation_id} className="mt-3 space-y-2">
                             <p className="text-sm text-gray-500 dark:text-gray-400">
-                              Invited {formatMembershipDate(invitation.created_at)}
+                              Invited {formatMembershipDateTime(invitation.created_at)}
                             </p>
                             {(() => {
                               const ambient = resolvePairAmbient({
@@ -1095,9 +1105,16 @@ export function MyJoinRequestsClient() {
                       },
                       { viewerUserId: user?.user_id ?? null, viewerIsApplicant: true },
                     );
+                    // Admitted cards ride their rejection decision rows
+                    // (same merge as Expired/Withdrawn cards), scoped to
+                    // this invitation so sibling records never leak in.
+                    const decision = getInvitationDecisionResults(
+                      memberHistory.filter((entry) => entry.invitation_id === invitation.invitation_id),
+                      invitation,
+                    );
                     return {
                       invitation,
-                      history: resolveInvitationColumnTimeline(invitation),
+                      history: [...resolveInvitationColumnTimeline(invitation), ...decision],
                       ambientResolution: resolveRowAmbientResolution({ downstream }),
                     };
                   });
@@ -1888,7 +1905,7 @@ export function MyJoinRequestsClient() {
                       <Badge variant="outline">{qualifierFor("cancelled")}</Badge>
                     ) : null}
                     <p className="text-sm text-gray-500 dark:text-gray-400">
-                      Submitted {formatMembershipDate(request.submitted_at)}
+                      Submitted {formatMembershipDateTime(request.submitted_at)}
                     </p>
                     {request.cover_note ? (
                       <div className="rounded-lg bg-gray-100 p-3 text-sm dark:bg-gray-800/50">

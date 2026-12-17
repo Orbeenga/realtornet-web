@@ -34,7 +34,7 @@ import {
   reviewQueueNarrativeEvent,
   reviewQueueSourceLabel,
 } from "../AgencyMembersClient";
-import { formatMembershipDate } from "../membershipHistory";
+import { formatMembershipDate, formatMembershipDateTime } from "../membershipHistory";
 
 let failures = 0;
 function assert(condition: boolean, message: string) {
@@ -241,8 +241,8 @@ assert(
   "unknown prior status falls back to Review requested",
 );
 
-// 3d. Merged event lines: one self-explanatory "{narrative} {date}" row.
-// Dates render through the central day-first formatter; expected values
+// 3d. Merged event lines: one self-explanatory "{narrative} {datetime}" row.
+// Datetimes render through the central day-first formatter; expected values
 // use it directly so the pin holds in any timezone.
 assert(
   formatMembershipDate("2026-12-08T12:00:00Z") === "8 Dec 2026",
@@ -256,8 +256,8 @@ assert(
       origin: "withdrawn_interest",
       interest_expressed_at: "2026-11-18T12:00:00Z",
     }),
-  ) === `Interest expressed ${formatMembershipDate("2026-11-18T12:00:00Z")}`,
-  "actionable rows merge event and date in one line",
+  ) === `Interest expressed ${formatMembershipDateTime("2026-11-18T12:00:00Z")}`,
+  "actionable rows merge event and datetime in one line",
 );
 assert(
   reviewQueueEventLine(
@@ -267,19 +267,19 @@ assert(
       prior_membership_status: "blocked",
       status: "pending",
     }),
-  ) === `Requested ${formatMembershipDate("2026-09-06T10:00:00Z")}`,
+  ) === `Requested ${formatMembershipDateTime("2026-09-06T10:00:00Z")}`,
   "null-event actionable rows keep the legacy Requested line",
 );
 assert(
   reviewQueueEventLine(
     queueRow({ id: 37, source_type: "join_request", status: "accepted" }),
-  ) === `Accepted ${formatMembershipDate("2026-09-06T10:00:00Z")}`,
+  ) === `Accepted ${formatMembershipDateTime("2026-09-06T10:00:00Z")}`,
   "decided rows keep the decision line",
 );
 assert(
   reviewQueueEventLine(
     queueRow({ id: 38, source_type: "review_request", origin_status: "rejected", status: "declined" }),
-  ) === `Rejected ${formatMembershipDate("2026-09-06T10:00:00Z")}`,
+  ) === `Rejected ${formatMembershipDateTime("2026-09-06T10:00:00Z")}`,
   "declined rows read Rejected (a decline functions as a terminal rejection)",
 );
 

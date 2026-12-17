@@ -13,10 +13,10 @@ import {
 import { useGatedAction } from "@/hooks/useGatedAction";
 import { emptyGate1Context } from "@/lib/gate-registry";
 import {
-  formatMembershipDate,
+  formatMembershipDateTime,
   getLatestRevocation,
 } from "@/features/agencies/components/membershipHistory";
-import { PairAmbientText } from "@/features/agencies/components/MembershipHistoryList";
+import { PairAmbientText, resolveHistoryReasonText } from "@/features/agencies/components/MembershipHistoryList";
 import { REQUEST_SUBMITTED_TOAST } from "@/lib/request-qualifier-vocabulary";
 import {
   REVIEW_REQUEST_CONFLICT_TOAST,
@@ -78,6 +78,10 @@ export function PostRevocationDashboard() {
   }
 
   const latestRevocation = getLatestRevocation(historyQuery.data ?? []);
+  // Central reason pipeline (same resolver as the rich tier): machine
+  // reasons humanize, legacy machine rows suppress — never raw.
+  const revocationReasonText =
+    latestRevocation != null ? resolveHistoryReasonText(latestRevocation, historyQuery.data ?? []) : null;
 
   if (!latestRevocation || latestRevocation.agency_id == null) {
     return null;
@@ -104,12 +108,12 @@ export function PostRevocationDashboard() {
           </h2>
           <p className="text-sm leading-6 text-gray-600 dark:text-gray-300">
             You are currently browsing as a seeker. This change was recorded on{" "}
-            {formatMembershipDate(latestRevocation.timestamp)}.
+            {formatMembershipDateTime(latestRevocation.timestamp)}.
           </p>
         </div>
 
-        {latestRevocation.reason ? (
-          <PairAmbientText text={latestRevocation.reason} tone="caution" size="sm" />
+        {revocationReasonText ? (
+          <PairAmbientText text={revocationReasonText} tone="caution" size="sm" />
         ) : null}
 
         {hasPendingReview ? (

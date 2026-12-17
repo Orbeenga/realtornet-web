@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useState } from "react";
 import { AgencyAvatar, Badge, Button, Card, CardBody } from "@/components";
 import { ConfirmDestructiveDialog } from "@/components/ui/ConfirmDestructiveDialog";
-import { PairAmbientText } from "@/features/agencies/components/MembershipHistoryList";
+import { PairAmbientText, resolveHistoryReasonText } from "@/features/agencies/components/MembershipHistoryList";
 import { useGatedAction } from "@/hooks/useGatedAction";
 import { useAuth } from "@/features/auth/AuthContext";
 import { normalizeAppRole } from "@/features/auth/navigation";
@@ -58,6 +58,10 @@ export function AgencyProfileHeader({ agency }: AgencyProfileHeaderProps) {
     historyQuery.data ?? [],
     agency.agency_id,
   );
+  // Central reason pipeline (same resolver as the rich tier): machine
+  // reasons humanize, legacy machine rows suppress — never raw.
+  const latestHistoryReasonText =
+    latestHistory != null ? resolveHistoryReasonText(latestHistory, historyQuery.data ?? []) : null;
   const isActiveMember = matchingMembership?.status === "active";
   const isBlockedMember = matchingMembership?.status === "blocked";
   const hasPendingReview =
@@ -202,9 +206,9 @@ export function AgencyProfileHeader({ agency }: AgencyProfileHeaderProps) {
     if (isReturningApplicant) {
       return (
         <div className="w-full max-w-sm space-y-2">
-          {latestHistory?.reason ? (
+          {latestHistoryReasonText ? (
             <p className="rounded-md bg-gray-50 px-3 py-2 text-sm text-gray-600 dark:bg-gray-900 dark:text-gray-300">
-              {latestHistory.reason}
+              {latestHistoryReasonText}
             </p>
           ) : null}
           <Button

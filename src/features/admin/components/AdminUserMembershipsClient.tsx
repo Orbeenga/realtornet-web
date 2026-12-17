@@ -5,7 +5,7 @@ import { useParams, useSearchParams } from "next/navigation";
 import { Badge, Card, CardBody, EmptyState, ErrorState, LoadingState } from "@/components";
 import { useAdminUserMemberships } from "@/features/admin/hooks/useAdminUsers";
 import { useAdminRoleGate } from "@/hooks/useAdminRoleGate";
-import { formatMembershipDate } from "@/features/agencies/components/membershipHistory";
+import { formatMembershipDateTime } from "@/features/agencies/components/membershipHistory";
 
 function getMembershipStatusVariant(status: string): "success" | "warning" | "danger" | "outline" | "default" {
   if (status === "active") return "success";
@@ -20,9 +20,9 @@ function formatMembershipStatus(status: string): string {
   return status;
 }
 
-function formatOptionalMembershipDate(value: string | null | undefined): string {
+function formatOptionalMembershipDateTime(value: string | null | undefined): string {
   if (!value) return "—";
-  return formatMembershipDate(value);
+  return formatMembershipDateTime(value);
 }
 
 export function AdminUserMembershipsClient() {
@@ -103,11 +103,11 @@ export function AdminUserMembershipsClient() {
                       {membership.agency_name}
                     </Link>
                     <p className="text-xs text-gray-500 dark:text-gray-400">
-                      Joined {formatOptionalMembershipDate(membership.created_at)}
+                      Joined {formatOptionalMembershipDateTime(membership.created_at)}
                     </p>
                     {membership.deleted_at ? (
                       <p className="text-xs text-gray-400 dark:text-gray-500">
-                        Ended {formatOptionalMembershipDate(membership.deleted_at)}
+                        Ended {formatOptionalMembershipDateTime(membership.deleted_at)}
                       </p>
                     ) : null}
                   </div>

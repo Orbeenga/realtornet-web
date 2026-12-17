@@ -664,6 +664,23 @@ export function isGenuineReactivationAcceptance(reason: string | null | undefine
   );
 }
 
+/* Invitation-undo audit predicate lives HERE ONLY (one rule). The retired
+   invitation path wrote direct undos (withdrawn back to pending) as action
+   "reactivated" with the frozen constant below and NO invitation_id stamp
+   (verified: no live writer in backend app code produces this string, and
+   no live writer stamps this action with invitation_id). Legacy rows stay
+   untouched (append-only); migration 0d0bac050c91 rules that the frontend
+   disambiguates them at read time by reason — this set is that rule for
+   the undo. Exact-match only, like the humanize tables: the constant
+   names its own artifact ("reactivated invitation"), never a guess. */
+const INVITATION_UNDO_AUDIT_REASONS: ReadonlySet<string> = new Set([
+  "Agency owner reactivated invitation",
+]);
+
+export function isInvitationUndoAudit(reason: string | null | undefined): boolean {
+  return reason != null && INVITATION_UNDO_AUDIT_REASONS.has(reason);
+}
+
 /* Same-decision instant window: rows written by one endpoint call share
    a transaction instant (or land microseconds apart); rows from
    different cycles never land this close. Shared by anchor matching
@@ -686,10 +703,13 @@ export function isReapplySubmission(entry: {
 /* Shared reapply-twin dedupe lives HERE ONLY (canonical membershipHistory
    module). A reapply writes TWO feed rows for ONE event — the join row
    (lineage, cycle, message) and its audit twin (action "reapplied", or
-   legacy "reactivated" with a non-acceptance reason; same message verbatim,
-   same transaction instant) — and both render the identical label, so
-   History echoes. Callers pass pair-scoped feeds; the audit twin drops
-   and the strictly richer join row survives, so no event is lost.
+   legacy "reactivated" with a non-acceptance, non-undo reason; same
+   message verbatim, same transaction instant) — and both render the
+   identical label, so History echoes. Invitation undos never pair (a
+   reapply twin is join-side by definition; pairing one would swallow a
+   real invitation event). Callers pass pair-scoped feeds; the audit
+   twin drops and the strictly richer join row survives, so no event
+   is lost.
    Pairing is greedy nearest-instant within the window, one audit per
    join: a genuine backend double-write still renders (visible defect),
    never silently hides. Pagination caveat: pairing runs over the LOADED
@@ -703,7 +723,8 @@ export function dedupeReapplyTwins(
       entry.source_type === "audit_event" &&
       (entry.action === "reapplied" ||
         (entry.action === "reactivated" &&
-          !isGenuineReactivationAcceptance(entry.reason))),
+          !isGenuineReactivationAcceptance(entry.reason) &&
+          !isInvitationUndoAudit(entry.reason))),
   );
   if (audits.length === 0) return entries;
   const joins = entries.filter(
@@ -845,6 +866,31 @@ const INVITATION_DECISION_ACTIONS: ReadonlySet<string> = new Set([
   "reactivation_rejected",
   "joined",
 ]);
+
+/* Rejected-tab invitation admission lives HERE ONLY (one collector).
+   Transition-state rule: a reactivation rejection re-homes its
+   invitation to Rejected (dual-listed: Expired/Withdrawn anchors keep
+   it). Backend stamps audit-only (rows stay expired/withdrawn — no
+   column flips), so admission reads the feed, mirroring the join
+   evidence sets. Multipath-superseded declines are terminality
+   evidence, never admission (a system close must not surface a
+   card). Invitation-scoped: join-side reactivation rejections
+   (invitation_id null) never admit invitations. */
+export function collectReactivationRejectedInvitationIds(
+  entries: MembershipTimelineEntry[],
+): Set<number> {
+  const ids = new Set<number>();
+  for (const entry of entries) {
+    if (
+      entry.action === "reactivation_rejected" &&
+      entry.invitation_id != null &&
+      !isMultipathSupersededReason(entry.reason)
+    ) {
+      ids.add(entry.invitation_id);
+    }
+  }
+  return ids;
+}
 
 /* Reactivation-accept annotation lives HERE ONLY (one annotator).
    Tags joined rows whose invitation carried a reactivation request
@@ -2539,6 +2585,7 @@ function isAnchorInvitation(
   invitation: AgencyInvitationResponse,
   anchor: InvitationCycleAnchor,
   viewerUserId: number | null,
+  admitInvitationIds?: ReadonlySet<number>,
 ): boolean {
   if (anchor === "expired-history") return hasExpiredHistory(invitation);
   if (anchor === "withdrawn-history") return hasWithdrawnHistory(invitation);
@@ -2551,17 +2598,27 @@ function isAnchorInvitation(
       isAgencyRequestedExpiredInvitation(invitation, viewerUserId)
     );
   }
+  if (anchor === "rejected") {
+    // Transition-state rule: invitee-declined rows plus reactivation-
+    // rejected evidence (dual-listed; Expired/Withdrawn keep them).
+    return (
+      invitation.status === "rejected" ||
+      (invitation.invitation_id != null &&
+        (admitInvitationIds?.has(invitation.invitation_id) ?? false))
+    );
+  }
   return invitation.status === anchor;
 }
 
 export function groupAgencyInvitationCycles(
   invitations: AgencyInvitationResponse[],
   anchor: InvitationCycleAnchor,
+  admitInvitationIds?: ReadonlySet<number>,
 ) {
   const groups = new Map<string, AgencyInvitationCycleGroup>();
 
   for (const invitation of invitations) {
-    if (!isAnchorInvitation(invitation, anchor, null)) continue;
+    if (!isAnchorInvitation(invitation, anchor, null, admitInvitationIds)) continue;
     const userId = invitation.invited_user_id ?? null;
     const key =
       userId != null
@@ -2609,11 +2666,12 @@ export function groupMyInvitationCycles(
   invitations: AgencyInvitationResponse[],
   anchor: InvitationCycleAnchor,
   viewerUserId: number | null = null,
+  admitInvitationIds?: ReadonlySet<number>,
 ) {
   const groups = new Map<number, MyInvitationCycleGroup>();
 
   for (const invitation of invitations) {
-    if (!isAnchorInvitation(invitation, anchor, viewerUserId)) continue;
+    if (!isAnchorInvitation(invitation, anchor, viewerUserId, admitInvitationIds)) continue;
     const current = groups.get(invitation.agency_id);
     if (current) {
       current.invitations.push(invitation);

@@ -28,8 +28,9 @@ import {
   annotateApprovalOrigins,
   annotateInvitationAcceptContext,
   compareTimelineEntriesDesc,
-  formatMembershipDate,
+  formatMembershipDateTime,
   isGenuineReactivationAcceptance,
+  isInvitationUndoAudit,
   isMultipathSupersededReason,
   isReactivationFlavoredClose,
   isReapplySubmission,
@@ -366,9 +367,12 @@ export function resolveTimelineLabel(
       // legacy reading: the retired invitation path wrote direct
       // undos as "reactivated" (withdrawn back to pending — never
       // offers, never reapplies; no live writer stamps this action
-      // with invitation_id), so those rows read reactivated.
+      // with invitation_id), so those rows read reactivated. The
+      // undo rows carry no stamp, so the stamp alone cannot flip
+      // them — the frozen undo constant flips them (shared
+      // predicate; the stored string names its own artifact).
       if (entry.reason != null && !isGenuineReactivationAcceptance(entry.reason)) {
-        if (entry.invitation_id != null) {
+        if (entry.invitation_id != null || isInvitationUndoAudit(entry.reason)) {
           if (labelScope != null) return "Reactivated";
           return "Invitation reactivated";
         }
@@ -866,7 +870,7 @@ export function MembershipTimeline({
             {/* Shared zebra banding lives HERE ONLY (canonical timeline component).
                 Light pair: transparent / gray-50. Dark pair: transparent / white/5. */}
 
-            {resolveTimelineLabel(entry, labelScope)} - {formatMembershipDate(entry.timestamp)}
+            {resolveTimelineLabel(entry, labelScope)} - {formatMembershipDateTime(entry.timestamp)}
           </p>
         ))}
       </div>
@@ -1045,7 +1049,7 @@ export function MembershipTimeline({
             >
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div className="text-xs text-gray-500 dark:text-gray-400">
-                  {formatMembershipDate(entry.timestamp)}
+                  {formatMembershipDateTime(entry.timestamp)}
                 </div>
                 {label !== "Event" ? (
                   /* U-035: every row renders its OWN canonical badge —

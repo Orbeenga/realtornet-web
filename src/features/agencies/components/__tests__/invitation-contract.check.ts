@@ -34,9 +34,11 @@ import {
   resolvePriorInvitationContextLine,
   type PairAmbientInput,
 } from "@/lib/membership-lifecycle-messages";
+import { formatMembershipDateTime } from "@/lib/membership-dates";
 import {
   annotateCloseWording,
   annotateReactivationAcceptedJoins,
+  collectReactivationRejectedInvitationIds,
   countDistinctEntities,
   getAcceptedInvitationDownstreamEvents,
   getInvitationDecisionResults,
@@ -275,20 +277,23 @@ assert(
   "decided reads live status plus any feed decline, human or machine",
 );
 
-// 5. Prior-invitation context line (agency Pending card), verbatim.
+// 5. Prior-invitation context line (agency Pending card): shape and slot
+// wiring pinned verbatim; datetimes render through the central formatter
+// (expected values use it directly so the pin holds in any timezone).
 assert(
   resolvePriorInvitationContextLine({
     sent_at: "2026-10-01T10:00:00Z",
     rejected_at: "2026-10-03T10:00:00Z",
-  }) === "Previously invited 1 Oct 2026, declined 3 Oct 2026",
-  "context line is verbatim with both dates",
+  }) ===
+    `Previously invited ${formatMembershipDateTime("2026-10-01T10:00:00Z")}, declined ${formatMembershipDateTime("2026-10-03T10:00:00Z")}`,
+  "context line is verbatim with both datetimes",
 );
 assert(
   resolvePriorInvitationContextLine({
     sent_at: "2026-10-01T10:00:00Z",
     rejected_at: null,
-  }) === "Previously invited 1 Oct 2026",
-  "context line degrades without a declined date",
+  }) === `Previously invited ${formatMembershipDateTime("2026-10-01T10:00:00Z")}`,
+  "context line degrades without a declined datetime",
 );
 
 // 6. U-041 Applied emission removed (lead ruling, this session):
@@ -1910,6 +1915,51 @@ assert(
       }),
     ) === JSON.stringify({ kind: "application", record: "application", awaitingViewer: true }),
   "appeal short-circuits stale stamps; agency decider outranks fresh pending, seeker waiter yields to it",
+);
+
+// 35. Rejected transition-state admission: invitee-declined rows plus
+//     reactivation-rejected evidence (dual-listed; Expired/Withdrawn keep
+//     them). Machine-marked declines never admit; join-side rejections
+//     (invitation_id null) never admit invitations.
+const rejectedTransitionFeed = [
+  invitation({ invitation_id: 91, status: "rejected", invited_user_id: 7 }),
+  invitation({ invitation_id: 92, status: "expired", invited_user_id: 7 }),
+  invitation({ invitation_id: 93, status: "expired", invited_user_id: 7 }),
+];
+const rejectedTransitionAudits = [
+  feedEntry({ id: 91, action: "reactivation_rejected", invitation_id: 92, reason: "Not now" }),
+  feedEntry({ id: 92, action: "reactivation_rejected", invitation_id: null }),
+  feedEntry({ id: 93, action: "reactivation_rejected", invitation_id: 93, reason: "SYS_CLOSE:BLOCK" }),
+];
+const rejectedTransitionAdmit = collectReactivationRejectedInvitationIds(rejectedTransitionAudits);
+assert(
+  rejectedTransitionAdmit.size === 1 && rejectedTransitionAdmit.has(92),
+  "collector admits the human decline only (join-side and machine rows excluded)",
+);
+assert(
+  groupAgencyInvitationCycles(rejectedTransitionFeed, "rejected", rejectedTransitionAdmit)
+    .flatMap((g) => g.invitations.map((i) => i.invitation_id))
+    .sort()
+    .join(",") === "91,92",
+  "agency rejected admits declined rows plus evidenced reactivations",
+);
+assert(
+  groupMyInvitationCycles(rejectedTransitionFeed, "rejected", null, rejectedTransitionAdmit)
+    .flatMap((g) => g.invitations.map((i) => i.invitation_id))
+    .sort()
+    .join(",") === "91,92",
+  "seeker rejected admits declined rows plus evidenced reactivations",
+);
+assert(
+  groupAgencyInvitationCycles(rejectedTransitionFeed, "rejected")
+    .flatMap((g) => g.invitations.map((i) => i.invitation_id))
+    .join(",") === "91",
+  "without evidence only declined rows enter (no leak)",
+);
+assert(
+  groupAgencyInvitationCycles(rejectedTransitionFeed, "expired-history").length === 1 &&
+    groupAgencyInvitationCycles(rejectedTransitionFeed, "expired-history")[0]?.invitations.length === 2,
+  "dual-list: expired keeps both rows while rejected dual-lists the evidenced one",
 );
 if (failures > 0) {
   console.error(`\n${failures} assertion(s) failed`);

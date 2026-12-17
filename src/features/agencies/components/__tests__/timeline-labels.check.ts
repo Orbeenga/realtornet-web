@@ -351,6 +351,27 @@ assert(
   "scoped legacy invitation undo renders bare Reactivated",
 );
 assert(
+  resolveTimelineLabel(
+    entry({
+      source_type: "audit_event",
+      action: "reactivated",
+      reason: "Agency owner reactivated invitation",
+    }),
+  ) === "Invitation reactivated",
+  "unstamped invitation undo (frozen constant, no invitation_id) reads Invitation reactivated, never reapplied",
+);
+assert(
+  resolveTimelineLabel(
+    entry({
+      source_type: "audit_event",
+      action: "reactivated",
+      reason: "Agency owner reactivated invitation",
+    }),
+    "invitation",
+  ) === "Reactivated",
+  "scoped unstamped invitation undo renders bare Reactivated",
+);
+assert(
   resolveTimelineLabel(entry({ source_type: "audit_event", action: "reactivated", reason: "Applicant accepted reactivation of expired join request" })) ===
     "Application reactivated",
   "genuine reactivation audit (constant reason) still renders Application reactivated",
@@ -698,6 +719,20 @@ assert(
     ) === "User expressed interest in withdrawn invitation" &&
     resolveHistoryReasonText(named("Some future machine string"), []) === "Some future machine string",
   "missing or blank names and unknown strings fall back to verbatim",
+);
+// Transition-state Rejected rule: an admitted invitation's rejection
+// decision row renders its human reason verbatim on the rich-tier card.
+assert(
+  resolveHistoryReasonText(
+    entry({
+      source_type: "audit_event",
+      action: "reactivation_rejected",
+      invitation_id: 9,
+      reason: "We are full right now",
+    }),
+    [],
+  ) === "We are full right now",
+  "human reactivation rejection reason renders verbatim on Rejected cards",
 );
 
 // Invitation-accept context fallback: bare legacy accepts (no
