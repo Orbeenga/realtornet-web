@@ -699,6 +699,20 @@ assert(
     resolveHistoryReasonText(named("Some future machine string"), []) === "Some future machine string",
   "missing or blank names and unknown strings fall back to verbatim",
 );
+// Transition-state Rejected rule: an admitted invitation's rejection
+// decision row renders its human reason verbatim on the rich-tier card.
+assert(
+  resolveHistoryReasonText(
+    entry({
+      source_type: "audit_event",
+      action: "reactivation_rejected",
+      invitation_id: 9,
+      reason: "We are full right now",
+    }),
+    [],
+  ) === "We are full right now",
+  "human reactivation rejection reason renders verbatim on Rejected cards",
+);
 
 // Invitation-accept context fallback: bare legacy accepts (no
 // invitation_id) in a proven invitation-only pair take the invitation
