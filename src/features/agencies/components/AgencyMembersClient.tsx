@@ -83,6 +83,7 @@ import {
 import {
   annotateCloseWording,
   annotateReactivationAcceptedJoins,
+  collectReactivationRejectedInvitationIds,
   countDistinctEntities,
   dedupeReapplyTwins,
   formatMembershipDateTime,
@@ -721,7 +722,8 @@ export function AgencyMembersClient() {
   // counters read groups, never rows.
   const pendingInvitationGroups = groupAgencyInvitationCycles(invitations, "pending");
   const acceptedInvitationGroups = groupAgencyInvitationCycles(invitations, "accepted");
-  const rejectedInvitationGroups = groupAgencyInvitationCycles(invitations, "rejected");
+  // Rejected groups compute below (after the event batches): transition-
+  // state admission reads reactivation-rejection evidence from them.
   const expiredInvitationGroups = groupAgencyInvitationCycles(invitations, "expired-history");
   const withdrawnInvitationGroups = groupAgencyInvitationCycles(invitations, "withdrawn-history");
   // Pair-card event feeds (Expired/Withdrawn rows): batched per tab so the
@@ -745,6 +747,25 @@ export function AgencyMembersClient() {
   );
   const withdrawnInvitationEventsById = new Map(
     withdrawnInvitationEventIds.map((invitationId, index) => [invitationId, withdrawnInvitationEventQueries[index]?.data ?? []] as const),
+  );
+  // Transition-state rule: reactivation rejections re-home their
+  // invitation to Rejected (dual-listed; Expired/Withdrawn keep them).
+  // Every reactivation decline lands on an expired or withdrawn row, so
+  // the two event batches above already cover all candidates — zero new
+  // queries. Batches are per-invitation scoped, so the union needs no
+  // further scoping.
+  const rejectedInvitationAdmitIds = new Set<number>();
+  for (const eventsById of [expiredInvitationEventsById, withdrawnInvitationEventsById]) {
+    for (const events of eventsById.values()) {
+      for (const admitted of collectReactivationRejectedInvitationIds(events)) {
+        rejectedInvitationAdmitIds.add(admitted);
+      }
+    }
+  }
+  const rejectedInvitationGroups = groupAgencyInvitationCycles(
+    invitations,
+    "rejected",
+    rejectedInvitationAdmitIds,
   );
   // Resolve rule: per-invitee member history for the Expired/Withdrawn
   // tabs, so a later membership (sibling accept/approve) flips the
@@ -2582,9 +2603,16 @@ export function AgencyMembersClient() {
                         },
                         { viewerUserId: user?.user_id ?? null, viewerIsApplicant: false },
                       );
+                      // Admitted cards ride their rejection decision rows
+                      // (same merge as Expired/Withdrawn cards), scoped to
+                      // this invitation so sibling records never leak in.
+                      const decision = getInvitationDecisionResults(
+                        memberHistory.filter((entry) => entry.invitation_id === invitation.invitation_id),
+                        invitation,
+                      );
                       return {
                         invitation,
-                        history: resolveInvitationColumnTimeline(invitation),
+                        history: [...resolveInvitationColumnTimeline(invitation), ...decision],
                         ambientResolution: resolveRowAmbientResolution({ downstream }),
                       };
                     });

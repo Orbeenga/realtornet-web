@@ -846,6 +846,31 @@ const INVITATION_DECISION_ACTIONS: ReadonlySet<string> = new Set([
   "joined",
 ]);
 
+/* Rejected-tab invitation admission lives HERE ONLY (one collector).
+   Transition-state rule: a reactivation rejection re-homes its
+   invitation to Rejected (dual-listed: Expired/Withdrawn anchors keep
+   it). Backend stamps audit-only (rows stay expired/withdrawn — no
+   column flips), so admission reads the feed, mirroring the join
+   evidence sets. Multipath-superseded declines are terminality
+   evidence, never admission (a system close must not surface a
+   card). Invitation-scoped: join-side reactivation rejections
+   (invitation_id null) never admit invitations. */
+export function collectReactivationRejectedInvitationIds(
+  entries: MembershipTimelineEntry[],
+): Set<number> {
+  const ids = new Set<number>();
+  for (const entry of entries) {
+    if (
+      entry.action === "reactivation_rejected" &&
+      entry.invitation_id != null &&
+      !isMultipathSupersededReason(entry.reason)
+    ) {
+      ids.add(entry.invitation_id);
+    }
+  }
+  return ids;
+}
+
 /* Reactivation-accept annotation lives HERE ONLY (one annotator).
    Tags joined rows whose invitation carried a reactivation request
    strictly before the accept: the accept resolves the reactivation,
@@ -2539,6 +2564,7 @@ function isAnchorInvitation(
   invitation: AgencyInvitationResponse,
   anchor: InvitationCycleAnchor,
   viewerUserId: number | null,
+  admitInvitationIds?: ReadonlySet<number>,
 ): boolean {
   if (anchor === "expired-history") return hasExpiredHistory(invitation);
   if (anchor === "withdrawn-history") return hasWithdrawnHistory(invitation);
@@ -2551,17 +2577,27 @@ function isAnchorInvitation(
       isAgencyRequestedExpiredInvitation(invitation, viewerUserId)
     );
   }
+  if (anchor === "rejected") {
+    // Transition-state rule: invitee-declined rows plus reactivation-
+    // rejected evidence (dual-listed; Expired/Withdrawn keep them).
+    return (
+      invitation.status === "rejected" ||
+      (invitation.invitation_id != null &&
+        (admitInvitationIds?.has(invitation.invitation_id) ?? false))
+    );
+  }
   return invitation.status === anchor;
 }
 
 export function groupAgencyInvitationCycles(
   invitations: AgencyInvitationResponse[],
   anchor: InvitationCycleAnchor,
+  admitInvitationIds?: ReadonlySet<number>,
 ) {
   const groups = new Map<string, AgencyInvitationCycleGroup>();
 
   for (const invitation of invitations) {
-    if (!isAnchorInvitation(invitation, anchor, null)) continue;
+    if (!isAnchorInvitation(invitation, anchor, null, admitInvitationIds)) continue;
     const userId = invitation.invited_user_id ?? null;
     const key =
       userId != null
@@ -2609,11 +2645,12 @@ export function groupMyInvitationCycles(
   invitations: AgencyInvitationResponse[],
   anchor: InvitationCycleAnchor,
   viewerUserId: number | null = null,
+  admitInvitationIds?: ReadonlySet<number>,
 ) {
   const groups = new Map<number, MyInvitationCycleGroup>();
 
   for (const invitation of invitations) {
-    if (!isAnchorInvitation(invitation, anchor, viewerUserId)) continue;
+    if (!isAnchorInvitation(invitation, anchor, viewerUserId, admitInvitationIds)) continue;
     const current = groups.get(invitation.agency_id);
     if (current) {
       current.invitations.push(invitation);
