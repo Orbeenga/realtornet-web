@@ -265,6 +265,14 @@ assert(
   "machine reactivation declines leave decision rows; human declines and wins ride",
 );
 assert(
+  getInvitationDecisionResults([
+    feedEntry({ id: 11, action: "rejected", invitation_id: 9, reason: "Timing is bad" }),
+    feedEntry({ id: 12, action: "rejected", reason: "Join-side verdict" }),
+    feedEntry({ id: 13, action: "rejected", invitation_id: 9, reason: "SYS_CLOSE:BLOCK" }),
+  ]).map((r) => r.id).join(",") === "11",
+  "noted native declines ride invitation-scoped; join-side and machine rejected rows stay out",
+);
+assert(
   resolveInvitationDecided({ status: "accepted" }, []) === true &&
     resolveInvitationDecided(
       { status: "expired" },
@@ -2073,6 +2081,33 @@ const degenerateScoped = scopeRejectedInvitationHistory(
 assert(
   degenerateScoped.length === 1 && degenerateScoped[0]?.action === "sent",
   "degenerate clock falls back to the earliest column row (provenance never empty)",
+);
+// Audit covers verdict: a noted native decline renders its real audit
+// (timestamp + reason, strictly richer) and the dateless column
+// synthesis stands down; noteless declines keep the column verdict.
+const notedDecisions = [
+  feedEntry({
+    id: 99,
+    action: "rejected",
+    invitation_id: 94,
+    reason: "Timing is bad",
+    timestamp: "2026-10-08T10:00:00Z",
+  }),
+];
+const notedScoped = scopeRejectedInvitationHistory(
+  resolveInvitationColumnTimeline(nativeDeclined),
+  notedDecisions,
+  nativeDeclined.rejected_at,
+);
+assert(
+  notedScoped.map((e) => e.action).join(",") === "interest_expressed,rejected" &&
+    notedScoped[1]?.id === 99 &&
+    notedScoped[1]?.reason === "Timing is bad",
+  "noted native decline renders its audit; the column verdict stands down",
+);
+assert(
+  nativeScoped[1]?.action === "rejected" && nativeScoped[1]?.id == null,
+  "noteless native decline keeps the dateless column verdict",
 );
 if (failures > 0) {
   console.error(`\n${failures} assertion(s) failed`);

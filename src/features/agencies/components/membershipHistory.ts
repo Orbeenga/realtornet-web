@@ -864,6 +864,7 @@ export function resolveInvitationColumnTimeline(
    them would render every event twice. */
 const INVITATION_DECISION_ACTIONS: ReadonlySet<string> = new Set([
   "reactivation_rejected",
+  "rejected",
   "joined",
 ]);
 
@@ -966,9 +967,11 @@ export function resolveRejectedProvenanceRow(
 
 /* Rejected-tab invitation section scoping lives HERE ONLY (one
    selector). Transition-state rule, invitation form: a Rejected
-   section carries its rejection (the column verdict row for native
-   declines, the decision rows for transition admissions) plus the
-   single most-recent origin column event before the rejection —
+   section carries its rejection (a real rejected audit when the
+   decline carried a note, else the column verdict row for noteless
+   native declines, else the decision rows for transition admissions)
+   plus the single most-recent origin column event before the
+   rejection —
    never the record's entire lifecycle (sent/interest/withdrawn/
    expired tails stay on their home tabs). The rejection instant is
    the latest decision, else the rejected_at column; when no origin
@@ -979,7 +982,15 @@ export function scopeRejectedInvitationHistory(
   decisions: MembershipTimelineEntry[],
   rejectedAt?: string | null,
 ): MembershipTimelineEntry[] {
-  const verdictRows = columnTimeline.filter((entry) => entry.action === "rejected");
+  // Audit covers verdict (mirrors the cumulative emitter's
+  // auditCoversRejection): a real rejected audit is the same event,
+  // strictly richer (timestamp + reason) — the dateless synthesis
+  // stands down. Noteless declines (no audit row) keep the column
+  // verdict; there is nothing richer to render.
+  const auditCoversVerdict = decisions.some((entry) => entry.action === "rejected");
+  const verdictRows = auditCoversVerdict
+    ? []
+    : columnTimeline.filter((entry) => entry.action === "rejected");
   const originRows = columnTimeline.filter((entry) => entry.action !== "rejected");
   const rejectionInstant = Math.max(
     ...decisions.map((entry) => new Date(entry.timestamp).getTime()),
@@ -1034,15 +1045,20 @@ export function getInvitationDecisionResults(
   invitation?: ReactivationInvitationRef,
 ): MembershipTimelineEntry[] {
   // Machine closes never render as decision rows (History only, like
-  // every record tab): a reactivation decline carrying the multipath
-  // marker is terminality evidence, not a display row. Joined rows
-  // always pass — wins are never machine closes, so a marker there
-  // would be data corruption, never grounds to hide the win.
+  // every record tab): a decline carrying the multipath marker is
+  // terminality evidence, not a display row. Joined rows always pass
+  // — wins are never machine closes, so a marker there would be data
+  // corruption, never grounds to hide the win. Native "rejected"
+  // audits (invitee declines with a note) pass invitation-scoped so
+  // the card records the reason; join-side rejected audits (no
+  // invitation stamp — the join reject path) stay on join cards.
   const rows = history.filter(
     (entry) =>
       entry.action != null &&
       INVITATION_DECISION_ACTIONS.has(entry.action) &&
-      (entry.action !== "reactivation_rejected" || !isMultipathSupersededReason(entry.reason)),
+      (entry.action !== "reactivation_rejected" || !isMultipathSupersededReason(entry.reason)) &&
+      (entry.action !== "rejected" ||
+        (entry.invitation_id != null && !isMultipathSupersededReason(entry.reason))),
   );
   if (invitation == null) return rows;
   return annotateReactivationAcceptedJoins(rows, [invitation]);
