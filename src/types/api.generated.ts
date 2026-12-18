@@ -7075,11 +7075,15 @@ export interface components {
          * PriorInvitationContext
          * @description Derived prior-outreach context for a join request (brief item F).
          *
-         *     The latest rejected, non-deleted invitation for (agency_id, user) that
-         *     predates the application. Lets the agency Pending card render
-         *     "Previously invited {sent}, declined {rejected}" without an extra fetch.
-         *     The invitation captured no artifacts, so this is context only, never an
-         *     origin stem (U-032 amendment).
+         *     The latest declined, non-deleted invitation for (agency_id, user) that
+         *     predates the application: native rejected rows, plus transition
+         *     declines (expired rows with a reactivation request marker, and
+         *     withdrawn rows) that carry a human reactivation_rejected audit.
+         *     rejected_at is the row's own timestamp for native declines and the
+         *     decline audit's created_at for transition rows. Lets the agency
+         *     Pending card render "Previously invited {sent}, declined {rejected}"
+         *     without an extra fetch. The invitation captured no artifacts, so
+         *     this is context only, never an origin stem (U-032 amendment).
          */
         PriorInvitationContext: {
             /** Invitation Id */
