@@ -227,6 +227,26 @@ export function requesterCtaFor(origin: CtaOrigin): string {
   return REQUESTER_CTAS[origin];
 }
 
+/** Membership-review step-1 body per origin (one spec, four gates —
+    the static spec cannot hold origin-varying words, so the four
+    dialogs pass these as seed-dependent descriptions). Each names
+    the decision and the agency; left frames no decision (self-action)
+    and inactive seeks reinstatement (the unblock holding state). */
+export type MembershipReviewOrigin = "revoked" | "suspended" | "left" | "inactive";
+
+export function membershipReviewBodyFor(origin: MembershipReviewOrigin, agencyName: string): string {
+  switch (origin) {
+    case "revoked":
+      return `Explain why the decision to revoke your membership with ${agencyName} should be reviewed. This will make your case to ${agencyName} for the review.`;
+    case "suspended":
+      return `Explain why the decision to suspend your membership with ${agencyName} should be reviewed. This will make your case to ${agencyName} for the appeal.`;
+    case "left":
+      return `Explain why you want to rejoin ${agencyName}. This will make your case to ${agencyName} for the rejoin.`;
+    case "inactive":
+      return `Explain why your inactive membership with ${agencyName} should be reinstated. This will make your case to ${agencyName} for the review.`;
+  }
+}
+
 /** Live membership standing (tri-state — Rule 14: the membership row
     is the standing authority, never audit events). Known carries the
     served status; none means a loaded lookup found no membership;

@@ -86,7 +86,7 @@ import {
   resolvePairAmbientForRecords,
   splitRecordScan,
 } from "@/lib/membership-lifecycle-messages";
-import { qualifierFor, requesterCtaFor, resolveLiveStanding, resolveReviewDecisionToast, resolveSeekerReactivationRejectToast, standingSentenceFor, REACTIVATION_REQUESTED_TOAST, REQUEST_SUBMITTED_TOAST } from "@/lib/request-qualifier-vocabulary";
+import { membershipReviewBodyFor, qualifierFor, requesterCtaFor, resolveLiveStanding, resolveReviewDecisionToast, resolveSeekerReactivationRejectToast, standingSentenceFor, REACTIVATION_REQUESTED_TOAST, REQUEST_SUBMITTED_TOAST } from "@/lib/request-qualifier-vocabulary";
 
 type MyAgenciesTab = "agencies" | "requests" | "invitations" | "memberships";
 
@@ -2481,10 +2481,42 @@ export function MyJoinRequestsClient() {
           return `Your reconsideration request will be sent to ${agency}.`;
         })()}
       />
-      <ConfirmDestructiveDialog {...membershipReviewGate.dialogProps} tokens={{ kind: "review" }} />
-      <ConfirmDestructiveDialog {...appealGate.dialogProps} tokens={{ kind: "appeal" }} />
-      <ConfirmDestructiveDialog {...rejoinGate.dialogProps} tokens={{ kind: "rejoin" }} />
-      <ConfirmDestructiveDialog {...inactiveReviewGate.dialogProps} tokens={{ kind: "review" }} />
+      <ConfirmDestructiveDialog
+        {...membershipReviewGate.dialogProps}
+        tokens={{ kind: "review" }}
+        description={
+          membershipReviewGate.seed === null
+            ? undefined
+            : membershipReviewBodyFor("revoked", memberships.find((m) => m.agency_id === membershipReviewGate.seed?.agencyId)?.agency_name ?? "the agency")
+        }
+      />
+      <ConfirmDestructiveDialog
+        {...appealGate.dialogProps}
+        tokens={{ kind: "appeal" }}
+        description={
+          appealGate.seed === null
+            ? undefined
+            : membershipReviewBodyFor("suspended", memberships.find((m) => m.agency_id === appealGate.seed?.agencyId)?.agency_name ?? "the agency")
+        }
+      />
+      <ConfirmDestructiveDialog
+        {...rejoinGate.dialogProps}
+        tokens={{ kind: "rejoin" }}
+        description={
+          rejoinGate.seed === null
+            ? undefined
+            : membershipReviewBodyFor("left", memberships.find((m) => m.agency_id === rejoinGate.seed?.agencyId)?.agency_name ?? "the agency")
+        }
+      />
+      <ConfirmDestructiveDialog
+        {...inactiveReviewGate.dialogProps}
+        tokens={{ kind: "review" }}
+        description={
+          inactiveReviewGate.seed === null
+            ? undefined
+            : membershipReviewBodyFor("inactive", memberships.find((m) => m.agency_id === inactiveReviewGate.seed?.agencyId)?.agency_name ?? "the agency")
+        }
+      />
       <ConfirmDestructiveDialog
         {...cancelGate.dialogProps}
         tokens={{}}

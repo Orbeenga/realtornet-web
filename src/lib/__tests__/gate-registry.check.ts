@@ -21,6 +21,7 @@ import {
   resolvePendingDuplicateToast,
   validateDoubleGateMessage,
 } from "@/lib/membership-lifecycle-messages";
+import { membershipReviewBodyFor } from "@/lib/request-qualifier-vocabulary";
 import {
   declineRequestKind,
   extractPendingExists,
@@ -1668,26 +1669,71 @@ assert(
   "stale-view: non-C actions fall back to server-verbatim",
 );
 
-// Step-2 copy never repeats step 1: two-step specs carry their own review
-// line (spec bodyTemplate or caller reviewDescription), so the review step
-// never falls back to the fields-step description.
-for (const noun of ["review", "appeal", "rejoin"]) {
-  const fields = resolveCopyTemplate(
-    stepBody(GATE_REGISTRY.membership_review_request, "fields") ?? "",
-    { kind: noun },
-  );
+// Step-2 copy never repeats step 1: the review line is static, while
+// step-1 bodies are origin-aware caller descriptions (one spec, four
+// origins — the static spec cannot hold them), so the no-repeat rule
+// pins the vocabulary lines against the static review line instead.
+assert(
+  stepBody(GATE_REGISTRY.membership_review_request, "fields") === undefined,
+  "review-request fields step carries no static body (caller descriptions own step 1)",
+);
+const REVIEW_STEP1: Array<[string, string, string]> = [
+  [
+    "revoked",
+    "review",
+    "Explain why the decision to revoke your membership with Beta should be reviewed. This will make your case to Beta for the review.",
+  ],
+  [
+    "suspended",
+    "appeal",
+    "Explain why the decision to suspend your membership with Beta should be reviewed. This will make your case to Beta for the appeal.",
+  ],
+  [
+    "left",
+    "rejoin",
+    "Explain why you want to rejoin Beta. This will make your case to Beta for the rejoin.",
+  ],
+  [
+    "inactive",
+    "review",
+    "Explain why your inactive membership with Beta should be reinstated. This will make your case to Beta for the review.",
+  ],
+];
+for (const [origin, noun, verbatim] of REVIEW_STEP1) {
+  const fields = membershipReviewBodyFor(origin as "revoked" | "suspended" | "left" | "inactive", "Beta");
   const review = resolveCopyTemplate(
     stepBody(GATE_REGISTRY.membership_review_request, "review") ?? "",
     { kind: noun },
   );
   assert(
-    fields !== "" &&
+    fields === verbatim &&
       review !== "" &&
       fields !== review &&
       !fields.includes("{") &&
       !review.includes("{"),
-    `review-request steps render distinct brace-free copy for ${noun}`,
+    `review-request steps render distinct brace-free copy for ${origin}`,
   );
+}
+{
+  const reviewDialogSource = readFileSync(
+    join(process.cwd(), "src", "features", "agencies", "components", "MyJoinRequestsClient.tsx"),
+    "utf8",
+  );
+  const gates: Array<[string, string]> = [
+    ["membershipReviewGate", "revoked"],
+    ["appealGate", "suspended"],
+    ["rejoinGate", "left"],
+    ["inactiveReviewGate", "inactive"],
+  ];
+  for (const [gate, origin] of gates) {
+    const start = reviewDialogSource.indexOf(`${gate}.dialogProps`);
+    const end = reviewDialogSource.indexOf("/>", start);
+    const block = start === -1 || end === -1 ? "" : reviewDialogSource.slice(start, end);
+    assert(
+      block.includes("description=") && block.includes(`membershipReviewBodyFor("${origin}"`),
+      `${gate} passes its origin-aware step-1 line (no static fallback)`,
+    );
+  }
 }
 assert(
   resolveCopyTemplate(
