@@ -936,8 +936,7 @@ export const GATE_REGISTRY: Record<GateActionKind, ActionGateSpec> = {
     steps: [
       {
         id: "fields",
-        fields: [messageField("Message", "Explain why this decision should be reviewed")],
-        bodyTemplate: "Explain why this decision should be reviewed. The agency will see it with your {kind}.",
+        fields: [messageField("Message", "Make your case")],
         primaryLabel: "Proceed",
       },
       {
@@ -951,7 +950,7 @@ export const GATE_REGISTRY: Record<GateActionKind, ActionGateSpec> = {
     dialog: true,
     confirmLabel: "Send request",
     migrated: true,
-    note: "Seeker review requests on Suspended/Left/Revoked tabs (Profile C per lead ruling; mirrors reconsideration_request). Gate-1 runs standing-then-pending: live status must still equal the tab, and the served pending id plus feed-derived unresolved appeals block with one toast. Server emits structured pending_exists (pending duplicate + active/blocked refuses, kind=review_request); the caller mapError reads the envelope message verbatim — the kind noun would misname all three, so no stale-view noun mapping here. Step bodies carry the {kind} token (review/appeal/rejoin per gate) so neither step renders silent.",
+    note: "Seeker review requests on Suspended/Left/Revoked/Inactive tabs (Profile C per lead ruling; mirrors reconsideration_request). Gate-1 runs standing-then-pending: live status must still equal the tab, and the served pending id plus feed-derived unresolved appeals block with one toast. Server emits structured pending_exists (pending duplicate + active/blocked refuses, kind=review_request); the caller mapError reads the envelope message verbatim — the kind noun would misname all three, so no stale-view noun mapping here. Step 1 carries no static body: one spec serves four origins, so each dialog passes its origin-aware line (membershipReviewBodyFor) as the seed-dependent description; the placeholder stays frame-neutral and never repeats it.",
   },
   block_membership: {
     action: "block_membership",

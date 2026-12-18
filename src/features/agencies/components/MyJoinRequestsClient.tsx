@@ -55,6 +55,7 @@ import {
   collectReactivationRejectedInvitationIds,
   compareTimelineEntriesDesc,
   formatMembershipDateTime,
+  resolvePendingMembershipReview,
   type ApprovalOriginRow,
   type ReactivationInvitationRef,
 } from "./membershipHistory";
@@ -86,7 +87,7 @@ import {
   resolvePairAmbientForRecords,
   splitRecordScan,
 } from "@/lib/membership-lifecycle-messages";
-import { qualifierFor, requesterCtaFor, resolveLiveStanding, resolveReviewDecisionToast, resolveSeekerReactivationRejectToast, standingSentenceFor, REACTIVATION_REQUESTED_TOAST, REQUEST_SUBMITTED_TOAST } from "@/lib/request-qualifier-vocabulary";
+import { membershipReviewBodyFor, pendingReviewSuggestionFor, qualifierFor, requesterCtaFor, resolveLiveStanding, resolveReviewDecisionToast, resolveSeekerReactivationRejectToast, standingSentenceFor, REACTIVATION_REQUESTED_TOAST, REQUEST_SUBMITTED_TOAST } from "@/lib/request-qualifier-vocabulary";
 
 type MyAgenciesTab = "agencies" | "requests" | "invitations" | "memberships";
 
@@ -1062,6 +1063,7 @@ export function MyJoinRequestsClient() {
                       invitations.filter((invitation) => invitation.agency_id === group.agencyId),
                     ),
                     openItem: openItemForAgency(group.agencyId, "application"),
+                    pendingReview: resolvePendingMembershipReview(memberships.find((m) => m.agency_id === group.agencyId) ?? null),
                   });
                   return (
                   <Card key={group.agencyId}>
@@ -1167,6 +1169,7 @@ export function MyJoinRequestsClient() {
                     // permanently and the slot stays silent when settled.
                     recordTab: "rejected",
                     reconsiderationClosed: true,
+                    pendingReview: resolvePendingMembershipReview(memberships.find((m) => m.agency_id === group.agencyId) ?? null),
                   });
                   return (
                     <Card key={group.agencyId}>
@@ -1286,6 +1289,7 @@ export function MyJoinRequestsClient() {
                     tabContent: scanSplit.tabContent,
                     yieldRoute: scanSplit.yieldRoute,
                     openItem: openItemForAgency(group.agencyId, "application"),
+                    pendingReview: resolvePendingMembershipReview(memberships.find((m) => m.agency_id === group.agencyId) ?? null),
                   });
                   return (
                   <Card key={group.agencyId}>
@@ -1430,6 +1434,7 @@ export function MyJoinRequestsClient() {
                     tabContent: scanSplit.tabContent,
                     yieldRoute: scanSplit.yieldRoute,
                     openItem: openItemForAgency(group.agencyId, "application"),
+                    pendingReview: resolvePendingMembershipReview(memberships.find((m) => m.agency_id === group.agencyId) ?? null),
                   });
                   return (
                   <Card key={group.agencyId}>
@@ -1576,6 +1581,7 @@ export function MyJoinRequestsClient() {
                                 agency_id: membership.agency_id,
                                 user_id: user?.user_id ?? null,
                               }),
+                              pendingReview: resolvePendingMembershipReview(membership),
                             })}
                           />
                         );
@@ -1645,6 +1651,7 @@ export function MyJoinRequestsClient() {
                                 agency_id: membership.agency_id,
                                 user_id: user?.user_id ?? null,
                               }),
+                              pendingReview: resolvePendingMembershipReview(membership),
                             })}
                           />
                         );
@@ -1720,6 +1727,7 @@ export function MyJoinRequestsClient() {
                                 agency_id: membership.agency_id,
                                 user_id: user?.user_id ?? null,
                               }),
+                              pendingReview: resolvePendingMembershipReview(membership),
                             })}
                           />
                         ) : null}
@@ -1808,7 +1816,10 @@ export function MyJoinRequestsClient() {
                           standing sentence only: the locked inactive
                           suggestion ("apply any time") would contradict
                           this card's review action and the server's fresh-
-                          apply refusal, so it stays out by design. */}
+                          apply refusal, so it stays out by design. The
+                          interim pending line appends through the shared
+                          composer when a review is in flight (not the
+                          default — the interim truth). */}
                       <TimelineHeader
                         entity="agency"
                         name={membership.agency_name}
@@ -1823,8 +1834,15 @@ export function MyJoinRequestsClient() {
                           }),
                           { viewerIsApplicant: true, agencyName: membership.agency_name },
                         );
-                        return sentence != null ? (
-                          <PairAmbientText text={sentence} tone="neutral" size="sm" />
+                        const pending = resolvePendingMembershipReview(membership);
+                        const text =
+                          sentence == null
+                            ? null
+                            : pending == null
+                              ? sentence
+                              : `${sentence} ${pendingReviewSuggestionFor(true, pending.origin, membership.agency_name ?? "the agency", "")}`;
+                        return text != null ? (
+                          <PairAmbientText text={text} tone="neutral" size="sm" />
                         ) : null;
                       })()}
                       <Button
@@ -2017,6 +2035,7 @@ export function MyJoinRequestsClient() {
                             viewerIsApplicant: true,
                             agencyName: group.agencyName,
                             openItem: openItemForAgency(group.agencyId, "invitation"),
+                            pendingReview: resolvePendingMembershipReview(memberships.find((m) => m.agency_id === group.agencyId) ?? null),
                           });
                           return ambientHistoryPending ? (
                             <PairAmbientSkeleton size="sm" />
@@ -2171,6 +2190,7 @@ export function MyJoinRequestsClient() {
                         recordTab: "rejected",
                         yieldRoute: reconsiderationOpen ? "reconsideration" : null,
                         reconsiderationClosed: !canReconsider,
+                        pendingReview: resolvePendingMembershipReview(memberships.find((m) => m.agency_id === group.agencyId) ?? null),
                       });
                       return ambientHistoryPending ? (
                         <PairAmbientSkeleton size="sm" />
@@ -2285,6 +2305,7 @@ export function MyJoinRequestsClient() {
                   openItem: openItemForAgency(group.agencyId, "invitation"),
                   dualLiveRoute: dualLiveForAgency(group.agencyId),
                   recordTab: "expired",
+                  pendingReview: resolvePendingMembershipReview(memberships.find((m) => m.agency_id === group.agencyId) ?? null),
                 });
                 return (
                   <Card key={group.agencyId}>
@@ -2415,6 +2436,7 @@ export function MyJoinRequestsClient() {
                         }),
                         openItem: openItemForAgency(group.agencyId, "invitation"),
                         recordTab: "cancelled",
+                        pendingReview: resolvePendingMembershipReview(memberships.find((m) => m.agency_id === group.agencyId) ?? null),
                       });
                       return ambientHistoryPending ? (
                         <PairAmbientSkeleton size="sm" />
@@ -2481,10 +2503,42 @@ export function MyJoinRequestsClient() {
           return `Your reconsideration request will be sent to ${agency}.`;
         })()}
       />
-      <ConfirmDestructiveDialog {...membershipReviewGate.dialogProps} tokens={{ kind: "review" }} />
-      <ConfirmDestructiveDialog {...appealGate.dialogProps} tokens={{ kind: "appeal" }} />
-      <ConfirmDestructiveDialog {...rejoinGate.dialogProps} tokens={{ kind: "rejoin" }} />
-      <ConfirmDestructiveDialog {...inactiveReviewGate.dialogProps} tokens={{ kind: "review" }} />
+      <ConfirmDestructiveDialog
+        {...membershipReviewGate.dialogProps}
+        tokens={{ kind: "review" }}
+        description={
+          membershipReviewGate.seed === null
+            ? undefined
+            : membershipReviewBodyFor("revoked", memberships.find((m) => m.agency_id === membershipReviewGate.seed?.agencyId)?.agency_name ?? "the agency")
+        }
+      />
+      <ConfirmDestructiveDialog
+        {...appealGate.dialogProps}
+        tokens={{ kind: "appeal" }}
+        description={
+          appealGate.seed === null
+            ? undefined
+            : membershipReviewBodyFor("suspended", memberships.find((m) => m.agency_id === appealGate.seed?.agencyId)?.agency_name ?? "the agency")
+        }
+      />
+      <ConfirmDestructiveDialog
+        {...rejoinGate.dialogProps}
+        tokens={{ kind: "rejoin" }}
+        description={
+          rejoinGate.seed === null
+            ? undefined
+            : membershipReviewBodyFor("left", memberships.find((m) => m.agency_id === rejoinGate.seed?.agencyId)?.agency_name ?? "the agency")
+        }
+      />
+      <ConfirmDestructiveDialog
+        {...inactiveReviewGate.dialogProps}
+        tokens={{ kind: "review" }}
+        description={
+          inactiveReviewGate.seed === null
+            ? undefined
+            : membershipReviewBodyFor("inactive", memberships.find((m) => m.agency_id === inactiveReviewGate.seed?.agencyId)?.agency_name ?? "the agency")
+        }
+      />
       <ConfirmDestructiveDialog
         {...cancelGate.dialogProps}
         tokens={{}}

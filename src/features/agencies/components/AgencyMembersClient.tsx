@@ -125,6 +125,7 @@ import {
   resolveRowAmbientResolution,
   scopeRejectedInvitationHistory,
   selectInvitationHistoryExtras,
+  resolvePendingMembershipReview,
   type ApprovalOriginRow,
   type ReactivationInvitationRef,
 } from "./membershipHistory";
@@ -1558,6 +1559,7 @@ export function AgencyMembersClient() {
                             viewerIsApplicant: false,
                             seekerName: member?.displayName ?? group.seekerName,
                             openItem: openItemForUser(group.userId, "invitation"),
+                            pendingReview: resolvePendingMembershipReview(agents.find((a) => a.user_id === group.userId) ?? null),
                           });
                           return ambientPendingJoinApproved ? (
                             <PairAmbientSkeleton size="xs" />
@@ -1676,6 +1678,7 @@ export function AgencyMembersClient() {
                             recordTab: "rejected",
                             reconsiderationClosed:
                               cumulative.terminal || groupHasLiveAppeal || isPairActive(member?.status),
+                            pendingReview: resolvePendingMembershipReview(agents.find((a) => a.user_id === group.userId) ?? null),
                           });
                           return ambientPendingJoinRejected ? (
                             <PairAmbientSkeleton size="xs" />
@@ -1789,6 +1792,7 @@ export function AgencyMembersClient() {
                         openItem: openItemForUser(group.userId, "invitation"),
                         dualLiveRoute: dualLiveForUser(group.userId),
                         recordTab: "expired",
+                        pendingReview: resolvePendingMembershipReview(agents.find((a) => a.user_id === group.userId) ?? null),
                       });
                       return (
                       <div key={group.userId} className="rounded-lg border border-border p-4">
@@ -1923,6 +1927,7 @@ export function AgencyMembersClient() {
                             }),
                             openItem: openItemForUser(group.userId, "invitation"),
                             recordTab: "cancelled",
+                            pendingReview: resolvePendingMembershipReview(agents.find((a) => a.user_id === group.userId) ?? null),
                           });
                           return ambientPendingJoinCancelled ? (
                             <PairAmbientSkeleton size="xs" />
@@ -2552,6 +2557,7 @@ export function AgencyMembersClient() {
                         group.invitations,
                       ),
                       openItem: openItemForUser(group.userId, "application"),
+                      pendingReview: resolvePendingMembershipReview(agents.find((a) => a.user_id === group.userId) ?? null),
                     });
                     return (
                     <div key={group.key} className="rounded-lg border border-border p-3 text-sm">
@@ -2658,6 +2664,7 @@ export function AgencyMembersClient() {
                       // permanently and the slot stays silent when settled.
                       recordTab: "rejected",
                       reconsiderationClosed: true,
+                      pendingReview: resolvePendingMembershipReview(agents.find((a) => a.user_id === group.userId) ?? null),
                     });
                     return (
                       <div key={group.key} className="rounded-lg border border-border p-3 text-sm">
@@ -2783,6 +2790,7 @@ export function AgencyMembersClient() {
                       tabContent: scanSplit.tabContent,
                       yieldRoute: scanSplit.yieldRoute,
                       openItem: openItemForUser(group.userId, "application"),
+                      pendingReview: resolvePendingMembershipReview(agents.find((a) => a.user_id === group.userId) ?? null),
                     });
                     return (
                     <div key={group.key} className="rounded-lg border border-border p-3 text-sm">
@@ -2924,6 +2932,7 @@ export function AgencyMembersClient() {
                       tabContent: scanSplit.tabContent,
                       yieldRoute: scanSplit.yieldRoute,
                       openItem: openItemForUser(group.userId, "application"),
+                      pendingReview: resolvePendingMembershipReview(agents.find((a) => a.user_id === group.userId) ?? null),
                     });
                     return (
                     <div key={group.key} className="rounded-lg border border-border p-3 text-sm">
@@ -3023,6 +3032,7 @@ export function AgencyMembersClient() {
                             agency_id: agent.agency_id,
                             user_id: agent.user_id,
                           }),
+                          pendingReview: resolvePendingMembershipReview(agent),
                         })}
                         headerAmbientSize="xs"
                       />
@@ -3111,6 +3121,7 @@ export function AgencyMembersClient() {
                             agency_id: agent.agency_id,
                             user_id: agent.user_id,
                           }),
+                          pendingReview: resolvePendingMembershipReview(agent),
                         })}
                         headerAmbientSize="xs"
                       />
@@ -3186,6 +3197,7 @@ export function AgencyMembersClient() {
                       agency_id: agent.agency_id,
                       user_id: agent.user_id,
                     }),
+                    pendingReview: resolvePendingMembershipReview(agent),
                   })}
                   headerAmbientSize="xs"
                 />

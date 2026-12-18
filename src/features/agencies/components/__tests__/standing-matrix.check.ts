@@ -31,6 +31,7 @@ import {
   resolveAgencyStandingRow,
   resolveDualLiveRoute,
   resolveMembershipStandingAmbient,
+  resolvePendingMembershipReview,
 } from "../membershipHistory";
 
 let failures = 0;
@@ -216,6 +217,73 @@ assert(
       reconsiderationClosed: true,
     }) === null,
   "invitation Rejected retires the pointer and skips the reverse note (no reconsideration)",
+);
+
+// 3d. Membership-review interim: the standing sentence stays while
+//     the suggestion narrates the in-flight request — both viewers,
+//     every artifact. Same-pair interim outranks cross-record guides
+//     and record-tab pointers; active, blocked, and unknown stay
+//     silent exactly as today.
+const PENDING_CASES: Array<[LiveStanding, { origin: "revoked" | "suspended" | "left" | "inactive" }, string, string]> = [
+  [REVOKED, { origin: "revoked" }, "Your review request is pending a response from Beta.", "Zed's review request is pending your decision. Respond to it in Review Requests."],
+  [SUSPENDED, { origin: "suspended" }, "Your appeal is pending a response from Beta.", "Zed's appeal is pending your decision. Respond to it in Review Requests."],
+  [LEFT, { origin: "left" }, "Your rejoin request is pending a response from Beta.", "Zed's rejoin request is pending your decision. Respond to it in Review Requests."],
+  [INACTIVE, { origin: "inactive" }, "Your review request is pending a response from Beta.", "Zed's review request is pending your decision. Respond to it in Review Requests."],
+];
+for (const [standing, pendingReview, seeker, agency] of PENDING_CASES) {
+  assert(
+    standingSuggestionFor(standing, true, { ...GUIDE_SUBJECT, pendingReview }) === seeker &&
+      standingSuggestionFor(standing, false, { ...GUIDE_SUBJECT, pendingReview }) === agency,
+    `interim narrates the in-flight ${pendingReview.origin} review (${seeker.slice(0, 24)}…)`,
+  );
+}
+assert(
+  standingSuggestionFor(REVOKED, true, {
+    ...GUIDE_SUBJECT,
+    pendingReview: { origin: "revoked" },
+    openItem: { kind: "invitation", record: "invitation", awaitingViewer: true },
+  }) === "Your review request is pending a response from Beta." &&
+    standingSuggestionFor(REVOKED, true, {
+      ...GUIDE_SUBJECT,
+      pendingReview: { origin: "revoked" },
+      recordTab: "cancelled",
+    }) === "Your review request is pending a response from Beta." &&
+    standingSuggestionFor(REVOKED, true, {
+      ...GUIDE_SUBJECT,
+      pendingReview: { origin: "revoked" },
+      recordTab: "rejected",
+      reconsiderationClosed: true,
+    }) === "Your review request is pending a response from Beta.",
+  "same-pair interim outranks guides, pointers, and retired-pointer silence",
+);
+assert(
+  standingSuggestionFor(ACTIVE, true, { ...GUIDE_SUBJECT, pendingReview: { origin: "revoked" } }) === null &&
+    standingSuggestionFor(BLOCKED, false, { ...GUIDE_SUBJECT, pendingReview: { origin: "revoked" } }) === null &&
+    standingSuggestionFor(UNKNOWN_STANDING, true, { ...GUIDE_SUBJECT, pendingReview: { origin: "revoked" } }) === null,
+  "active, blocked, and unknown stay silent even with a pending review",
+);
+assert(
+  JSON.stringify(resolvePendingMembershipReview({ status: "revoked", pending_review_request_id: 7 })) ===
+    JSON.stringify({ origin: "revoked" }) &&
+    JSON.stringify(resolvePendingMembershipReview({ status: "suspended", pending_review_request_id: 7 })) ===
+      JSON.stringify({ origin: "suspended" }) &&
+    JSON.stringify(resolvePendingMembershipReview({ status: "left", pending_review_request_id: 7 })) ===
+      JSON.stringify({ origin: "left" }) &&
+    JSON.stringify(resolvePendingMembershipReview({ status: "inactive", pending_review_request_id: 7 })) ===
+      JSON.stringify({ origin: "inactive" }) &&
+    JSON.stringify(resolvePendingMembershipReview({ membership_status: "revoked", pending_review_request_id: 7 })) ===
+      JSON.stringify({ origin: "revoked" }),
+  "pending-review derivation admits the four reviewable standings, both row shapes",
+);
+assert(
+  resolvePendingMembershipReview({ status: "active", pending_review_request_id: 7 }) === null &&
+    resolvePendingMembershipReview({ status: "blocked", pending_review_request_id: 7 }) === null &&
+    resolvePendingMembershipReview({ status: null, pending_review_request_id: 7 }) === null &&
+    resolvePendingMembershipReview({ status: "revoked", pending_review_request_id: null }) === null &&
+    resolvePendingMembershipReview({ status: "revoked" }) === null &&
+    resolvePendingMembershipReview(null) === null &&
+    resolvePendingMembershipReview(undefined) === null,
+  "stale ids and non-reviewable standings never narrate an interim",
 );
 
 // 4. Dispatcher kinds resolve the path alone; the combiner owns

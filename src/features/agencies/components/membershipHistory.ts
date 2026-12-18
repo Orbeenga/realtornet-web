@@ -12,6 +12,7 @@ import {
   membershipCloseWording,
   type LiveStanding,
   type MembershipPath,
+  type MembershipReviewOrigin,
   type OpenPairItem,
   type RequestCloseWording,
 } from "@/lib/request-qualifier-vocabulary";
@@ -145,6 +146,7 @@ export function resolveMembershipStandingAmbient(input: {
   agencyName?: string | null;
   seekerName?: string | null;
   downstream?: MembershipTimelineEntry[];
+  pendingReview?: { origin: MembershipReviewOrigin } | null;
 }): { text: string; tone: AmbientTextTone } | null {
   return composeRecordAmbient({
     scanned: resolvePairWinScan({ downstream: input.downstream, membershipFramed: true }),
@@ -152,7 +154,30 @@ export function resolveMembershipStandingAmbient(input: {
     viewerIsApplicant: input.viewerIsApplicant,
     agencyName: input.agencyName,
     seekerName: input.seekerName,
+    pendingReview: input.pendingReview ?? null,
   });
+}
+
+/* Pending membership-review derivation lives HERE ONLY (one predicate).
+   A served pending id plus a reviewable standing (revoked/suspended/
+   left/inactive) is an undecided review — the ambient interim. Any
+   other standing (active/blocked/stale/unknown) or no id reads null:
+   no interim exists, and a stale id never narrates one. Callers pass
+   the membership/agent row they already hold for standing — seeker
+   rows carry status, agency rows membership_status (same fact). */
+export function resolvePendingMembershipReview(
+  row?: {
+    status?: string | null;
+    membership_status?: string | null;
+    pending_review_request_id?: number | null;
+  } | null,
+): { origin: MembershipReviewOrigin } | null {
+  if (row?.pending_review_request_id == null) return null;
+  const status = row.status ?? row.membership_status;
+  if (status !== "revoked" && status !== "suspended" && status !== "left" && status !== "inactive") {
+    return null;
+  }
+  return { origin: status };
 }
 
 /* Active-pair ambient lives HERE ONLY (one funnel — path first,
@@ -171,6 +196,7 @@ export function resolveActivePairAmbient(input: {
   seekerName?: string | null;
   pairResolution?: MultipathResolution | null;
   openItem?: OpenPairItem | null;
+  pendingReview?: { origin: MembershipReviewOrigin } | null;
 }): { text: string; tone: AmbientTextTone } | null {
   return composeRecordAmbient({
     scanned: resolvePairWinScan({ downstream: input.downstream, pairResolution: input.pairResolution }),
@@ -179,6 +205,7 @@ export function resolveActivePairAmbient(input: {
     agencyName: input.agencyName,
     seekerName: input.seekerName,
     openItem: input.openItem ?? null,
+    pendingReview: input.pendingReview ?? null,
   });
 }
 
