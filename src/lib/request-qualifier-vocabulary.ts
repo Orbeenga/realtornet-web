@@ -312,6 +312,30 @@ export function pendingResponseFrom(subject: string, counterparty: string): stri
   return `${subject} is pending a response from ${counterparty}.`;
 }
 
+/** Membership-review interim line (one composer): the standing sentence
+    stays (still true), the suggestion narrates the in-flight request.
+    Seeker waits on the agency; the agency holds the decision in Review
+    Requests (reconsideration precedent). Artifact nouns follow the
+    review/appeal/rejoin kinds. */
+export type MembershipReviewArtifact = "review request" | "appeal" | "rejoin request";
+
+export function reviewArtifactFor(origin: MembershipReviewOrigin): MembershipReviewArtifact {
+  if (origin === "suspended") return "appeal";
+  if (origin === "left") return "rejoin request";
+  return "review request";
+}
+
+export function pendingReviewSuggestionFor(
+  viewerIsApplicant: boolean,
+  origin: MembershipReviewOrigin,
+  agencyName: string,
+  seekerName: string,
+): string {
+  const artifact = reviewArtifactFor(origin);
+  if (viewerIsApplicant) return pendingResponseFrom(`Your ${artifact}`, agencyName);
+  return `${seekerName}'s ${artifact} is pending your decision. Respond to it in Review Requests.`;
+}
+
 export function standingSentenceFor(
   standing: LiveStanding,
   viewer: {
@@ -417,6 +441,11 @@ export function standingSuggestionFor(
        pointer retires instead of inviting a request the server
        would refuse. Unset everywhere else. */
     reconsiderationClosed?: boolean;
+    /* Membership-review interim (any pair with an undecided review):
+       the standing sentence stays (still true) while the suggestion
+       narrates the in-flight request. Same-pair interim outranks
+       cross-record guides — the pair's own newest action first. */
+    pendingReview?: { origin: MembershipReviewOrigin } | null;
   },
 ): string | null {
   const openItem = options?.openItem ?? null;
@@ -431,6 +460,14 @@ export function standingSuggestionFor(
         standing.standing === "revoked" ||
         standing.standing === "left" ||
         standing.standing === "suspended"));
+  if (options?.pendingReview != null && suggestsToday) {
+    return pendingReviewSuggestionFor(
+      viewerIsApplicant,
+      options.pendingReview.origin,
+      options?.agencyName ?? "the agency",
+      options?.seekerName ?? "This seeker",
+    );
+  }
   if (openItem != null && suggestsToday && options?.dual != null) {
     const dual = options.dual;
     const agency = options?.agencyName ?? "the agency";

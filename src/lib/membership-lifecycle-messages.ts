@@ -7,6 +7,7 @@ import {
   standingSuggestionFor,
   type LiveStanding,
   type MembershipPath,
+  type MembershipReviewOrigin,
   type OpenPairItem,
 } from "./request-qualifier-vocabulary";
 import { formatMembershipDate, formatMembershipDateTime } from "./membership-dates";
@@ -1001,6 +1002,11 @@ export function composeRecordAmbient(input: {
      standingSuggestionFor so the rejected-tab pointer retires when
      the pair can no longer appeal. Unset everywhere else. */
   reconsiderationClosed?: boolean;
+  /* Membership-review interim (any pair with an undecided review):
+     flows into standingSuggestionFor so the suggestion narrates the
+     in-flight request while the standing sentence stays. Derived per
+     card by resolvePendingMembershipReview; unset everywhere else. */
+  pendingReview?: { origin: MembershipReviewOrigin } | null;
 }): { text: string; tone: AmbientTextTone } | null {
   const tabText = typeof input.tabContent === "string" ? input.tabContent : (input.tabContent?.text ?? null);
   /* Same-kind yield: when the scan already narrates the pair's live
@@ -1019,6 +1025,7 @@ export function composeRecordAmbient(input: {
       dual: input.dualLiveRoute ?? null,
       recordTab: input.recordTab ?? null,
       reconsiderationClosed: input.reconsiderationClosed ?? false,
+      pendingReview: input.pendingReview ?? null,
     }),
     tabText,
   ].filter((part): part is string => part != null);
