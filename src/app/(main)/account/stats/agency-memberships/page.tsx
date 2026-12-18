@@ -8,6 +8,7 @@ import { StatsDrillDownTable } from "@/features/agents/components/stats/StatsDri
 import { ErrorState } from "@/components/ErrorState";
 import { LoadingState } from "@/components/LoadingState";
 import { EmptyState } from "@/components/EmptyState";
+import { formatMembershipDate } from "@/lib/membership-dates";
 
 export default function AgencyMembershipsDrillDownPage() {
   const { user } = useAuth();
@@ -22,7 +23,7 @@ export default function AgencyMembershipsDrillDownPage() {
         key: "joined_at",
         label: "Joined",
         render: (row: Record<string, unknown>) =>
-          new Date(String(row.joined_at)).toLocaleDateString(),
+          formatMembershipDate(String(row.joined_at)),
       },
     ],
     [],

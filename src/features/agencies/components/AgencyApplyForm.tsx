@@ -6,15 +6,13 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
 import { Button, Card, CardBody, FormError, Input } from "@/components";
+import { ConfirmDestructiveDialog } from "@/components/ui/ConfirmDestructiveDialog";
 import { useApplyForAgency } from "@/features/agencies/hooks";
 import { useAuth } from "@/features/auth/AuthContext";
+import { useGatedAction } from "@/hooks/useGatedAction";
 import { ApiError } from "@/lib/api/client";
-import {
-  emptyGate1Context,
-  resolveActionSpec,
-  runGate1Checks,
-} from "@/lib/gate-registry";
-import { notify } from "@/lib/toast";
+import { emptyGate1Context } from "@/lib/gate-registry";
+import { AGENCY_APPLICATION_SUBMITTED_TOAST } from "@/lib/toast-vocabulary";
 
 const agencyApplicationSchema = z.object({
   name: z.string().trim().min(2, "Agency name is required"),
@@ -112,34 +110,35 @@ export function AgencyApplyForm() {
     },
   });
 
-  const onSubmit = async (values: AgencyApplicationFormValues) => {
-    // Registry Gate-1 (agency_application): logged-in admins and
-    // owners refuse pre-submit with gate-naming copy; logged-out and
-    // seeker/agent submitters pass and the server decides (including
-    // the owner_email arm the client cannot resolve).
-    const block = runGate1Checks(resolveActionSpec("agency_application"), {
+  // Registry confirm (agency_application, Profile A): validated
+  // values seed the gate — Gate-1 refuses logged-in admins and
+  // owners pre-submit with gate-naming copy, then the shared dialog
+  // confirms the drafted agency name before the POST. Server errors
+  // keep the form's field highlighting via mapError (plus the toast).
+  const applicationGate = useGatedAction<AgencyApplicationFormValues>("agency_application", {
+    buildContext: () => ({
       ...emptyGate1Context(user?.user_id ?? null, true),
       actorRole: user?.user_role ?? null,
-    });
-    if (block !== null) {
-      notify.error(block);
-      return;
-    }
-    try {
-      await applyForAgency.mutateAsync({
-        name: values.name.trim(),
-        description: optionalValue(values.description),
-        address: optionalValue(values.address),
-        website_url: optionalValue(values.website_url),
-        owner_email: values.owner_email.trim(),
-        owner_name: values.owner_name.trim(),
-        owner_phone_number: optionalValue(values.owner_phone_number),
-        email: optionalValue(values.email),
-        phone_number: optionalValue(values.phone_number),
-      });
-      setSubmitted(true);
-    } catch (error) {
-      if (error instanceof ApiError && error.fieldErrors) {
+    }),
+    invoke: (seed) =>
+      applyForAgency.mutateAsync({
+        name: seed.name.trim(),
+        description: optionalValue(seed.description),
+        address: optionalValue(seed.address),
+        website_url: optionalValue(seed.website_url),
+        owner_email: seed.owner_email.trim(),
+        owner_name: seed.owner_name.trim(),
+        owner_phone_number: optionalValue(seed.owner_phone_number),
+        email: optionalValue(seed.email),
+        phone_number: optionalValue(seed.phone_number),
+      }),
+    title: "Submit application",
+    successToast: AGENCY_APPLICATION_SUBMITTED_TOAST,
+    errorFallback: "Could not submit the application. Please try again.",
+    onSuccess: () => setSubmitted(true),
+    mapError: (error) => {
+      if (!(error instanceof ApiError)) return null;
+      if (error.fieldErrors) {
         let matchedFieldError = false;
 
         Object.entries(error.fieldErrors).forEach(([field, messages]) => {
@@ -153,22 +152,18 @@ export function AgencyApplyForm() {
         });
 
         if (matchedFieldError) {
-          setError("root", {
-            type: "server",
-            message: getAgencyApplicationErrorMessage(error),
-          });
-          return;
+          const message = getAgencyApplicationErrorMessage(error);
+          setError("root", { type: "server", message });
+          return message;
         }
       }
 
-      setError("root", {
-        type: "server",
-        message:
-          error instanceof ApiError
-            ? getAgencyApplicationErrorMessage(error)
-            : "Could not submit the application. Please try again.",
-      });
-    }
+      return getAgencyApplicationErrorMessage(error);
+    },
+  });
+
+  const onSubmit = (values: AgencyApplicationFormValues) => {
+    applicationGate.attempt(values);
   };
 
   if (submitted) {
@@ -193,6 +188,7 @@ export function AgencyApplyForm() {
   }
 
   return (
+    <>
     <Card>
       <CardBody className="p-6">
         <form className="space-y-6" onSubmit={(event) => void handleSubmit(onSubmit)(event)}>
@@ -279,5 +275,10 @@ export function AgencyApplyForm() {
         </form>
       </CardBody>
     </Card>
+    <ConfirmDestructiveDialog
+      {...applicationGate.dialogProps}
+      tokens={{ agency: applicationGate.seed?.name ?? "" }}
+    />
+    </>
   );
 }

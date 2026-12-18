@@ -8,6 +8,7 @@ import { StatsDrillDownTable } from "@/features/agents/components/stats/StatsDri
 import { ErrorState } from "@/components/ErrorState";
 import { LoadingState } from "@/components/LoadingState";
 import { EmptyState } from "@/components/EmptyState";
+import { formatMembershipDate } from "@/lib/membership-dates";
 
 export default function InquiryResponseRateDrillDownPage() {
   const { user } = useAuth();
@@ -32,7 +33,7 @@ export default function InquiryResponseRateDrillDownPage() {
         key: "created_at",
         label: "Received",
         render: (row: Record<string, unknown>) =>
-          new Date(String(row.created_at)).toLocaleDateString(),
+          formatMembershipDate(String(row.created_at)),
       },
     ],
     [],

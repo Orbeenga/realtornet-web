@@ -141,6 +141,11 @@ const GUIDE_CASES: Array<[OpenPairItem, string, string]> = [
     "Your invitation was rejected. Find it in the Rejected tab.",
     "Zed's invitation was rejected. Find it in the Rejected tab.",
   ],
+  [
+    { kind: "rejection", record: "application", awaitingViewer: false },
+    "Your application was rejected. Find it in the Rejected tab.",
+    "Zed's application was rejected. Find it in the Rejected tab.",
+  ],
 ];
 for (const [openItem, seeker, agency] of GUIDE_CASES) {
   assert(
@@ -195,6 +200,22 @@ assert(
       reconsiderationClosed: true,
     }) === null,
   "rejected skips the foreign note and keeps its own pointer",
+);
+const REVERSE_REJECTION_ITEM: OpenPairItem = { kind: "rejection", record: "application", awaitingViewer: false };
+assert(
+  standingSuggestionFor(NONE, true, {
+    ...GUIDE_SUBJECT,
+    openItem: REVERSE_REJECTION_ITEM,
+    recordTab: "rejected",
+    reconsiderationClosed: true,
+  }) === null &&
+    standingSuggestionFor(NONE, false, {
+      ...GUIDE_SUBJECT,
+      openItem: REVERSE_REJECTION_ITEM,
+      recordTab: "rejected",
+      reconsiderationClosed: true,
+    }) === null,
+  "invitation Rejected retires the pointer and skips the reverse note (no reconsideration)",
 );
 
 // 4. Dispatcher kinds resolve the path alone; the combiner owns
