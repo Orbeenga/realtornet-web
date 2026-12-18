@@ -23,6 +23,7 @@ import {
 } from "@/features/admin/hooks/useAdminAnalytics";
 import { useAdminAudit } from "@/features/admin/hooks/useAdminAudit";
 import { moderationStatusLabel } from "@/features/properties/lib/moderation";
+import { formatMembershipDateTime } from "@/lib/membership-dates";
 
 // ---------------------------------------------------------------------------
 // Constants
@@ -408,7 +409,7 @@ export function AdminAnalyticsClient() {
                             </Badge>
                           </td>
                           <td className="px-4 py-3 align-middle text-gray-600 dark:text-gray-300">
-                            {timestamp ? new Date(timestamp).toLocaleString() : "—"}
+                            {timestamp ? formatMembershipDateTime(timestamp) : "—"}
                           </td>
                           <td className="px-4 py-3 align-middle text-gray-600 dark:text-gray-300">
                             {change.actor_name}
