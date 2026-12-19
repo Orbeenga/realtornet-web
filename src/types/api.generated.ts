@@ -6969,6 +6969,8 @@ export interface components {
             pending_review_reason?: string | null;
             /** Pending Review Submitted At */
             pending_review_submitted_at?: string | null;
+            /** Review Cooldown Unlock At */
+            review_cooldown_unlock_at?: string | null;
             /**
              * Role Changed
              * @default false
