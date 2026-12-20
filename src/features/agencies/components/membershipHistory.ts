@@ -10,6 +10,7 @@ import {
 } from "@/lib/membership-lifecycle-messages";
 import {
   membershipCloseWording,
+  type DeclinedMembershipReview,
   type LiveStanding,
   type MembershipPath,
   type MembershipReviewOrigin,
@@ -110,14 +111,21 @@ export function getPairStandingDownstreamEvents(
    standing via composeRecordAmbient (path first, standing second).
    Win paths are viewer-independent by construction, so the viewer
    flag is fixed; the frame picks the membership or pair wording. */
+export interface DownstreamResolutionAnchors {
+  invitations?: InvitationAcceptRow[];
+  joinRows?: ApprovalOriginRow[];
+  historyFeed?: MembershipTimelineEntry[];
+}
+
 export function resolvePairWinScan(input: {
   downstream?: MembershipTimelineEntry[];
   pairResolution?: MultipathResolution | null;
   membershipFramed?: boolean;
   rowKind?: MultipathResolvedKind;
+  anchors?: DownstreamResolutionAnchors;
 }): { text: string; tone: AmbientTextTone } | null {
   const winResolution =
-    resolveDownstreamResolution(input.downstream ?? []) ?? input.pairResolution ?? null;
+    resolveDownstreamResolution(input.downstream ?? [], input.anchors) ?? input.pairResolution ?? null;
   if (winResolution == null) return null;
   return resolvePairAmbient(
     input.membershipFramed === true
@@ -147,14 +155,21 @@ export function resolveMembershipStandingAmbient(input: {
   seekerName?: string | null;
   downstream?: MembershipTimelineEntry[];
   pendingReview?: { origin: MembershipReviewOrigin } | null;
+  declinedReview?: DeclinedMembershipReview | null;
+  anchors?: DownstreamResolutionAnchors;
 }): { text: string; tone: AmbientTextTone } | null {
   return composeRecordAmbient({
-    scanned: resolvePairWinScan({ downstream: input.downstream, membershipFramed: true }),
+    scanned: resolvePairWinScan({
+      downstream: input.downstream,
+      membershipFramed: true,
+      anchors: input.anchors,
+    }),
     standing: input.standing,
     viewerIsApplicant: input.viewerIsApplicant,
     agencyName: input.agencyName,
     seekerName: input.seekerName,
     pendingReview: input.pendingReview ?? null,
+    declinedReview: input.declinedReview ?? null,
   });
 }
 
@@ -180,14 +195,73 @@ export function resolvePendingMembershipReview(
   return { origin: status };
 }
 
-/* Active-pair ambient lives HERE ONLY (one funnel — path first,
-   standing second). A win (tab feed, else the pair verdict over
-   sibling records) reads the resolved path; anything else reads
-   nothing scanned; the combiner appends live standing plus the
-   standing-gated suggestion. All-quiet resolves null. Standing is
-   required (Rule 14: callers derive it from the loaded row); the
-   old pairActive flag is gone, subsumed by standing. Callers with
-   triggered tab content compose the win scan themselves. */
+/* Declined membership-review memory derivation (below-interim, feed-derived,
+   both viewers). Returns non-null on a reviewable standing when either the
+   server serves review_cooldown_unlock_at on the seeker row (covers paginated
+   feeds; never re-derives cooldown math client-side) or the pair's latest
+   unlinked membership review outcome in the feed is review_declined with no
+   newer reinstatement or unresolved unlinked review request. Join-linked
+   reconsideration declines stay excluded. */
+export function resolveDeclinedMembershipReview(
+  historyFeed: MembershipTimelineEntry[],
+  pair: { agency_id?: number | null; user_id?: number | null },
+  row?: {
+    status?: string | null;
+    membership_status?: string | null;
+    review_cooldown_unlock_at?: string | null;
+  } | null,
+): DeclinedMembershipReview | null {
+  const status = row?.status ?? row?.membership_status;
+  if (status !== "revoked" && status !== "suspended" && status !== "left" && status !== "inactive") {
+    return null;
+  }
+  const unlockAt = row?.review_cooldown_unlock_at ?? null;
+  if (unlockAt != null) {
+    return { origin: status, unlockAt };
+  }
+  const pairMatches = (entry: MembershipTimelineEntry): boolean =>
+    (pair.agency_id == null || entry.agency_id == null || entry.agency_id === pair.agency_id) &&
+    (pair.user_id == null || entry.user_id == null || entry.user_id === pair.user_id);
+  const relevant = historyFeed
+    .filter((entry) => pairMatches(entry) && !isMultipathSupersededReason(entry.reason))
+    .sort(compareTimelineEntriesAsc);
+  let lastUnlinkedReviewDeclinedTime: number | null = null;
+  let lastRequestKind: "unlinked" | "linked" | null = null;
+  let hasNewerUnresolvedOrReinstated = false;
+  for (const entry of relevant) {
+    const time = new Date(entry.timestamp).getTime();
+    if (entry.source_type === "review_request" || entry.source_type === "membership_review_request") {
+      const unlinked =
+        entry.source_type === "membership_review_request" || entry.join_request_id == null;
+      if (unlinked) {
+        lastRequestKind = "unlinked";
+        if (lastUnlinkedReviewDeclinedTime != null && time > lastUnlinkedReviewDeclinedTime) {
+          hasNewerUnresolvedOrReinstated = true;
+        }
+      } else {
+        lastRequestKind = "linked";
+      }
+      continue;
+    }
+    if (entry.source_type !== "audit_event") continue;
+    if (entry.action === "review_declined") {
+      if (lastRequestKind !== "linked") {
+        lastUnlinkedReviewDeclinedTime = time;
+        hasNewerUnresolvedOrReinstated = false;
+      }
+      lastRequestKind = null;
+    } else if (entry.action === "reinstated") {
+      if (lastUnlinkedReviewDeclinedTime != null && time > lastUnlinkedReviewDeclinedTime) {
+        hasNewerUnresolvedOrReinstated = true;
+      }
+    }
+  }
+  if (lastUnlinkedReviewDeclinedTime == null || hasNewerUnresolvedOrReinstated) {
+    return null;
+  }
+  return { origin: status, unlockAt: null };
+}
+
 export function resolveActivePairAmbient(input: {
   standing: LiveStanding;
   downstream: MembershipTimelineEntry[];
@@ -197,15 +271,22 @@ export function resolveActivePairAmbient(input: {
   pairResolution?: MultipathResolution | null;
   openItem?: OpenPairItem | null;
   pendingReview?: { origin: MembershipReviewOrigin } | null;
+  declinedReview?: DeclinedMembershipReview | null;
+  anchors?: DownstreamResolutionAnchors;
 }): { text: string; tone: AmbientTextTone } | null {
   return composeRecordAmbient({
-    scanned: resolvePairWinScan({ downstream: input.downstream, pairResolution: input.pairResolution }),
+    scanned: resolvePairWinScan({
+      downstream: input.downstream,
+      pairResolution: input.pairResolution,
+      anchors: input.anchors,
+    }),
     standing: input.standing,
     viewerIsApplicant: input.viewerIsApplicant,
     agencyName: input.agencyName,
     seekerName: input.seekerName,
     openItem: input.openItem ?? null,
     pendingReview: input.pendingReview ?? null,
+    declinedReview: input.declinedReview ?? null,
   });
 }
 
@@ -613,27 +694,84 @@ export type MembershipTimelineEntryWithInvitationContext = MembershipTimelineEnt
   invitationContext?: boolean;
 };
 
-/* Legacy invitation-accept inference lives HERE ONLY (one rule, three
+/* Legacy granting-audit verdict lives HERE ONLY (one rule, three
    consumers: the History annotator, resolveMembershipPath, and
    resolveDownstreamResolution). A bare granting audit (joined/approved,
    invitation_id null — pre-stamping rows, or SET NULL after the
-   invitation row was deleted) is an invitation accept when Rule B or
-   Rule A proves it, in that order; anything else stays quiet and the
-   caller's existing default is preserved (never a guess):
-   - Rule B (authoritative): an accepted invitation row matches the
-     grant within the anchor window — exact for that event even when
-     unrelated join rows exist elsewhere in the pair's history.
-   - Rule A (last fallback): an invite signal (stamped lifecycle rows,
-     or an invited/sent event preceding the grant) plus no join anchor.
-     With join rows in hand the anchor check is exact (findAnchorRow);
-     entries-only callers prove invitation-only coarsely (zero
-     join_request rows — multipath pairs stay quiet). */
+   invitation row was deleted) resolves in strict order:
+   - "accepted": an accepted invitation row matches the grant within
+     the anchor window (Rule B, authoritative — exact for that event
+     even when unrelated join rows exist elsewhere in the pair's
+     history). This is the ONLY proof of an invitation accept.
+   - "approved": an exact join anchor matches the grant (the agency
+     decided a request), or no invitation signal exists at all (a plain
+     approval with no invitation history).
+   - "ambiguous": an old invitation signal exists (stamped lifecycle
+     rows, an invited/sent event preceding the grant, or an older
+     invitation row) and neither proof matches — callers stay quiet
+     rather than guessing.
+   Null means the entry is not a bare grant (linked accepts and
+   non-granting actions), so callers apply their own default. */
 export interface InvitationAcceptRow {
   invitation_id?: number | null;
   agency_id?: number | null;
   invited_user_id?: number | null;
+  created_at?: string | null;
   accepted_at?: string | null;
 }
+export type LegacyGrantVerdict = "accepted" | "approved" | "ambiguous";
+
+export function resolveLegacyGrantVerdict(
+  entry: MembershipTimelineEntry,
+  evidence: MembershipTimelineEntry[],
+  options?: {
+    invitations?: InvitationAcceptRow[];
+    joinRows?: ApprovalOriginRow[];
+  },
+): LegacyGrantVerdict | null {
+  if (entry.action !== "joined" && entry.action !== "approved") return null;
+  if (entry.invitation_id != null) return null;
+  const grantMs = new Date(entry.timestamp).getTime();
+  // Rule B (authoritative): accepted invitation matches the grant within window.
+  for (const row of options?.invitations ?? []) {
+    if (row.accepted_at == null) continue;
+    if (row.agency_id != null && entry.agency_id != null && row.agency_id !== entry.agency_id) continue;
+    if (row.invited_user_id != null && entry.user_id != null && row.invited_user_id !== entry.user_id) continue;
+    if (Math.abs(grantMs - new Date(row.accepted_at).getTime()) > ANCHOR_MATCH_WINDOW_MS) continue;
+    return "accepted";
+  }
+  // An exact join anchor proves the agency decided a request.
+  if (options?.joinRows != null && findAnchorRow(entry, options.joinRows) != null) {
+    return "approved";
+  }
+  const pairMatches = (other: MembershipTimelineEntry): boolean =>
+    (entry.agency_id == null || other.agency_id == null || other.agency_id === entry.agency_id) &&
+    (entry.user_id == null || other.user_id == null || other.user_id === entry.user_id);
+  const hasOldInvitationSignal =
+    evidence.some(
+      (other) => other !== entry && pairMatches(other) && other.invitation_id != null,
+    ) ||
+    evidence.some(
+      (other) =>
+        pairMatches(other) &&
+        (other.action === "invited" || other.action === "sent") &&
+        new Date(other.timestamp).getTime() < grantMs,
+    ) ||
+    (options?.invitations ?? []).some((row) => {
+      if (row.agency_id != null && entry.agency_id != null && row.agency_id !== entry.agency_id) return false;
+      if (row.invited_user_id != null && entry.user_id != null && row.invited_user_id !== entry.user_id) return false;
+      if (row.created_at == null) return false;
+      return new Date(row.created_at).getTime() < grantMs;
+    });
+  // Old-invitation signal with neither proof: ambiguous — stay quiet.
+  if (hasOldInvitationSignal) return "ambiguous";
+  // Plain bare granting audit with no invitation history at all.
+  return "approved";
+}
+
+/* Legacy invitation-accept predicate: true only for the authoritative
+   Rule B match. Ambiguous legacy grants stay false so the caller's
+   default is preserved (never a guess). */
 export function isLegacyInvitationAccept(
   entry: MembershipTimelineEntry,
   feed: MembershipTimelineEntry[],
@@ -642,42 +780,29 @@ export function isLegacyInvitationAccept(
     joinRows?: ApprovalOriginRow[];
   },
 ): boolean {
-  if (entry.action !== "joined" && entry.action !== "approved") return false;
-  if (entry.invitation_id != null) return false;
-  const grantMs = new Date(entry.timestamp).getTime();
-  for (const row of options?.invitations ?? []) {
-    if (row.accepted_at == null) continue;
-    if (row.agency_id != null && entry.agency_id != null && row.agency_id !== entry.agency_id) continue;
-    if (row.invited_user_id != null && entry.user_id != null && row.invited_user_id !== entry.user_id) continue;
-    if (Math.abs(grantMs - new Date(row.accepted_at).getTime()) > ANCHOR_MATCH_WINDOW_MS) continue;
-    return true;
-  }
-  const invitedPrecedes =
-    feed.some((other) => other.invitation_id != null) ||
-    feed.some(
-      (other) =>
-        (other.action === "invited" || other.action === "sent") &&
-        new Date(other.timestamp).getTime() < grantMs,
-    );
-  if (!invitedPrecedes) return false;
-  if (options?.joinRows != null) return findAnchorRow(entry, options.joinRows) == null;
-  return !feed.some((other) => other.source_type === "join_request");
+  return resolveLegacyGrantVerdict(entry, feed, options) === "accepted";
 }
 
 /* Invitation-accept context annotation lives HERE ONLY (one fallback).
    Legacy invitation accepts (pre-invitation_id stamping) and accepts whose
    invitation row was deleted (SET NULL) reach the labeler as bare
    joined/approved audits, which default to "Application approved". The
-   shared inference flags the provable ones; multipath pairs stay
-   unflagged and the default is preserved. Pure: returns new objects,
-   never mutates. */
+   shared verdict flags only the provable accepts (Rule B); ambiguous
+   grants stay unflagged and the default is preserved. Pure: returns new
+   objects, never mutates. */
 export function annotateInvitationAcceptContext(
   entries: MembershipTimelineEntry[],
+  options?: {
+    invitations?: InvitationAcceptRow[];
+    joinRows?: ApprovalOriginRow[];
+  },
 ): MembershipTimelineEntryWithInvitationContext[] {
   return entries.map((entry) => {
     if (entry.action !== "joined" && entry.action !== "approved") return entry;
     if (entry.invitation_id != null) return entry;
-    return isLegacyInvitationAccept(entry, entries) ? { ...entry, invitationContext: true } : entry;
+    return resolveLegacyGrantVerdict(entry, entries, options) === "accepted"
+      ? { ...entry, invitationContext: true }
+      : entry;
   });
 }
 
@@ -1060,6 +1185,12 @@ export function scopeRejectedInvitationHistory(
 export interface ReactivationInvitationRef {
   invitation_id: number;
   reactivation_requested_at?: string | null;
+  /* Full invitation anchor columns (shared invitation shape): legacy
+     grant inference and reactivation-accept annotation read these. */
+  agency_id?: number | null;
+  invited_user_id?: number | null;
+  accepted_at?: string | null;
+  created_at?: string | null;
 }
 
 export function annotateReactivationAcceptedJoins(
@@ -1784,13 +1915,22 @@ export function isReactivationFlavoredClose(
    claim a membership was created for a revoked pair. */
 export function resolveDownstreamResolution(
   downstream: MembershipTimelineEntry[],
+  anchors?: DownstreamResolutionAnchors,
 ): MultipathResolution | null {
   if (downstream.length === 0) return null;
   const latest = [...downstream].sort(compareTimelineEntriesDesc)[0];
   if (latest == null) return null;
   if (latest.action === "joined") {
     if (latest.invitation_id != null) return "accepted";
-    return isLegacyInvitationAccept(latest, downstream) ? "accepted" : "approved";
+    // Shared verdict: Rule B accept, exact join anchor approval, quiet on
+    // ambiguity, plain approval when there is no invitation history at all.
+    const verdict = resolveLegacyGrantVerdict(latest, anchors?.historyFeed ?? downstream, {
+      invitations: anchors?.invitations,
+      joinRows: anchors?.joinRows,
+    });
+    if (verdict === "accepted") return "accepted";
+    if (verdict === "approved") return "approved";
+    return null;
   }
   if (latest.action === "reinstated") return "reinstated";
   if (latest.action === "approved") return "approved";
@@ -1829,7 +1969,12 @@ export function resolveMembershipPath(
   if (latest == null) return null;
   if (latest.action === "reinstated") return "reinstated";
   if (latest.invitation_id != null) return "accepted-invitation";
-  if (isLegacyInvitationAccept(latest, feed, { invitations, joinRows: rows })) return "accepted-invitation";
+  // Shared legacy verdict: only a Rule B match proves the invitation arm;
+  // genuine ambiguity says nothing (null); a plain approval falls through
+  // to the anchored origin refinement below.
+  const legacyVerdict = resolveLegacyGrantVerdict(latest, feed, { invitations, joinRows: rows });
+  if (legacyVerdict === "accepted") return "accepted-invitation";
+  if (legacyVerdict === "ambiguous") return null;
   const origin = resolveApprovalOrigin(findAnchorRow(latest, rows), feed);
   if (origin === "reapplication") return "approved-reapplication";
   if (origin === "reactivation") return "approved-reactivation";
@@ -1851,11 +1996,12 @@ export function resolveRowAmbientResolution(input: {
   sameRecordResolution?: MultipathResolution | null;
   downstream?: MembershipTimelineEntry[];
   pairResolution?: MultipathResolution | null;
+  anchors?: DownstreamResolutionAnchors;
 }): MultipathResolution | null {
   return (
     input.multipathResolution ??
     input.sameRecordResolution ??
-    resolveDownstreamResolution(input.downstream ?? []) ??
+    resolveDownstreamResolution(input.downstream ?? [], input.anchors) ??
     input.pairResolution ??
     null
   );

@@ -24,6 +24,7 @@ import {
   type PendingDuplicateNoun,
 } from "@/lib/membership-lifecycle-messages";
 import {
+  resolveReviewCooldownToast,
   standingSentenceFor,
   standingSuggestionFor,
   type LiveStanding,
@@ -70,6 +71,7 @@ export interface Gate1Context {
   counterpartyName: string;
   includeCooldownCheck: boolean;
   pendingMembershipReviewId?: number | null;
+  reviewCooldownUnlockAt?: string | null;
   membershipStatus?: string | null;
   expectedMembershipStatus?: string | null;
   hasUnresolvedMembershipAppeal?: boolean;
@@ -283,6 +285,14 @@ const membershipReviewPendingCheck: Gate1Check = {
   run: (ctx) =>
     ctx.pendingMembershipReviewId != null || ctx.hasUnresolvedMembershipAppeal === true
       ? "Review request already submitted - waiting for agency response."
+      : null,
+};
+
+const membershipReviewCooldownCheck: Gate1Check = {
+  id: "membership-review-cooldown",
+  run: (ctx) =>
+    ctx.reviewCooldownUnlockAt != null
+      ? resolveReviewCooldownToast(ctx.reviewCooldownUnlockAt)
       : null,
 };
 
@@ -932,7 +942,7 @@ export const GATE_REGISTRY: Record<GateActionKind, ActionGateSpec> = {
     profile: "C",
     hooks: ["useCreateAgencyMembershipReviewRequest"],
     endpoint: "POST /api/v1/agencies/{agencyId}/agents/{membershipId}/review-request/",
-    gate1: [membershipReviewStatusCheck, membershipReviewPendingCheck],
+    gate1: [membershipReviewStatusCheck, membershipReviewPendingCheck, membershipReviewCooldownCheck],
     steps: [
       {
         id: "fields",

@@ -781,31 +781,47 @@ const inviteProof = histEntry({ source_type: "audit_event", action: "invited", i
 const joinProof = histEntry({ source_type: "join_request" });
 const flagged = annotateInvitationAcceptContext([bareAccept, inviteProof]);
 assert(
-  (flagged[0] as { invitationContext?: boolean }).invitationContext === true &&
-    flagged[1] === inviteProof,
-  "invitation-only feeds flag bare accepts, stamped rows pass through",
+  flagged[0] === bareAccept && flagged[1] === inviteProof,
+  "invite signal without an accepted-invitation anchor stays quiet (tightened rule)",
 );
 assert(
-  annotateInvitationAcceptContext([bareAccept]) [0] === bareAccept,
+  annotateInvitationAcceptContext([bareAccept])[0] === bareAccept,
   "feeds without invitation lifecycle pass through untouched",
 );
 assert(
   annotateInvitationAcceptContext([bareAccept, inviteProof, joinProof])[0] === bareAccept,
   "multipath pairs stay unflagged (genuinely ambiguous)",
 );
-// Item 5: the legacy Naomi shape — invited + bare joined, zero stamps,
-// zero join rows — flags via the invite-signal fallback; a join row
-// anywhere still keeps it quiet.
+// Item 1 tightened rule: the legacy Naomi shape — invited + bare joined,
+// zero stamps, zero join rows — is genuine ambiguity (invite signal, no
+// Rule B proof), so it now stays quiet; a matching accepted-invitation
+// anchor (Rule B) is the only proof that flags it.
 const naomiInvited = histEntry({ source_type: "audit_event", action: "invited", timestamp: "2026-06-26T10:00:00Z" });
 const naomiJoined = histEntry({ source_type: "audit_event", action: "joined", timestamp: "2026-06-27T10:00:00Z" });
 assert(
-  (annotateInvitationAcceptContext([naomiInvited, naomiJoined])[1] as { invitationContext?: boolean })
-    .invitationContext === true,
-  "unstamped invited-then-joined flags via the invite signal",
+  annotateInvitationAcceptContext([naomiInvited, naomiJoined])[1] === naomiJoined,
+  "unstamped invited-then-joined without an anchor stays quiet (ambiguous)",
 );
 assert(
   annotateInvitationAcceptContext([naomiInvited, naomiJoined, joinProof])[1] === naomiJoined,
   "invite signal plus join rows stays unflagged (ambiguous)",
+);
+assert(
+  (
+    annotateInvitationAcceptContext([naomiInvited, naomiJoined], {
+      invitations: [
+        {
+          invitation_id: 77,
+          agency_id: 3,
+          invited_user_id: 9,
+          created_at: "2026-06-20T10:00:00Z",
+          accepted_at: "2026-06-27T10:00:00Z",
+        },
+      ],
+      joinRows: [],
+    })[1] as { invitationContext?: boolean }
+  ).invitationContext === true,
+  "Rule B accepted-invitation anchor proves and flags a bare legacy accept",
 );
 
 // Live invite-audit machine reason suppresses (it restates the label).

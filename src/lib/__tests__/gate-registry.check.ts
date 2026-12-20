@@ -22,6 +22,7 @@ import {
   validateDoubleGateMessage,
 } from "@/lib/membership-lifecycle-messages";
 import { membershipReviewBodyFor } from "@/lib/request-qualifier-vocabulary";
+import { formatMembershipDate } from "@/lib/membership-dates";
 import {
   declineRequestKind,
   extractPendingExists,
@@ -1194,14 +1195,23 @@ assert(
     "Gate 1: feed-derived unresolved appeal blocks with the same toast",
   );
   assert(
+    runGate1Checks(spec, { ...base, reviewCooldownUnlockAt: "2027-01-18T12:00:00Z" }) ===
+      `You can request another review of this membership on ${formatMembershipDate("2027-01-18T12:00:00Z")}.`,
+    "Gate 1: active review cooldown blocks with verbatim copy and shared date format",
+  );
+  assert(
+    runGate1Checks(spec, { ...base, reviewCooldownUnlockAt: null }) === null,
+    "Gate 1: absent review cooldown passes",
+  );
+  assert(
     spec.steps.map((s) => s.id).join(",") === "fields,review" &&
       spec.confirmLabel === "Send request",
     "membership review: Profile C message-plus-review shape",
   );
   assert(
     GATE_REGISTRY.membership_review_request.gate1.map((c) => c.id).join(",") ===
-      "membership-review-status,membership-review-pending",
-    "Gate 1: standing runs before pending",
+      "membership-review-status,membership-review-pending,membership-review-cooldown",
+    "Gate 1: standing runs before pending, then cooldown",
   );
 }
 /* Reapply Gate-1 standing check (the new refuses land pre-dialog; the

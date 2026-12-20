@@ -304,6 +304,25 @@ assert(
   }) === `Previously invited ${formatMembershipDateTime("2026-10-01T10:00:00Z")}`,
   "context line degrades without a declined datetime",
 );
+{
+  const agencySource = readFileSync(
+    join(process.cwd(), "src", "features", "agencies", "components", "AgencyMembersClient.tsx"),
+    "utf8",
+  );
+  const joinPendingStart = agencySource.indexOf('{requestSubTab === "pending" ? (');
+  const joinApprovedStart = agencySource.indexOf('requestSubTab === "approved" ?', joinPendingStart);
+  assert(
+    joinPendingStart !== -1 && joinApprovedStart > joinPendingStart,
+    "agency join Pending slice located for prior-invitation callout pin",
+  );
+  const joinPendingSlice = agencySource.slice(joinPendingStart, joinApprovedStart);
+  assert(
+    /<PairAmbientText[\s\S]*?text=\{resolvePriorInvitationContextLine\(request\.prior_invitation\)\}[\s\S]*?tone="neutral"[\s\S]*?\/>/.test(
+      joinPendingSlice,
+    ),
+    "agency Pending prior-invitation context line renders through PairAmbientText with neutral tone",
+  );
+}
 
 // 6. U-041 Applied emission removed (lead ruling, this session):
 //    invitation Rejected cards render column lifecycle only; later
@@ -1194,17 +1213,84 @@ assert(
     ]) === "approved",
   "latest downstream row wins regardless of input order",
 );
+// Item 1 (join-anchor fix): bare joined audit resolves via anchors; quiet
+// ONLY when an old-invitation signal exists and neither proof matches.
+assert(
+  resolveDownstreamResolution(
+    [
+      feedEntry({ id: 9, action: "invited", timestamp: "2026-06-26T10:00:00Z" }),
+      feedEntry({ id: 10, action: "joined", agency_id: 42, user_id: 7, timestamp: "2026-06-27T10:00:00Z" }),
+    ],
+    {
+      invitations: [
+        {
+          invitation_id: 55,
+          agency_id: 42,
+          invited_user_id: 7,
+          accepted_at: "2026-06-27T10:00:00Z",
+        },
+      ],
+    },
+  ) === "accepted",
+  "anchored accepted_at match proves invitation accept",
+);
+assert(
+  resolveDownstreamResolution(
+    [
+      feedEntry({ id: 11, action: "invited", timestamp: "2026-06-26T10:00:00Z" }),
+      feedEntry({ id: 12, action: "joined", agency_id: 42, user_id: 7, timestamp: "2026-06-27T10:00:00Z" }),
+    ],
+    {
+      invitations: [
+        {
+          invitation_id: 56,
+          agency_id: 42,
+          invited_user_id: 7,
+          created_at: "2026-06-20T10:00:00Z",
+          accepted_at: null,
+        },
+      ],
+      joinRows: [
+        {
+          join_request_id: 41,
+          agency_id: 42,
+          user_id: 7,
+          decided_at: "2026-06-27T10:00:00Z",
+        },
+      ],
+    },
+  ) === "approved",
+  "direct approval with matching join anchor resolves approved even with an old preceding invitation",
+);
 assert(
   resolveDownstreamResolution([
-    feedEntry({ id: 9, action: "invited", timestamp: "2026-06-26T10:00:00Z" }),
-    feedEntry({ id: 10, action: "joined", timestamp: "2026-06-27T10:00:00Z" }),
-  ]) === "accepted" &&
-    resolveDownstreamResolution([
-      feedEntry({ id: 11, action: "invited", timestamp: "2026-06-26T10:00:00Z" }),
-      feedEntry({ id: 12, action: "joined", timestamp: "2026-06-27T10:00:00Z" }),
-      feedEntry({ id: 13, source_type: "join_request", action: "submitted", timestamp: "2026-06-26T12:00:00Z" }),
-    ]) === "approved",
-  "legacy invited-then-joined downstream resolves accepted; join rows keep it quiet",
+    feedEntry({ id: 13, action: "invited", timestamp: "2026-06-26T10:00:00Z" }),
+    feedEntry({ id: 14, action: "joined", agency_id: 42, user_id: 7, timestamp: "2026-06-27T10:00:00Z" }),
+  ]) === null &&
+    resolveDownstreamResolution(
+      [
+        feedEntry({ id: 15, action: "joined", agency_id: 42, user_id: 7, timestamp: "2026-06-27T10:00:00Z" }),
+      ],
+      {
+        invitations: [
+          {
+            invitation_id: 57,
+            agency_id: 42,
+            invited_user_id: 7,
+            created_at: "2026-06-20T10:00:00Z",
+            accepted_at: null,
+          },
+        ],
+        joinRows: [],
+      },
+    ) === null,
+  "old-invitation signal with neither proof falls quiet (null) instead of guessing",
+);
+assert(
+  resolveDownstreamResolution([
+    feedEntry({ id: 16, action: "joined", agency_id: 42, user_id: 7, timestamp: "2026-06-27T10:00:00Z" }),
+  ]) === "approved",
+  "bare joined audit with no invitation signal resolves approved",
 );
 const precedenceDownstream = [feedEntry({ id: 1, action: "joined", invitation_id: 9 })];
 assert(

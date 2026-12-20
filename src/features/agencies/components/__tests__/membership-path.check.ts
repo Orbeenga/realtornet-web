@@ -218,11 +218,12 @@ assert(
   "resolver reports the latest grant; standing decides the render",
 );
 
-// 2b. Legacy invitation-accept inference (item 5): a bare granting audit
-//     resolves the invitation arm when the authoritative accepted-at
-//     match (Rule B) or the last-fallback invite signal (Rule A) proves
-//     it — otherwise the coarse approved arm stands (quiet, never a
-//     guess). Rule B is exact per event; Rule A abstains on any anchor.
+// 2b. Legacy invitation-accept inference (item 1, tightened): a bare
+//     granting audit resolves the invitation arm ONLY on an authoritative
+//     accepted-at match (Rule B). A matching join anchor proves a direct
+//     approval; an old-invitation signal with neither proof is genuine
+//     ambiguity (quiet, null); a bare grant with no invitation signal at
+//     all is a plain approval. Rule B is exact per event.
 const LEGACY_GRANT_TS = "2026-06-27T10:00:00Z";
 const legacyFeed = [
   auditEntry({ id: 401, action: "invited", timestamp: "2026-06-26T10:00:00Z" }),
@@ -239,15 +240,23 @@ function acceptedInvite(partial: Record<string, unknown>): InvitationAcceptRow {
 }
 assert(
   resolveMembershipPath(legacyFeed, PAIR, [], [acceptedInvite({})]) === "accepted-invitation",
-  "authoritative accepted-at match resolves the invitation arm (Rule B)",
-);
-assert(
-  resolveMembershipPath(legacyFeed, PAIR, []) === "accepted-invitation",
-  "invite signal without rows resolves the invitation arm (Rule A fallback)",
+  "anchored accept: Rule B accepted-at match resolves the invitation arm",
 );
 assert(
   resolveMembershipPath(legacyFeed, PAIR, [joinRow({ decided_at: LEGACY_GRANT_TS })]) === "approved-request",
-  "anchored join row wins over the invite signal (Rule A abstains)",
+  "matching join anchor proves a direct approval over the invite signal",
+);
+assert(
+  resolveMembershipPath(legacyFeed, PAIR, []) === null,
+  "genuine ambiguity: old-invitation signal with neither proof goes quiet",
+);
+assert(
+  resolveMembershipPath(
+    [auditEntry({ id: 403, action: "joined", timestamp: LEGACY_GRANT_TS })],
+    PAIR,
+    [],
+  ) === "approved-request",
+  "plain approval with no invitation history resolves the approved arm",
 );
 assert(
   resolveMembershipPath(

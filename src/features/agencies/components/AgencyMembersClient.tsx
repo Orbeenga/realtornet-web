@@ -126,6 +126,7 @@ import {
   scopeRejectedInvitationHistory,
   selectInvitationHistoryExtras,
   resolvePendingMembershipReview,
+  resolveDeclinedMembershipReview,
   type ApprovalOriginRow,
   type ReactivationInvitationRef,
 } from "./membershipHistory";
@@ -475,6 +476,7 @@ function AgencyMemberHistoryGroup({
         entity="person"
         history={dedupeReapplyTwins(annotateCloseWording(annotateReactivationAcceptedJoins(feed.data ?? [], invitations ?? []), { memberStatus: member.status, reviews }))}
         originRows={originRows}
+        invitations={invitations}
         isLoading={feed.isLoading}
         isError={feed.isError}
         onRetry={() => { feed.refetch(); }}
@@ -1459,9 +1461,11 @@ export function AgencyMembersClient() {
                               Submitted {formatMembershipDateTime(request.created_at)}
                             </p>
                             {request.prior_invitation ? (
-                              <p className="text-sm text-gray-500 dark:text-gray-400">
-                                {resolvePriorInvitationContextLine(request.prior_invitation)}
-                              </p>
+                              <PairAmbientText
+                                text={resolvePriorInvitationContextLine(request.prior_invitation)}
+                                tone="neutral"
+                                size="sm"
+                              />
                             ) : null}
                             {request.cover_note ? (
                               <p className="max-w-3xl text-sm leading-6 text-gray-600 dark:text-gray-300">
@@ -1556,6 +1560,11 @@ export function AgencyMembersClient() {
                                 approvedHistoryByRequestId.get(request.join_request_id) ?? [],
                               ),
                             }),
+                            anchors: {
+                              invitations,
+                              joinRows: joinRequests,
+                              historyFeed: approvedHistoryByUserId.get(group.userId) ?? [],
+                            },
                             viewerIsApplicant: false,
                             seekerName: member?.displayName ?? group.seekerName,
                             openItem: openItemForUser(group.userId, "invitation"),
@@ -1664,6 +1673,11 @@ export function AgencyMembersClient() {
                               viewer: { viewerUserId: user?.user_id ?? null, viewerIsApplicant: false },
                               historyFeed: rejectedHistoryByUserId.get(group.userId) ?? [],
                             }),
+                            anchors: {
+                              invitations,
+                              joinRows: joinRequests,
+                              historyFeed: rejectedHistoryByUserId.get(group.userId) ?? [],
+                            },
                           });
                           const ambient = composeRecordAmbient({
                             scanned: base,
@@ -1754,6 +1768,11 @@ export function AgencyMembersClient() {
                             { viewerUserId: user?.user_id ?? null, viewerIsApplicant: false },
                             expiredJoinHistoryByUserId.get(group.userId) ?? [],
                           ),
+                          anchors: {
+                            invitations,
+                            joinRows: joinRequests,
+                            historyFeed: expiredJoinHistoryByUserId.get(group.userId) ?? [],
+                          },
                         }),
                       }));
                       const rowTotal = requestHistories.reduce((n, t) => n + t.history.length, 0);
@@ -1911,6 +1930,11 @@ export function AgencyMembersClient() {
                               viewer: { viewerUserId: user?.user_id ?? null, viewerIsApplicant: false },
                               historyFeed: cancelledJoinHistoryByUserId.get(group.userId) ?? [],
                             }),
+                            anchors: {
+                              invitations,
+                              joinRows: joinRequests,
+                              historyFeed: cancelledJoinHistoryByUserId.get(group.userId) ?? [],
+                            },
                           });
                           const ambient = composeRecordAmbient({
                             scanned: base,
@@ -2542,7 +2566,18 @@ export function AgencyMembersClient() {
                       loaded: agentsQuery.isSuccess,
                     });
                     const ambient = composeRecordAmbient({
-                      scanned: resolvePairWinScan({ downstream, rowKind: "invitation" }),
+                      scanned: resolvePairWinScan({
+                        downstream,
+                        rowKind: "invitation",
+                        anchors: {
+                          invitations,
+                          joinRows: joinRequests,
+                          historyFeed: group.invitations.flatMap(
+                            (invitation) =>
+                              acceptedHistoryByInvitationId.get(invitation.invitation_id) ?? [],
+                          ),
+                        },
+                      }),
                       standing,
                       viewerIsApplicant: false,
                       seekerName: member?.displayName ?? group.inviteeName,
@@ -2628,7 +2663,14 @@ export function AgencyMembersClient() {
                           decision,
                           invitation.rejected_at,
                         ),
-                        ambientResolution: resolveRowAmbientResolution({ downstream }),
+                        ambientResolution: resolveRowAmbientResolution({
+                          downstream,
+                          anchors: {
+                            invitations,
+                            joinRows: joinRequests,
+                            historyFeed: memberHistory,
+                          },
+                        }),
                       };
                     });
                     const rowTotal = invitationTimelines.reduce((n, t) => n + t.history.length, 0);
@@ -2734,6 +2776,11 @@ export function AgencyMembersClient() {
                           multipathResolution: resolveInvitationMultipathResolution(feed),
                           sameRecordResolution: invitation.status === "accepted" ? "accepted" : null,
                           downstream,
+                          anchors: {
+                            invitations,
+                            joinRows: joinRequests,
+                            historyFeed: expiredMemberHistoryByInvitationId.get(invitation.invitation_id) ?? [],
+                          },
                         }),
                         decided: resolveInvitationDecided(invitation, feed),
                       };
@@ -2879,6 +2926,11 @@ export function AgencyMembersClient() {
                         ambientResolution: resolveRowAmbientResolution({
                           sameRecordResolution: invitation.status === "accepted" ? "accepted" : null,
                           downstream,
+                          anchors: {
+                            invitations,
+                            joinRows: joinRequests,
+                            historyFeed: withdrawnMemberHistoryByInvitationId.get(invitation.invitation_id) ?? [],
+                          },
                         }),
                         decided: resolveInvitationDecided(invitation, feed),
                       };
@@ -3033,6 +3085,16 @@ export function AgencyMembersClient() {
                             user_id: agent.user_id,
                           }),
                           pendingReview: resolvePendingMembershipReview(agent),
+                          declinedReview: resolveDeclinedMembershipReview(
+                            suspendedHistoryQueries[index]?.data ?? [],
+                            { agency_id: agent.agency_id, user_id: agent.user_id },
+                            agent,
+                          ),
+                          anchors: {
+                            invitations,
+                            joinRows: joinRequests,
+                            historyFeed: suspendedHistoryQueries[index]?.data ?? [],
+                          },
                         })}
                         headerAmbientSize="xs"
                       />
@@ -3122,6 +3184,16 @@ export function AgencyMembersClient() {
                             user_id: agent.user_id,
                           }),
                           pendingReview: resolvePendingMembershipReview(agent),
+                          declinedReview: resolveDeclinedMembershipReview(
+                            leftHistoryQueries[index]?.data ?? [],
+                            { agency_id: agent.agency_id, user_id: agent.user_id },
+                            agent,
+                          ),
+                          anchors: {
+                            invitations,
+                            joinRows: joinRequests,
+                            historyFeed: leftHistoryQueries[index]?.data ?? [],
+                          },
                         })}
                         headerAmbientSize="xs"
                       />
@@ -3198,6 +3270,16 @@ export function AgencyMembersClient() {
                       user_id: agent.user_id,
                     }),
                     pendingReview: resolvePendingMembershipReview(agent),
+                    declinedReview: resolveDeclinedMembershipReview(
+                      revokedHistoryQueries[index]?.data ?? [],
+                      { agency_id: agent.agency_id, user_id: agent.user_id },
+                      agent,
+                    ),
+                    anchors: {
+                      invitations,
+                      joinRows: joinRequests,
+                      historyFeed: revokedHistoryQueries[index]?.data ?? [],
+                    },
                   })}
                   headerAmbientSize="xs"
                 />

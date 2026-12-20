@@ -14,6 +14,8 @@
  * rows are direction-aware because reactivation has two deciders.
  */
 
+import { formatMembershipDate } from "./membership-dates";
+
 export type RequestOrigin =
   | "suspended"
   | "revoked"
@@ -336,6 +338,37 @@ export function pendingReviewSuggestionFor(
   return `${seekerName}'s ${artifact} is pending your decision. Respond to it in Review Requests.`;
 }
 
+/** Membership-review cooldown toast (Gate 1 pre-check, mirroring the
+    server 403 copy with the platform's central en-NG medium date). */
+export function resolveReviewCooldownToast(unlockAt: string): string {
+  return `You can request another review of this membership on ${formatMembershipDate(unlockAt)}.`;
+}
+
+/** Declined membership-review memory line (below the pending interim,
+    feed-derived, both viewers). Seeker includes the server-served
+    review_cooldown_unlock_at when present (never client-side math);
+    agency stays date-free. */
+export interface DeclinedMembershipReview {
+  origin: MembershipReviewOrigin;
+  unlockAt?: string | null;
+}
+
+export function declinedReviewSuggestionFor(
+  viewerIsApplicant: boolean,
+  agencyName: string,
+  seekerName: string,
+  unlockAt?: string | null,
+): string {
+  if (viewerIsApplicant) {
+    const tail =
+      unlockAt != null
+        ? `You can request again on ${formatMembershipDate(unlockAt)}.`
+        : "You can request again.";
+    return `Your last review request was declined by ${agencyName}. ${tail}`;
+  }
+  return `${seekerName}'s last review request was declined. They can request again.`;
+}
+
 export function standingSentenceFor(
   standing: LiveStanding,
   viewer: {
@@ -446,6 +479,11 @@ export function standingSuggestionFor(
        narrates the in-flight request. Same-pair interim outranks
        cross-record guides — the pair's own newest action first. */
     pendingReview?: { origin: MembershipReviewOrigin } | null;
+    /* Declined membership-review memory (below-interim, feed-derived):
+       fires when no interim is pending and the pair's latest unlinked
+       membership review was declined. Seeker renders server-served
+       unlockAt when present; agency stays date-free. */
+    declinedReview?: DeclinedMembershipReview | null;
   },
 ): string | null {
   const openItem = options?.openItem ?? null;
@@ -466,6 +504,14 @@ export function standingSuggestionFor(
       options.pendingReview.origin,
       options?.agencyName ?? "the agency",
       options?.seekerName ?? "This seeker",
+    );
+  }
+  if (options?.declinedReview != null && suggestsToday) {
+    return declinedReviewSuggestionFor(
+      viewerIsApplicant,
+      options?.agencyName ?? "the agency",
+      options?.seekerName ?? "This seeker",
+      options.declinedReview.unlockAt,
     );
   }
   if (openItem != null && suggestsToday && options?.dual != null) {
