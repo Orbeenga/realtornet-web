@@ -6317,17 +6317,26 @@ export interface components {
         };
         /** Body_upload_avatar_api_v1_profiles_me_avatar_post */
         Body_upload_avatar_api_v1_profiles_me_avatar_post: {
-            /** File */
+            /**
+             * File
+             * Format: binary
+             */
             file: string;
         };
         /** Body_upload_property_image_endpoint_api_v1_property_images_property__property_id__upload_post */
         Body_upload_property_image_endpoint_api_v1_property_images_property__property_id__upload_post: {
-            /** File */
+            /**
+             * File
+             * Format: binary
+             */
             file: string;
         };
         /** Body_upload_user_profile_image_api_v1_users__user_id__upload_profile_image_post */
         Body_upload_user_profile_image_api_v1_users__user_id__upload_profile_image_post: {
-            /** File */
+            /**
+             * File
+             * Format: binary
+             */
             file: string;
         };
         /**
