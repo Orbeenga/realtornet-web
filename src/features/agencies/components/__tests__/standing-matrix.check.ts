@@ -26,13 +26,16 @@ import {
 } from "@/lib/request-qualifier-vocabulary";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { formatMembershipDate } from "@/lib/membership-dates";
 import {
   resolveActivePairAmbient,
   resolveAgencyStandingRow,
+  resolveDeclinedMembershipReview,
   resolveDualLiveRoute,
   resolveMembershipStandingAmbient,
   resolvePendingMembershipReview,
 } from "../membershipHistory";
+import type { MembershipTimelineEntry } from "@/types";
 
 let failures = 0;
 function assert(condition: boolean, message: string) {
@@ -986,6 +989,274 @@ assert(
       "Zed has no membership with Beta. This application was declined after a reactivation attempt and is now closed.",
   "rejected: initial/pending/terminal combiner text for both viewers",
 );
+
+// Item 2 (declined review memory arm): below-interim, feed-derived, both
+// viewers; seeker reads server review_cooldown_unlock_at (never client math),
+// agency stays date-free.
+const REVIEW_PAIR = { agency_id: 42, user_id: 7 };
+const declinedFeed: MembershipTimelineEntry[] = [
+  {
+    id: 501,
+    source_type: "review_request",
+    author_role: "seeker",
+    timestamp: "2026-12-01T10:00:00Z",
+    agency_id: 42,
+    user_id: 7,
+    join_request_id: null,
+  },
+  {
+    id: 502,
+    source_type: "audit_event",
+    author_role: "system",
+    action: "review_declined",
+    timestamp: "2026-12-02T10:00:00Z",
+    agency_id: 42,
+    user_id: 7,
+  },
+];
+const joinDeclinedFeed: MembershipTimelineEntry[] = [
+  {
+    id: 503,
+    source_type: "review_request",
+    author_role: "seeker",
+    timestamp: "2026-12-01T10:00:00Z",
+    agency_id: 42,
+    user_id: 7,
+    join_request_id: 88,
+  },
+  {
+    id: 504,
+    source_type: "audit_event",
+    author_role: "system",
+    action: "review_declined",
+    timestamp: "2026-12-02T10:00:00Z",
+    agency_id: 42,
+    user_id: 7,
+  },
+];
+assert(
+  JSON.stringify(
+    resolveDeclinedMembershipReview(declinedFeed, REVIEW_PAIR, {
+      status: "revoked",
+      review_cooldown_unlock_at: "2027-01-01T10:00:00Z",
+    }),
+  ) === JSON.stringify({ origin: "revoked", unlockAt: "2027-01-01T10:00:00Z" }) &&
+    JSON.stringify(
+      resolveDeclinedMembershipReview(declinedFeed, REVIEW_PAIR, {
+        membership_status: "suspended",
+      }),
+    ) === JSON.stringify({ origin: "suspended", unlockAt: null }) &&
+    JSON.stringify(
+      resolveDeclinedMembershipReview([], REVIEW_PAIR, {
+        status: "revoked",
+        review_cooldown_unlock_at: "2027-01-01T10:00:00Z",
+      }),
+    ) === JSON.stringify({ origin: "revoked", unlockAt: "2027-01-01T10:00:00Z" }),
+  "declined-review derivation reads feed outcome + server unlock date across both row shapes",
+);
+assert(
+  resolveDeclinedMembershipReview(joinDeclinedFeed, REVIEW_PAIR, { status: "revoked" }) === null &&
+    resolveDeclinedMembershipReview(
+      [
+        ...declinedFeed,
+        {
+          id: 505,
+          source_type: "audit_event",
+          author_role: "system",
+          action: "reinstated",
+          timestamp: "2026-12-03T10:00:00Z",
+          agency_id: 42,
+          user_id: 7,
+        },
+      ],
+      REVIEW_PAIR,
+      { status: "revoked" },
+    ) === null &&
+    resolveDeclinedMembershipReview(
+      [
+        ...declinedFeed,
+        {
+          id: 506,
+          source_type: "review_request",
+          author_role: "seeker",
+          timestamp: "2026-12-04T10:00:00Z",
+          agency_id: 42,
+          user_id: 7,
+          join_request_id: null,
+        },
+      ],
+      REVIEW_PAIR,
+      { status: "revoked" },
+    ) === null &&
+    resolveDeclinedMembershipReview(declinedFeed, REVIEW_PAIR, { status: "active" }) === null &&
+    resolveDeclinedMembershipReview(declinedFeed, REVIEW_PAIR, { status: "blocked" }) === null,
+  "join-linked declines, reinstated pairs, newer appeals, and non-reviewable standings stay quiet",
+);
+// Membership-scoped review requests are source_type "membership_review_request";
+// they seed the declined memory like the unlinked review_request arm, and a
+// newer pending membership request suppresses it in the feed-only path.
+const membershipReviewDeclinedFeed: MembershipTimelineEntry[] = [
+  {
+    id: 511,
+    source_type: "membership_review_request",
+    author_role: "agent",
+    timestamp: "2026-12-01T10:00:00Z",
+    agency_id: 42,
+    user_id: 7,
+  },
+  {
+    id: 512,
+    source_type: "audit_event",
+    author_role: "system",
+    action: "review_declined",
+    timestamp: "2026-12-02T10:00:00Z",
+    agency_id: 42,
+    user_id: 7,
+  },
+];
+assert(
+  JSON.stringify(resolveDeclinedMembershipReview(membershipReviewDeclinedFeed, REVIEW_PAIR, { status: "revoked" })) ===
+    JSON.stringify({ origin: "revoked", unlockAt: null }) &&
+    resolveDeclinedMembershipReview(
+      [
+        ...membershipReviewDeclinedFeed,
+        {
+          id: 513,
+          source_type: "membership_review_request",
+          author_role: "agent",
+          timestamp: "2026-12-04T10:00:00Z",
+          agency_id: 42,
+          user_id: 7,
+        },
+      ],
+      REVIEW_PAIR,
+      { status: "revoked" },
+    ) === null,
+  "membership_review_request feed rows seed declined memory and a newer pending suppresses it",
+);
+assert(
+  JSON.stringify(
+    resolveDeclinedMembershipReview(
+      [
+        ...declinedFeed,
+        {
+          id: 514,
+          source_type: "audit_event",
+          author_role: "system",
+          action: "reinstated",
+          timestamp: "2026-12-03T10:00:00Z",
+          agency_id: 42,
+          user_id: 7,
+        },
+        {
+          id: 515,
+          source_type: "membership_review_request",
+          author_role: "agent",
+          timestamp: "2026-12-04T10:00:00Z",
+          agency_id: 42,
+          user_id: 7,
+        },
+      ],
+      REVIEW_PAIR,
+      { status: "revoked", review_cooldown_unlock_at: "2027-01-01T10:00:00Z" },
+    ),
+  ) === JSON.stringify({ origin: "revoked", unlockAt: "2027-01-01T10:00:00Z" }),
+  "served review_cooldown_unlock_at stays authoritative over partial/reinstated feed evidence (mirrors server gate)",
+);
+assert(
+  standingSuggestionFor(REVOKED, true, {
+    ...GUIDE_SUBJECT,
+    declinedReview: { origin: "revoked", unlockAt: null },
+  }) === "Your last review request was declined by Beta. You can request again." &&
+    standingSuggestionFor(REVOKED, true, {
+      ...GUIDE_SUBJECT,
+      declinedReview: { origin: "revoked", unlockAt: "2027-01-01T10:00:00Z" },
+    }) ===
+      `Your last review request was declined by Beta. You can request again on ${formatMembershipDate("2027-01-01T10:00:00Z")}.` &&
+    standingSuggestionFor(REVOKED, false, {
+      ...GUIDE_SUBJECT,
+      declinedReview: { origin: "revoked", unlockAt: "2027-01-01T10:00:00Z" },
+    }) === "Zed's last review request was declined. They can request again.",
+  "declined-review suggestion renders both viewers (seeker dated when served, agency date-free)",
+);
+assert(
+  standingSuggestionFor(REVOKED, true, {
+    ...GUIDE_SUBJECT,
+    pendingReview: { origin: "revoked" },
+    declinedReview: { origin: "revoked", unlockAt: "2027-01-01T10:00:00Z" },
+  }) === "Your review request is pending a response from Beta." &&
+    standingSuggestionFor(ACTIVE, true, {
+      ...GUIDE_SUBJECT,
+      declinedReview: { origin: "revoked", unlockAt: "2027-01-01T10:00:00Z" },
+    }) === null &&
+    standingSuggestionFor(BLOCKED, false, {
+      ...GUIDE_SUBJECT,
+      declinedReview: { origin: "revoked" },
+    }) === null &&
+    standingSuggestionFor(UNKNOWN_STANDING, true, {
+      ...GUIDE_SUBJECT,
+      declinedReview: { origin: "revoked" },
+    }) === null,
+  "pending interim outranks declined memory; active/blocked/unknown stay silent",
+);
+
+// Item 3 (pending purity pin): none of the four pending blocks invoke the
+// combiner or pass openItem:/pendingReview:.
+{
+  const seekerSource = readFileSync(
+    join(process.cwd(), "src", "features", "agencies", "components", "MyJoinRequestsClient.tsx"),
+    "utf8",
+  );
+  const pendingBlocks: Array<{ name: string; source: string; start: string; end: string }> = [
+    {
+      name: "agency join pending",
+      source: agencySource,
+      start: '{requestSubTab === "pending" ? (',
+      end: 'requestSubTab === "approved" ?',
+    },
+    {
+      name: "agency invitation pending",
+      source: agencySource,
+      start: '{invitationSubTab === "pending" ? (',
+      end: 'invitationSubTab === "accepted" ?',
+    },
+    {
+      name: "seeker invitation pending",
+      source: seekerSource,
+      start: '{invitationSubTab === "pending" ? (',
+      end: 'invitationSubTab === "accepted" ?',
+    },
+    {
+      name: "seeker join pending",
+      source: seekerSource,
+      start: '{requestSubTab === "pending" ? (',
+      end: 'requestSubTab === "approved" ?',
+    },
+  ];
+  for (const block of pendingBlocks) {
+    const startIdx = block.source.indexOf(block.start);
+    const endIdx = block.source.indexOf(block.end, startIdx);
+    assert(
+      startIdx !== -1 && endIdx > startIdx,
+      `pending slice located: ${block.name}`,
+    );
+    const slice = block.source.slice(startIdx, endIdx);
+    assert(
+      !slice.includes("openItem:") &&
+        !slice.includes("pendingReview:") &&
+        !slice.includes("composeRecordAmbient") &&
+        !slice.includes("resolveMembershipStandingAmbient") &&
+        !slice.includes("resolvePairWinScan") &&
+        !slice.includes("resolveRowAmbientResolution") &&
+        !slice.includes("standingSuggestionFor") &&
+        !slice.includes("dualLiveRoute:") &&
+        !slice.includes("recordTab:") &&
+        !slice.includes("reconsiderationClosed:") &&
+        !slice.includes("yieldRoute:"),
+      `pending block purity (no openItem/pendingReview/combiner/guide params): ${block.name}`,
+    );
+  }
+}
 
 if (failures > 0) {
   console.error(`\n${failures} assertion(s) failed`);

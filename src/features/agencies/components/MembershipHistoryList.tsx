@@ -41,6 +41,7 @@ import {
   type AutoCloseWording,
   type CumulativeRequestLifecycleEntry,
   type ExpiredNarrativeEntry,
+  type InvitationAcceptRow,
   type MembershipTimelineEntryWithResolution,
 } from "./membershipHistory";
 import type { MembershipTimelineEntry } from "@/types";
@@ -71,6 +72,11 @@ interface MembershipTimelineProps {
       the bare verb. (Replaces labelStage: origin decides, not the
       surface.) */
   originRows?: ApprovalOriginRow[];
+  /** Invitation anchors for legacy grant inference (Rule B accept proof)
+      and reactivation-accept annotation. Callers pass the pair's loaded
+      invitation list; omitted means entries-only inference (Rule B only,
+      ambiguity stays quiet). */
+  invitations?: InvitationAcceptRow[];
   /** Ambient lifecycle scope for shared-concept labels (reactivation):
       a set scope renders them bare (the parent tab disambiguates),
       omitted scope renders them artifact-qualified (mixed surfaces
@@ -780,6 +786,7 @@ export function MembershipTimeline({
   verified,
   lastSeen,
   originRows,
+  invitations,
   labelScope,
   applicationStatus,
   email,
@@ -828,6 +835,7 @@ export function MembershipTimeline({
   // invitation arm on every surface, not just the History tab.
   const entries = annotateInvitationAcceptContext(
     originRows == null ? history : annotateApprovalOrigins(history, originRows, history),
+    { joinRows: originRows, invitations },
   );
 
   if (tier === "simple") {

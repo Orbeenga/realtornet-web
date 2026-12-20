@@ -5,6 +5,7 @@ import {
   REACTIVATION_REQUEST_SUBJECT,
   standingSentenceFor,
   standingSuggestionFor,
+  type DeclinedMembershipReview,
   type LiveStanding,
   type MembershipPath,
   type MembershipReviewOrigin,
@@ -1007,6 +1008,10 @@ export function composeRecordAmbient(input: {
      in-flight request while the standing sentence stays. Derived per
      card by resolvePendingMembershipReview; unset everywhere else. */
   pendingReview?: { origin: MembershipReviewOrigin } | null;
+  /* Declined membership-review memory (below-interim, feed-derived):
+     flows into standingSuggestionFor when no review is pending.
+     Derived per card by resolveDeclinedMembershipReview. */
+  declinedReview?: DeclinedMembershipReview | null;
 }): { text: string; tone: AmbientTextTone } | null {
   const tabText = typeof input.tabContent === "string" ? input.tabContent : (input.tabContent?.text ?? null);
   /* Same-kind yield: when the scan already narrates the pair's live
@@ -1026,6 +1031,7 @@ export function composeRecordAmbient(input: {
       recordTab: input.recordTab ?? null,
       reconsiderationClosed: input.reconsiderationClosed ?? false,
       pendingReview: input.pendingReview ?? null,
+      declinedReview: input.declinedReview ?? null,
     }),
     tabText,
   ].filter((part): part is string => part != null);
