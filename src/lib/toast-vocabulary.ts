@@ -39,7 +39,7 @@ export const AGENCY_SUSPEND_FAILED_TOAST = "Could not suspend agency";
 // --- Agency apply / join ---
 export const JOIN_REQUEST_SUBMITTED_TOAST = "Join request submitted";
 export const AGENCY_APPLICATION_SUBMITTED_TOAST =
-  "Application submitted. We'll review and get back to you.";
+  "Application submitted for review.";
 export const JOIN_REQUEST_SUBMIT_FAILED_TOAST =
   "Could not submit your join request. Please try again.";
 export const SUBMIT_REVIEW_REQUEST_FAILED_TOAST = "Could not submit review request.";
@@ -57,7 +57,7 @@ export const LISTING_APPROVE_FAILED_TOAST = "Could not approve listing";
 export const LISTING_RECALLED_TOAST = "Listing recalled from admin review.";
 export const LISTING_RECALL_FAILED_TOAST = "Could not recall listing.";
 export const OWNERSHIP_TRANSFERRED_TOAST =
-  "Ownership transferred successfully. Your session will reflect the new role shortly.";
+  "Ownership transferred successfully. The new role will take effect shortly.";
 export const OWNERSHIP_TRANSFER_FAILED_TOAST = "Could not transfer ownership.";
 export const AGENCY_PROFILE_UPDATED_TOAST = "Agency profile updated";
 export const AGENCY_PROFILE_UPDATE_FAILED_TOAST = "Could not update agency profile.";

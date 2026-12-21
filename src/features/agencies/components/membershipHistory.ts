@@ -15,6 +15,8 @@ import {
   type MembershipPath,
   type MembershipReviewOrigin,
   type OpenPairItem,
+  type RejectionDecliner,
+  type RejectionKind,
   type RequestCloseWording,
 } from "@/lib/request-qualifier-vocabulary";
 import type {
@@ -1627,7 +1629,7 @@ export function resolveExpiredNarrativeTimeline(
   if (request.reactivation_requested_at) {
     // Locked offer/request rule: the agency offers, the seeker requests.
     const offered = requesterRole === "agency";
-    const actor = viewerInitiated ? "You" : viewerIsApplicant ? agencyName : seekerName;
+    const actor = viewerInitiated ? (viewerIsApplicant ? "You" : agencyName) : viewerIsApplicant ? agencyName : seekerName;
     const narrative_text = `${actor} ${offered ? "offered" : "requested"} to reactivate application`;
     events.push({
       source_type: "audit_event",
@@ -1647,14 +1649,16 @@ export function resolveExpiredNarrativeTimeline(
     // so no side or artifact is attributed.
     const narrative_text =
       request.reactivation_requested_by == null
-        ? "You accepted reactivation request"
+        ? viewerIsApplicant
+          ? "You accepted reactivation request"
+          : `${agencyName} accepted reactivation request`
         : viewerInitiated
           ? viewerIsApplicant
             ? `${agencyName} accepted your reactivation request`
-            : `${seekerName} accepted your reactivation offer`
+            : `${seekerName} accepted ${agencyName}'s reactivation offer`
           : viewerIsApplicant
             ? `You accepted ${agencyName}'s reactivation offer`
-            : `You accepted ${seekerName}'s reactivation request`;
+            : `${agencyName} accepted ${seekerName}'s reactivation request`;
     events.push({
       source_type: "audit_event",
       action: "reactivation_accepted",
@@ -2222,6 +2226,20 @@ export interface OpenPairRow {
   invitation_id?: number | null;
   join_request_id?: number | null;
   rejection_reason?: string | null;
+  /* Raw row timestamps for the latest-event rejection gate (never
+     updated_at — auto-update noise). */
+  created_at?: string | null;
+  submitted_at?: string | null;
+  accepted_at?: string | null;
+  rejected_at?: string | null;
+  revoked_at?: string | null;
+  withdrawn_at?: string | null;
+  interest_expressed_at?: string | null;
+  reactivated_at?: string | null;
+  expires_at?: string | null;
+  decided_at?: string | null;
+  decided_by?: number | null;
+  originally_expired_at?: string | null;
 }
 
 export function resolveOpenPairItem(input: {
@@ -2301,44 +2319,217 @@ export function resolveOpenPairItem(input: {
       score: awaitingViewer ? 0 : 2,
     });
   }
-  // Terminal fallback (state-transition-aware): a foreign-lifecycle
-  // rejection surfaces only when no live route outranks it (score
-  // below every live kind) — a pending item is hotter than a settled
-  // verdict, and members never see guides at all (the suggestion
-  // slot stays silent on active standing). Evidence mirrors the
-  // Rejected admission rule: native declined rows (status flip is
-  // human-only — no machine path writes it) plus feed-evidenced
-  // transition declines (the shared collector: human rows only).
-  // awaitingViewer is false — a verdict awaits nobody.
-  if (input.foreignRecord === "invitation") {
-    const nativeDecline = input.invitations.some((invitation) => invitation.status === "rejected");
-    const transitionDecline = collectReactivationRejectedInvitationIds(input.downstream).size > 0;
-    if (nativeDecline || transitionDecline) {
-      scored.push({
-        item: { kind: "rejection", record: "invitation", awaitingViewer: false },
-        score: 3,
-      });
+  // Terminal fallback (state-transition-aware, latest-event-gated): a
+  // foreign-lifecycle rejection surfaces only when no live route outranks
+  // it (score below every live kind) — a pending item is hotter than a
+  // settled verdict, and members never see guides at all — AND the
+  // rejection is the pair's latest event (>= newest other pair event
+  // across invitation rows, join rows, and downstream entries; ties count
+  // as latest). Rejection evidence itself (and companion audits of the
+  // same rejection) never counts as an "other" event; updated_at is
+  // skipped everywhere. Rejections with no timestamp fail open. Direction
+  // metadata derives from the latest evidence (omitted when unknown —
+  // passive legacy fallback). awaitingViewer is false — a verdict awaits
+  // nobody.
+  if (input.foreignRecord === "invitation" || input.foreignRecord === "application") {
+    const foreignRecord = input.foreignRecord;
+    const toMs = (value: string | null | undefined): number | null => {
+      if (value == null) return null;
+      const ms = new Date(value).getTime();
+      return Number.isNaN(ms) ? null : ms;
+    };
+    const pairInvitationIds = new Set<number>();
+    for (const invitation of input.invitations) {
+      if (invitation.invitation_id != null) pairInvitationIds.add(invitation.invitation_id);
     }
-  }
-  // Reverse cross-report (same terminal fallback, same score): an
-  // invitation card names the pair's join rejections. Evidence
-  // mirrors the join Rejected admission rule — human rejected rows
-  // (the reject endpoint flips transitions to rejected too, so rows
-  // cover them) plus feed-evidenced rejected audits (evidence-admitted
-  // settled origins). Machine supersessions never report: the
-  // multipath closer rejects pending joins with a SYS_CLOSE marker.
-  if (input.foreignRecord === "application") {
-    const nativeRejection = input.joinRequests.some(
-      (request) => request.status === "rejected" && !isMultipathSupersededReason(request.rejection_reason),
-    );
-    const auditEvidenced = getRejectedDecisionHistory(input.downstream, {}).some(
-      (entry) => entry.action === "rejected",
-    );
-    if (nativeRejection || auditEvidenced) {
-      scored.push({
-        item: { kind: "rejection", record: "application", awaitingViewer: false },
-        score: 3,
-      });
+    const evidence: Array<{
+      timestamp: string | null;
+      rejectedBy?: RejectionDecliner;
+      rejectionKind?: RejectionKind;
+    }> = [];
+    if (foreignRecord === "invitation") {
+      for (const invitation of input.invitations) {
+        if (invitation.status === "rejected") {
+          evidence.push({
+            timestamp: invitation.rejected_at ?? null,
+            rejectedBy: "seeker",
+            rejectionKind: "initial",
+          });
+        }
+      }
+      for (const entry of input.downstream) {
+        if (
+          entry.action !== "reactivation_rejected" ||
+          entry.invitation_id == null ||
+          !pairInvitationIds.has(entry.invitation_id) ||
+          isMultipathSupersededReason(entry.reason)
+        ) {
+          continue;
+        }
+        const invitation = input.invitations.find(
+          (row) => row.invitation_id === entry.invitation_id,
+        );
+        const inviteeId = invitation?.invited_user_id ?? null;
+        const actorIsInvitee =
+          entry.actor_id != null &&
+          ((inviteeId != null && entry.actor_id === inviteeId) ||
+            (entry.user_id != null && entry.actor_id === entry.user_id));
+        if (actorIsInvitee) {
+          evidence.push({
+            timestamp: entry.timestamp,
+            rejectedBy: "seeker",
+            rejectionKind: "reactivation-offer",
+          });
+        } else {
+          const interestOrigin =
+            invitation?.status !== "expired" ||
+            invitation.interest_expressed_at != null;
+          evidence.push({
+            timestamp: entry.timestamp,
+            rejectedBy: "agency",
+            rejectionKind: interestOrigin ? "interest" : "reactivation-request",
+          });
+        }
+      }
+    } else {
+      for (const request of input.joinRequests) {
+        if (
+          request.status !== "rejected" ||
+          isMultipathSupersededReason(request.rejection_reason)
+        ) {
+          continue;
+        }
+        const pendingReactivation =
+          request.reactivation_requested_at != null && request.reactivation_accepted_at == null;
+        let rejectedBy: RejectionDecliner | undefined;
+        let rejectionKind: RejectionKind | undefined;
+        if (pendingReactivation) {
+          const requester = request.reactivation_requested_by;
+          if (requester === request.user_id) {
+            rejectedBy = "agency";
+            rejectionKind = "reactivation-request";
+          } else if (requester != null) {
+            rejectedBy = "seeker";
+            rejectionKind = "reactivation-offer";
+          } else if (request.decided_by != null) {
+            const seekerDecided =
+              request.user_id != null && request.decided_by === request.user_id;
+            rejectedBy = seekerDecided ? "seeker" : "agency";
+            rejectionKind = seekerDecided ? "reactivation-offer" : "reactivation-request";
+          }
+        } else {
+          rejectedBy = "agency";
+          rejectionKind = "initial";
+        }
+        evidence.push({
+          timestamp: request.decided_at ?? null,
+          ...(rejectedBy != null ? { rejectedBy } : {}),
+          ...(rejectionKind != null ? { rejectionKind } : {}),
+        });
+      }
+      for (const entry of input.downstream) {
+        if (
+          entry.source_type === "audit_event" &&
+          entry.action === "rejected" &&
+          entry.invitation_id == null &&
+          !isMultipathSupersededReason(entry.reason)
+        ) {
+          evidence.push({
+            timestamp: entry.timestamp,
+            rejectedBy: "agency",
+            rejectionKind: "initial",
+          });
+        }
+      }
+    }
+    let maxOther = Number.NEGATIVE_INFINITY;
+    const includeOther = (value: string | null | undefined) => {
+      const ms = toMs(value);
+      if (ms != null && ms > maxOther) maxOther = ms;
+    };
+    for (const invitation of input.invitations) {
+      includeOther(invitation.created_at);
+      includeOther(invitation.accepted_at);
+      includeOther(invitation.withdrawn_at);
+      includeOther(invitation.revoked_at);
+      includeOther(invitation.interest_expressed_at);
+      includeOther(invitation.reactivation_requested_at);
+      includeOther(invitation.reactivated_at);
+      if (invitation.status === "expired") includeOther(invitation.expires_at);
+      if (foreignRecord !== "invitation") includeOther(invitation.rejected_at);
+    }
+    for (const request of input.joinRequests) {
+      includeOther(request.created_at);
+      includeOther(request.submitted_at);
+      includeOther(request.reactivation_requested_at);
+      includeOther(request.reactivation_accepted_at);
+      includeOther(request.originally_expired_at);
+      if (request.status === "expired") includeOther(request.expires_at);
+      includeOther(request.pending_appeal?.created_at);
+      const decisionIsEvidence =
+        foreignRecord === "application" &&
+        request.status === "rejected" &&
+        !isMultipathSupersededReason(request.rejection_reason);
+      if (!decisionIsEvidence) includeOther(request.decided_at);
+    }
+    for (const entry of input.downstream) {
+      if (foreignRecord === "invitation") {
+        if (
+          entry.action === "reactivation_rejected" &&
+          entry.invitation_id != null &&
+          pairInvitationIds.has(entry.invitation_id) &&
+          !isMultipathSupersededReason(entry.reason)
+        ) {
+          continue;
+        }
+        if (
+          entry.action === "rejected" &&
+          entry.invitation_id != null &&
+          pairInvitationIds.has(entry.invitation_id)
+        ) {
+          continue;
+        }
+        includeOther(entry.timestamp);
+        continue;
+      }
+      if (
+        entry.source_type === "audit_event" &&
+        entry.action === "rejected" &&
+        entry.invitation_id == null &&
+        !isMultipathSupersededReason(entry.reason)
+      ) {
+        continue;
+      }
+      if (entry.action === "reactivation_rejected" && entry.invitation_id == null) continue;
+      includeOther(entry.timestamp);
+    }
+    if (evidence.length > 0) {
+      let latest = evidence[0] as (typeof evidence)[number];
+      let latestMs = toMs(latest.timestamp);
+      for (const candidate of evidence.slice(1)) {
+        const ms = toMs(candidate.timestamp);
+        if (ms == null) {
+          if (latestMs == null) latest = candidate;
+          continue;
+        }
+        if (latestMs == null || ms >= latestMs) {
+          latest = candidate;
+          latestMs = ms;
+        }
+      }
+      const latestMsFinal = toMs(latest.timestamp);
+      if (latestMsFinal == null || latestMsFinal >= maxOther) {
+        scored.push({
+          item: {
+            kind: "rejection",
+            record: foreignRecord,
+            awaitingViewer: false,
+            ...(latest.rejectedBy != null ? { rejectedBy: latest.rejectedBy } : {}),
+            ...(latest.rejectionKind != null ? { rejectionKind: latest.rejectionKind } : {}),
+          },
+          score: 3,
+        });
+      }
     }
   }
   if (scored.length === 0) return null;

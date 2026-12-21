@@ -290,7 +290,7 @@ export function AgencyOwnerDashboardClient() {
     return (
       <ErrorState
         title="Could not load agency dashboard"
-        message="There was a problem loading your agency profile."
+        message="There was a problem loading the agency profile."
         onRetry={() => {
           if (typeof userAgencyId === "number") {
             void agencyProfileQuery.refetch();
@@ -307,7 +307,7 @@ export function AgencyOwnerDashboardClient() {
     return (
       <EmptyState
         title="No agency profile found"
-        description="Your agency owner account is active, but no approved agency profile was matched to your email."
+        description="Agency owner account is active, but no approved agency profile was matched to the account email."
       />
     );
   }
@@ -480,7 +480,7 @@ export function AgencyOwnerDashboardClient() {
                 .map(([status, count]) => {
                   const statusMeta = {
                     draft: { icon: FileText, color: "text-gray-500 bg-gray-100 dark:bg-gray-800", label: "Draft, not yet submitted for agency review" },
-                    agency_review: { icon: Clock, color: "text-amber-600 bg-amber-50 dark:bg-amber-950/40", label: "Awaiting your decision" },
+                    agency_review: { icon: Clock, color: "text-amber-600 bg-amber-50 dark:bg-amber-950/40", label: "Awaiting decision" },
                     agency_rejected: { icon: XCircle, color: "text-red-600 bg-red-50 dark:bg-red-950/40", label: "Rejected at agency level" },
                     admin_review: { icon: Eye, color: "text-primary bg-muted ", label: "Awaiting admin decision" },
                     admin_rejected: { icon: AlertCircle, color: "text-red-600 bg-red-50 dark:bg-red-950/40", label: "Rejected by admin" },
@@ -513,7 +513,7 @@ export function AgencyOwnerDashboardClient() {
               <FileText className="mx-auto h-8 w-8 text-gray-300" />
               <p className="mt-2 text-sm font-medium text-gray-700 dark:text-gray-300">All listings are live</p>
               <p className="mt-1 text-xs text-gray-400 max-w-md mx-auto">
-                                This section breaks down your agency&apos;s properties by moderation status &mdash; draft,
+                                This section breaks down the agency&apos;s properties by moderation status &mdash; draft,
                 awaiting agency review, rejected, awaiting admin review, or revoked.
                 These cards populate automatically when listings enter non-live statuses.
               </p>
@@ -529,9 +529,9 @@ export function AgencyOwnerDashboardClient() {
             <BarChart className="mx-auto h-8 w-8 text-gray-300" />
             <p className="mt-2 text-sm font-medium text-gray-700 dark:text-gray-300">Breakdown data loading</p>
             <p className="mt-1 text-xs text-gray-400 max-w-md mx-auto">
-               Once loaded, each card here counts your agency&apos;s properties in a given moderation
-               status &mdash; draft, agency review, admin review, rejected, or revoked &mdash; so you can
-               track pipeline health at a glance.
+               Once loaded, each card here counts the agency&apos;s properties in a given moderation
+               status &mdash; draft, agency review, admin review, rejected, or revoked &mdash; enabling
+               pipeline health tracking at a glance.
             </p>
           </div>
         </section>
@@ -556,8 +556,8 @@ export function AgencyOwnerDashboardClient() {
         ) : !agencyQueueQuery.data || agencyQueueQuery.data.length === 0 ? (
           <div className="rounded-xl border border-gray-200 bg-gray-50 p-6 text-center dark:border-gray-800 dark:bg-gray-900/50">
             <CheckCircle2 className="mx-auto h-8 w-8 text-gray-300" />
-            <p className="mt-2 text-sm text-gray-500">No listings awaiting your review.</p>
-            <p className="text-xs text-gray-400">New submissions from your agents will appear here.</p>
+            <p className="mt-2 text-sm text-gray-500">No listings awaiting review.</p>
+            <p className="text-xs text-gray-400">New submissions from agents will appear here.</p>
           </div>
         ) : (
           <div className="overflow-hidden rounded-xl border border-gray-200 dark:border-gray-800">
@@ -623,7 +623,7 @@ export function AgencyOwnerDashboardClient() {
           <div className="rounded-xl border border-gray-200 bg-gray-50 p-6 text-center dark:border-gray-800 dark:bg-gray-900/50">
             <CheckCircle2 className="mx-auto h-8 w-8 text-gray-300" />
             <p className="mt-2 text-sm text-gray-500">No listings awaiting admin review.</p>
-            <p className="text-xs text-gray-400">Listings you approve will automatically enter admin review.</p>
+            <p className="text-xs text-gray-400">Listings approved by the agency will automatically enter admin review.</p>
           </div>
         ) : (
           <div className="overflow-hidden rounded-xl border border-gray-200 dark:border-gray-800">
@@ -764,7 +764,7 @@ export function AgencyOwnerDashboardClient() {
           <SheetHeader>
             <SheetTitle>Edit agency profile</SheetTitle>
             <SheetDescription>
-              Update public agency fields visible on your agency page.
+              Update public agency fields visible on the agency page.
             </SheetDescription>
           </SheetHeader>
           <form
@@ -832,7 +832,7 @@ export function AgencyOwnerDashboardClient() {
                 </select>
                 {activeAgents.length === 0 ? (
                   <p className="mt-1 text-xs text-amber-600 dark:text-amber-400">
-                    No active agents available. Add agents to your agency first.
+                    No active agents available. Add agents to the agency first.
                   </p>
                 ) : null}
               </div>
@@ -844,7 +844,7 @@ export function AgencyOwnerDashboardClient() {
               />
               <div>
                 <label className="block text-sm font-medium text-gray-700 dark:text-gray-200 mb-2">
-                  What happens to your access?
+                  What happens to access?
                 </label>
                 <div className="space-y-2">
                   <label className="flex items-start gap-2 cursor-pointer">
@@ -859,7 +859,7 @@ export function AgencyOwnerDashboardClient() {
                     <div>
                       <p className="text-sm font-medium text-gray-900 dark:text-white">Continue as an agent at this agency</p>
                       <p className="text-xs text-gray-500 dark:text-gray-400">
-                        You retain your membership and can still list properties.
+                        Membership is retained and property listing remains available.
                       </p>
                     </div>
                   </label>
@@ -875,7 +875,7 @@ export function AgencyOwnerDashboardClient() {
                     <div>
                       <p className="text-sm font-medium text-gray-900 dark:text-white">Step down from this agency entirely</p>
                       <p className="text-xs text-gray-500 dark:text-gray-400">
-                        Your role reverts to seeker and agency affiliation is cleared.
+                        Role reverts to seeker and agency affiliation is cleared.
                       </p>
                     </div>
                   </label>
@@ -897,9 +897,9 @@ export function AgencyOwnerDashboardClient() {
             <div className="space-y-4">
               <PairAmbientText tone="danger" size="sm" title="High-consequence action">
                 <p className="text-xs">
-                  You are transferring full ownership of <strong>{agency?.name}</strong> to{" "}
+                  Full ownership of <strong>{agency?.name}</strong> is transferred to{" "}
                   <strong>{activeAgents.find((a) => a.user_id === transferTargetUserId)?.display_name}</strong>.
-                  This is immediate and cannot be undone by you — only admin intervention can reverse it.
+                  This is immediate and cannot be undone — only admin intervention can reverse it.
                 </p>
               </PairAmbientText>
               <DialogFooter>

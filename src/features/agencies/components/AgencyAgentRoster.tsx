@@ -18,7 +18,7 @@ export function AgencyAgentRoster({
     <section className="space-y-5">
       <div>
         <h2 className="text-2xl font-semibold text-gray-900 dark:text-white">
-          Our Agents
+          Agents
         </h2>
         <p className="text-sm text-gray-500 dark:text-gray-400">
           Meet the agents currently affiliated with this agency.

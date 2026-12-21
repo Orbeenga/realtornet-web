@@ -289,7 +289,7 @@ assert(
   JSON.stringify(narrativePair(7, { viewerUserId: 99, viewerIsApplicant: false })) ===
     JSON.stringify({
       requested: "Zed requested to reactivate application",
-      accepted: "You accepted Zed's reactivation request",
+      accepted: "Staging Test Agency accepted Zed's reactivation request",
     }),
   "agency view of a seeker request reads request on both rows",
 );
@@ -304,8 +304,8 @@ assert(
 assert(
   JSON.stringify(narrativePair(99, { viewerUserId: 99, viewerIsApplicant: false })) ===
     JSON.stringify({
-      requested: "You offered to reactivate application",
-      accepted: "Zed accepted your reactivation offer",
+      requested: "Staging Test Agency offered to reactivate application",
+      accepted: "Zed accepted Staging Test Agency's reactivation offer",
     }),
   "agency view of its own offer reads offer on both rows",
 );
@@ -316,6 +316,14 @@ assert(
       accepted: "You accepted reactivation request",
     }),
   "unstamped rows keep the historic generic text (no guessed offer)",
+);
+assert(
+  JSON.stringify(narrativePair(undefined, { viewerUserId: 99, viewerIsApplicant: false })) ===
+    JSON.stringify({
+      requested: "Zed requested to reactivate application",
+      accepted: "Staging Test Agency accepted reactivation request",
+    }),
+  "unstamped agency view names the agency instead of second person",
 );
 const expiredReapplyAnchor = resolveExpiredNarrativeTimeline(
   {

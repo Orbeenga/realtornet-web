@@ -343,7 +343,7 @@ export function resolveInvitationExpiredAgencyText(params: {
   name?: string | null;
 }): string {
   const name = params.name ?? "the invitee";
-  return `Invitation to ${name} has expired. You can offer reactivation.`;
+  return `Invitation to ${name} has expired. Reactivation can be offered.`;
 }
 
 export function resolveInvitationExpiredRequestedSeekerText(params: {
@@ -842,7 +842,7 @@ export function resolvePairAmbient(input: PairAmbientInput): PairAmbientResult |
             break;
           default:
             base = {
-              text: `Application from ${input.seekerName ?? "the applicant"} has expired. You can offer reactivation.`,
+              text: `Application from ${input.seekerName ?? "the applicant"} has expired. Reactivation can be offered.`,
               tone: "caution",
             };
             break;
