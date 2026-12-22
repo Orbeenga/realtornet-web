@@ -867,6 +867,38 @@ export function isReapplySubmission(entry: {
   return entry.reapplied_from_request_id != null || entry.reapplication_message != null;
 }
 
+/* Pending-card message rule (item 3): a reapply row carries only
+   reapplication_message (cover_note stays canonical on the original
+   application per U-032), while fresh rows carry cover_note. Prefer the
+   reapply message when present so pending cards on both sides render the
+   message written for this cycle, and label by the field that wins. */
+export interface ApplicationMessage {
+  label: "Cover note" | "Reapplication message";
+  text: string;
+  isReapplication: boolean;
+}
+
+export function resolveApplicationMessage(request: {
+  cover_note?: string | null;
+  reapplication_message?: string | null;
+}): ApplicationMessage | null {
+  if (request.reapplication_message) {
+    return {
+      label: "Reapplication message",
+      text: request.reapplication_message,
+      isReapplication: true,
+    };
+  }
+  if (request.cover_note) {
+    return {
+      label: "Cover note",
+      text: request.cover_note,
+      isReapplication: false,
+    };
+  }
+  return null;
+}
+
 /* Shared reapply-twin dedupe lives HERE ONLY (canonical membershipHistory
    module). A reapply writes TWO feed rows for ONE event — the join row
    (lineage, cycle, message) and its audit twin (action "reapplied", or

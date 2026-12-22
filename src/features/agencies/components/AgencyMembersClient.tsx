@@ -104,6 +104,7 @@ import {
   resolveAcceptedInvitationTimeline,
   resolveActivePairAmbient,
   resolveAgencyStandingRow,
+  resolveApplicationMessage,
   resolveCardTerminalAnchor,
   resolveCumulativeRequestLifecycleTimeline,
   resolveCycleWindowEnd,
@@ -1437,6 +1438,7 @@ export function AgencyMembersClient() {
                   <div className="space-y-4">
                     {pendingJoinRows.map((request) => {
                       const member = historyMemberById.get(request.user_id);
+                      const applicationMessage = resolveApplicationMessage(request);
                       return (
                       <div key={request.join_request_id} className="rounded-lg border border-border p-4">
                         <div className="flex flex-col justify-between gap-4 md:flex-row md:items-start">
@@ -1467,9 +1469,9 @@ export function AgencyMembersClient() {
                                 size="sm"
                               />
                             ) : null}
-                            {request.cover_note ? (
+                            {applicationMessage ? (
                               <p className="max-w-3xl text-sm leading-6 text-gray-600 dark:text-gray-300">
-                                {request.cover_note}
+                                {applicationMessage.text}
                               </p>
                             ) : null}
                             {request.portfolio_details ? (
