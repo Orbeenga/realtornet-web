@@ -2021,8 +2021,7 @@ export function MyJoinRequestsClient() {
                     </p>
                     {applicationMessage ? (
                       <div className="rounded-lg bg-gray-100 p-3 text-sm dark:bg-gray-800/50">
-                        <p className="font-medium text-gray-700 dark:text-gray-300">{applicationMessage.label}</p>
-                        <p className="mt-1 text-gray-600 dark:text-gray-400 whitespace-pre-wrap">{applicationMessage.text}</p>
+                        <p className="text-gray-600 dark:text-gray-400 whitespace-pre-wrap">{applicationMessage.text}</p>
                       </div>
                     ) : null}
                     {request.portfolio_details ? (
