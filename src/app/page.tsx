@@ -138,7 +138,7 @@ export default async function Home() {
                 Register an Agency
               </h2>
               <p className="mt-2 text-sm leading-6 text-gray-600 dark:text-gray-300">
-                Submit your agency profile and ownership details for admin review.
+                Submit the agency profile and ownership details for admin review.
               </p>
               <AgencyApplyEntryLink className="mt-5 inline-flex items-center justify-center rounded-lg bg-emerald-600 px-5 py-3 text-sm font-semibold text-white transition-colors hover:bg-emerald-700">
                 Apply as Agency

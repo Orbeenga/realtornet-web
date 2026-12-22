@@ -335,7 +335,7 @@ export function pendingReviewSuggestionFor(
 ): string {
   const artifact = reviewArtifactFor(origin);
   if (viewerIsApplicant) return pendingResponseFrom(`Your ${artifact}`, agencyName);
-  return `${seekerName}'s ${artifact} is pending your decision. Respond to it in Review Requests.`;
+  return `${seekerName}'s ${artifact} is pending a decision. Respond to it in Review Requests.`;
 }
 
 /** Membership-review cooldown toast (Gate 1 pre-check, mirroring the
@@ -416,26 +416,77 @@ export function standingSentenceFor(
     as the decider (offers and fresh pendings for seekers; requests,
     fresh pendings, and appeals for agencies); otherwise the
     counterparty holds it. */
+export type RejectionDecliner = "seeker" | "agency";
+export type RejectionKind =
+  | "initial"
+  | "reactivation-offer"
+  | "reactivation-request"
+  | "interest";
+
 export interface OpenPairItem {
   kind: "invitation" | "application" | "reactivation" | "reconsideration" | "rejection";
   record: "invitation" | "application";
   awaitingViewer: boolean;
+  /* Direction-aware rejection metadata (kind === "rejection" only): derived
+     from the pair's latest rejection evidence. Omitted when the decliner is
+     unknown (legacy passive fallback). */
+  rejectedBy?: RejectionDecliner;
+  rejectionKind?: RejectionKind;
 }
 
-/** Cross-tab rejection sentence (one composer): passive voice is honest —
-    the decider varies (invitee declines, agency reactivation decisions)
-    and the home tab holds the verdict plus reason. Shared by the
-    non-record replacement arm and the record-tab append arm. */
+/** Cross-tab rejection sentence (one composer): direction-aware — the
+    decliner and artifact determine the verb/noun, and agency-side copy stays
+    neutral about the agency's own actions. Shared by the non-record
+    replacement arm and the record-tab append arm. */
 function rejectionReport(
   viewerIsApplicant: boolean,
-  record: OpenPairItem["record"],
+  item: OpenPairItem,
   seekerName?: string | null,
 ): string {
-  const noun = record === "invitation" ? "invitation" : "application";
   const seeker = seekerName ?? "This seeker";
-  return viewerIsApplicant
-    ? `Your ${noun} was rejected. Find it in the Rejected tab.`
-    : `${seeker}'s ${noun} was rejected. Find it in the Rejected tab.`;
+  const pointer = " Find it in the Rejected tab.";
+  if (item.rejectedBy === "seeker" && item.rejectionKind === "initial" && item.record === "invitation") {
+    return (
+      (viewerIsApplicant
+        ? "You declined the invitation."
+        : `${seeker} declined the invitation.`) + pointer
+    );
+  }
+  if (item.rejectedBy === "seeker" && item.rejectionKind === "reactivation-offer") {
+    return (
+      (viewerIsApplicant
+        ? "You declined the reactivation offer."
+        : `${seeker} declined the reactivation offer.`) + pointer
+    );
+  }
+  if (item.rejectedBy === "agency" && item.rejectionKind === "reactivation-request") {
+    return (
+      (viewerIsApplicant
+        ? "Your reactivation request was declined."
+        : `${seeker}'s reactivation request was declined.`) + pointer
+    );
+  }
+  if (item.rejectedBy === "agency" && item.rejectionKind === "interest") {
+    return (
+      (viewerIsApplicant
+        ? "Your expression of interest was declined."
+        : `${seeker}'s expression of interest was declined.`) + pointer
+    );
+  }
+  if (item.rejectedBy === "agency" && item.rejectionKind === "initial" && item.record === "application") {
+    return (
+      (viewerIsApplicant
+        ? "Your application was rejected."
+        : `${seeker}'s application was rejected.`) + pointer
+    );
+  }
+  // Legacy/unknown fallback: passive voice the decider varies on.
+  const noun = item.record === "invitation" ? "invitation" : "application";
+  return (
+    (viewerIsApplicant
+      ? `Your ${noun} was rejected.`
+      : `${seeker}'s ${noun} was rejected.`) + pointer
+  );
 }
 
 /** Standing-gated suggestion (CTA vocabulary, terminal/buttonless
@@ -534,12 +585,12 @@ export function standingSuggestionFor(
     if (openItem.kind === "invitation") {
       return viewerIsApplicant
         ? `You have a pending invitation from ${agency}. Find it in the Pending tab.`
-        : `${seeker} has a pending invitation awaiting your decision.`;
+        : `${seeker} has a pending invitation awaiting a decision.`;
     }
     if (openItem.kind === "application") {
       return viewerIsApplicant
         ? `You have a pending application with ${agency}. Find it in the Pending tab.`
-        : `${seeker} has a pending application awaiting your decision.`;
+        : `${seeker} has a pending application awaiting a decision.`;
     }
     if (openItem.kind === "reconsideration") {
       return viewerIsApplicant
@@ -555,7 +606,7 @@ export function standingSuggestionFor(
     // same-kind note would read as a self-pointer. The reactivation
     // arm below is kind-guarded, so skipped kinds fall past safely.
     if (openItem.kind === "rejection" && options?.recordTab == null) {
-      return rejectionReport(viewerIsApplicant, openItem.record, options?.seekerName);
+      return rejectionReport(viewerIsApplicant, openItem, options?.seekerName);
     }
     // Kind-guarded (never a bare fallthrough): later kinds must fall
     // past to the recordTab/standing defaults below, never inherit
@@ -590,7 +641,7 @@ export function standingSuggestionFor(
       // Foreign rejection appends (return path first — the card's own
       // business dominates; the outside verdict rides second).
       if (openItem?.kind !== "rejection") return pointer;
-      return `${pointer} ${rejectionReport(viewerIsApplicant, openItem.record, options?.seekerName)}`;
+      return `${pointer} ${rejectionReport(viewerIsApplicant, openItem, options?.seekerName)}`;
     }
     if (options.recordTab === "rejected") {
       if (options.reconsiderationClosed === true) return null;
@@ -602,7 +653,7 @@ export function standingSuggestionFor(
     // Expired record tabs suppress the generic default; a foreign
     // rejection still reports (the card is otherwise quiet).
     if (openItem?.kind !== "rejection") return null;
-    return rejectionReport(viewerIsApplicant, openItem.record, options?.seekerName);
+    return rejectionReport(viewerIsApplicant, openItem, options?.seekerName);
   }
   if (standing.kind !== "known") {
     if (standing.kind === "none") {

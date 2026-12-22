@@ -362,7 +362,7 @@ assert(
 );
 assert(
   resolveInvitationExpiredAgencyText({ name: "Invitee" }) ===
-    "Invitation to Invitee has expired. You can offer reactivation.",
+    "Invitation to Invitee has expired. Reactivation can be offered.",
   "expired initial agency ambient is verbatim",
 );
 assert(
@@ -1081,7 +1081,7 @@ const fallbackRows: PairAmbientInput[] = [
 const fallbackResolved = resolvePairAmbientForRecords(fallbackRows, (input) => input);
 assert(
   fallbackResolved?.ambient.text ===
-    "Application from Zed has expired. You can offer reactivation." &&
+    "Application from Zed has expired. Reactivation can be offered." &&
     fallbackResolved?.row.stage === "initial",
   "fallback resolves the newest actionable row with its ambient",
 );
@@ -1972,9 +1972,17 @@ assert(
 );
 // Terminal fallback (item 3, cross-tab rejection report): a foreign
 // invitation rejection surfaces only when asked for (join cards pass
-// foreignRecord) and only when no live route outranks it.
+// foreignRecord), only when no live route outranks it, and only when the
+// rejection is the pair's latest event (ties count as latest; untimed
+// evidence fails open). Direction metadata drives the report copy.
 const declinedRow = invitation({ invitation_id: 97, status: "rejected", invited_user_id: 5 });
-const REJECTION_ITEM = { kind: "rejection", record: "invitation", awaitingViewer: false };
+const NATIVE_INVITATION_REJECTION = {
+  kind: "rejection",
+  record: "invitation",
+  awaitingViewer: false,
+  rejectedBy: "seeker",
+  rejectionKind: "initial",
+};
 assert(
   JSON.stringify(
     resolveOpenPairItem({
@@ -1984,9 +1992,16 @@ assert(
       viewerIsApplicant: true,
       foreignRecord: "invitation",
     }),
-  ) === JSON.stringify(REJECTION_ITEM),
+  ) === JSON.stringify(NATIVE_INVITATION_REJECTION),
   "native declined row surfaces as the foreign rejection fallback",
 );
+const TRANSITION_INVITATION_REJECTION = {
+  kind: "rejection",
+  record: "invitation",
+  awaitingViewer: false,
+  rejectedBy: "agency",
+  rejectionKind: "reactivation-request",
+};
 assert(
   JSON.stringify(
     resolveOpenPairItem({
@@ -1996,7 +2011,7 @@ assert(
       viewerIsApplicant: true,
       foreignRecord: "invitation",
     }),
-  ) === JSON.stringify(REJECTION_ITEM),
+  ) === JSON.stringify(TRANSITION_INVITATION_REJECTION),
   "feed-evidenced transition decline surfaces as the foreign rejection fallback",
 );
 assert(
@@ -2038,11 +2053,198 @@ assert(
   }) === null,
   "machine-only declines never surface as the foreign rejection fallback",
 );
+// Invitation transition direction: invitee actor declined the agency's
+// offer; agency actor declined a withdrawn/interest row.
+const timedDeclinedOffer = invitation({
+  invitation_id: 96,
+  status: "expired",
+  invited_user_id: 5,
+  reactivation_requested_at: "2026-11-20T10:00:00Z",
+  reactivation_requested_by: 2,
+});
+assert(
+  JSON.stringify(
+    resolveOpenPairItem({
+      invitations: [timedDeclinedOffer],
+      joinRequests: [],
+      downstream: [
+        feedEntry({
+          id: 101,
+          action: "reactivation_rejected",
+          invitation_id: 96,
+          actor_id: 5,
+          user_id: 5,
+          timestamp: "2026-11-21T10:00:00Z",
+        }),
+      ],
+      viewerIsApplicant: false,
+      foreignRecord: "invitation",
+    }),
+  ) ===
+    JSON.stringify({
+      kind: "rejection",
+      record: "invitation",
+      awaitingViewer: false,
+      rejectedBy: "seeker",
+      rejectionKind: "reactivation-offer",
+    }),
+  "invitee-actored transition decline reads as the seeker declining the reactivation offer",
+);
+const withdrawnInterest = invitation({
+  invitation_id: 95,
+  status: "withdrawn",
+  invited_user_id: 5,
+  withdrawn_at: "2026-11-10T10:00:00Z",
+  interest_expressed_at: "2026-11-15T10:00:00Z",
+});
+assert(
+  JSON.stringify(
+    resolveOpenPairItem({
+      invitations: [withdrawnInterest],
+      joinRequests: [],
+      downstream: [
+        feedEntry({
+          id: 102,
+          action: "reactivation_rejected",
+          invitation_id: 95,
+          actor_id: 2,
+          user_id: 5,
+          timestamp: "2026-11-21T10:00:00Z",
+        }),
+      ],
+      viewerIsApplicant: false,
+      foreignRecord: "invitation",
+    }),
+  ) ===
+    JSON.stringify({
+      kind: "rejection",
+      record: "invitation",
+      awaitingViewer: false,
+      rejectedBy: "agency",
+      rejectionKind: "interest",
+    }),
+  "agency-actored transition decline on a withdrawn interest row reads as interest declined",
+);
+// Latest-event gate (invitation evidence): newer other pair event hides
+// the rejection; a tie counts as latest; a newer rejection surfaces; an
+// untimed rejection fails open; a newer downstream event suppresses; a
+// companion rejected audit for the same rejection never self-suppresses;
+// transition evidence scopes to the pair's invitation ids.
+const datedDeclinedRow = invitation({
+  invitation_id: 97,
+  status: "rejected",
+  invited_user_id: 5,
+  rejected_at: "2026-10-10T10:00:00Z",
+});
+assert(
+  resolveOpenPairItem({
+    invitations: [datedDeclinedRow],
+    joinRequests: [{ status: "cancelled", user_id: 5, join_request_id: 20, created_at: "2026-10-11T10:00:00Z" }],
+    downstream: [],
+    viewerIsApplicant: true,
+    foreignRecord: "invitation",
+  }) === null,
+  "a newer pair event suppresses the stale invitation rejection report",
+);
+assert(
+  JSON.stringify(
+    resolveOpenPairItem({
+      invitations: [datedDeclinedRow],
+      joinRequests: [{ status: "cancelled", user_id: 5, join_request_id: 20, created_at: "2026-10-10T10:00:00Z" }],
+      downstream: [],
+      viewerIsApplicant: true,
+      foreignRecord: "invitation",
+    }),
+  ) === JSON.stringify(NATIVE_INVITATION_REJECTION),
+  "a tie with the newest other event still reports the invitation rejection",
+);
+assert(
+  JSON.stringify(
+    resolveOpenPairItem({
+      invitations: [datedDeclinedRow],
+      joinRequests: [{ status: "cancelled", user_id: 5, join_request_id: 20, created_at: "2026-10-09T10:00:00Z" }],
+      downstream: [],
+      viewerIsApplicant: true,
+      foreignRecord: "invitation",
+    }),
+  ) === JSON.stringify(NATIVE_INVITATION_REJECTION),
+  "a rejection newer than the latest other event reports",
+);
+assert(
+  JSON.stringify(
+    resolveOpenPairItem({
+      invitations: [declinedRow],
+      joinRequests: [{ status: "cancelled", user_id: 5, join_request_id: 20, created_at: "2026-12-01T10:00:00Z" }],
+      downstream: [],
+      viewerIsApplicant: true,
+      foreignRecord: "invitation",
+    }),
+  ) === JSON.stringify(NATIVE_INVITATION_REJECTION),
+  "an untimed rejection fails open regardless of newer pair events",
+);
+assert(
+  resolveOpenPairItem({
+    invitations: [datedDeclinedRow],
+    joinRequests: [],
+    downstream: [feedEntry({ id: 103, action: "joined", timestamp: "2026-10-12T10:00:00Z" })],
+    viewerIsApplicant: true,
+    foreignRecord: "invitation",
+  }) === null,
+  "a newer downstream pair event suppresses the stale invitation rejection report",
+);
+assert(
+  JSON.stringify(
+    resolveOpenPairItem({
+      invitations: [datedDeclinedRow],
+      joinRequests: [],
+      downstream: [
+        feedEntry({
+          id: 104,
+          action: "rejected",
+          invitation_id: 97,
+          timestamp: "2026-10-10T10:00:01Z",
+        }),
+      ],
+      viewerIsApplicant: true,
+      foreignRecord: "invitation",
+    }),
+  ) === JSON.stringify(NATIVE_INVITATION_REJECTION),
+  "the companion rejected audit for the same rejection never self-suppresses",
+);
+const acceptedCrossInvitation = invitation({
+  invitation_id: 92,
+  status: "accepted",
+  invited_user_id: 5,
+  accepted_at: "2026-10-05T10:00:00Z",
+});
+assert(
+  resolveOpenPairItem({
+    invitations: [acceptedCrossInvitation],
+    joinRequests: [],
+    downstream: [
+      feedEntry({
+        id: 105,
+        action: "reactivation_rejected",
+        invitation_id: 91,
+        timestamp: "2026-11-21T10:00:00Z",
+      }),
+    ],
+    viewerIsApplicant: false,
+    foreignRecord: "invitation",
+  }) === null,
+  "transition evidence scopes to the pair's invitation ids (cross-pair leak closed)",
+);
 // Reverse cross-report (item 4): an invitation card names the pair's
 // join rejections — human rejected rows (transitions flip too) plus
 // feed-evidenced rejected audits (evidence-admitted settled origins).
 // Machine supersessions stay quiet; live routes still outrank.
-const REVERSE_REJECTION_ITEM = { kind: "rejection", record: "application", awaitingViewer: false };
+const REVERSE_REJECTION_ITEM = {
+  kind: "rejection",
+  record: "application",
+  awaitingViewer: false,
+  rejectedBy: "agency",
+  rejectionKind: "initial",
+};
 const rejectedJoinRow = { status: "rejected", user_id: 5, join_request_id: 9, rejection_reason: "Not a fit." };
 const machineClosedJoinRow = { status: "rejected", user_id: 5, join_request_id: 10, rejection_reason: "SYS_CLOSE:JOIN_APPROVE" };
 const rejectedAuditFeed = [
@@ -2093,6 +2295,206 @@ assert(
     }),
   ) === JSON.stringify({ kind: "invitation", record: "invitation", awaitingViewer: true }),
   "a live route outranks the reverse rejection fallback",
+);
+// Join rejection direction: agency declined the seeker's reactivation
+// request vs seeker declined the agency's offer (with decided_by fallback).
+const rejectedReactivationRequest = {
+  status: "rejected",
+  user_id: 5,
+  join_request_id: 11,
+  rejection_reason: "Not now",
+  reactivation_requested_at: "2026-11-20T10:00:00Z",
+  reactivation_requested_by: 5,
+  decided_at: "2026-11-21T10:00:00Z",
+  decided_by: 2,
+};
+const joinReactivationRejectedAudit = [
+  feedEntry({
+    id: 108,
+    action: "reactivation_rejected",
+    invitation_id: null,
+    timestamp: "2026-11-21T10:00:00Z",
+  }),
+];
+assert(
+  JSON.stringify(
+    resolveOpenPairItem({
+      invitations: [],
+      joinRequests: [rejectedReactivationRequest],
+      downstream: joinReactivationRejectedAudit,
+      viewerIsApplicant: true,
+      foreignRecord: "application",
+    }),
+  ) ===
+    JSON.stringify({
+      kind: "rejection",
+      record: "application",
+      awaitingViewer: false,
+      rejectedBy: "agency",
+      rejectionKind: "reactivation-request",
+    }),
+  "agency-declined reactivation request reads direction-aware",
+);
+const declinedReactivationOffer = {
+  status: "rejected",
+  user_id: 5,
+  join_request_id: 12,
+  rejection_reason: "Not interested",
+  reactivation_requested_at: "2026-11-20T10:00:00Z",
+  reactivation_requested_by: 2,
+  decided_at: "2026-11-21T10:00:00Z",
+  decided_by: 5,
+};
+assert(
+  JSON.stringify(
+    resolveOpenPairItem({
+      invitations: [],
+      joinRequests: [declinedReactivationOffer],
+      downstream: joinReactivationRejectedAudit,
+      viewerIsApplicant: false,
+      foreignRecord: "application",
+    }),
+  ) ===
+    JSON.stringify({
+      kind: "rejection",
+      record: "application",
+      awaitingViewer: false,
+      rejectedBy: "seeker",
+      rejectionKind: "reactivation-offer",
+    }),
+  "seeker-declined reactivation offer reads direction-aware",
+);
+assert(
+  JSON.stringify(
+    resolveOpenPairItem({
+      invitations: [],
+      joinRequests: [
+        { ...declinedReactivationOffer, join_request_id: 13, reactivation_requested_by: null, decided_by: 5 },
+      ],
+      downstream: joinReactivationRejectedAudit,
+      viewerIsApplicant: false,
+      foreignRecord: "application",
+    }),
+  ) ===
+    JSON.stringify({
+      kind: "rejection",
+      record: "application",
+      awaitingViewer: false,
+      rejectedBy: "seeker",
+      rejectionKind: "reactivation-offer",
+    }),
+  "missing requester attribution falls back to decided_by (seeker decider)",
+);
+assert(
+  JSON.stringify(
+    resolveOpenPairItem({
+      invitations: [],
+      joinRequests: [
+        { ...rejectedReactivationRequest, join_request_id: 14, reactivation_requested_by: null, decided_by: 2 },
+      ],
+      downstream: joinReactivationRejectedAudit,
+      viewerIsApplicant: true,
+      foreignRecord: "application",
+    }),
+  ) ===
+    JSON.stringify({
+      kind: "rejection",
+      record: "application",
+      awaitingViewer: false,
+      rejectedBy: "agency",
+      rejectionKind: "reactivation-request",
+    }),
+  "missing requester attribution falls back to decided_by (agency decider)",
+);
+// Latest-event gate (application evidence): newer invitation event hides
+// the rejection; tie counts as latest; untimed fails open; companion
+// rejected/reactivation_rejected audits never self-suppress; machine
+// superseded rows count as other events.
+const datedRejectedJoin = {
+  status: "rejected",
+  user_id: 5,
+  join_request_id: 15,
+  rejection_reason: "Not a fit.",
+  decided_at: "2026-11-21T10:00:00Z",
+  decided_by: 2,
+};
+const datedAcceptedInvitation = invitation({
+  invitation_id: 93,
+  status: "accepted",
+  invited_user_id: 5,
+  accepted_at: "2026-11-22T10:00:00Z",
+});
+assert(
+  resolveOpenPairItem({
+    invitations: [datedAcceptedInvitation],
+    joinRequests: [datedRejectedJoin],
+    downstream: [],
+    viewerIsApplicant: true,
+    foreignRecord: "application",
+  }) === null,
+  "a newer invitation event suppresses the stale application rejection report",
+);
+assert(
+  JSON.stringify(
+    resolveOpenPairItem({
+      invitations: [{ ...datedAcceptedInvitation, accepted_at: "2026-11-21T10:00:00Z" }],
+      joinRequests: [datedRejectedJoin],
+      downstream: [],
+      viewerIsApplicant: true,
+      foreignRecord: "application",
+    }),
+  ) === JSON.stringify(REVERSE_REJECTION_ITEM),
+  "a tie with the newest other event still reports the application rejection",
+);
+assert(
+  JSON.stringify(
+    resolveOpenPairItem({
+      invitations: [datedAcceptedInvitation],
+      joinRequests: [{ ...datedRejectedJoin, join_request_id: 16, decided_at: null }],
+      downstream: [],
+      viewerIsApplicant: true,
+      foreignRecord: "application",
+    }),
+  ) === JSON.stringify(REVERSE_REJECTION_ITEM),
+  "an untimed application rejection fails open regardless of newer pair events",
+);
+assert(
+  JSON.stringify(
+    resolveOpenPairItem({
+      invitations: [],
+      joinRequests: [datedRejectedJoin],
+      downstream: [
+        feedEntry({ id: 106, action: "rejected", timestamp: "2026-11-21T10:00:01Z" }),
+        feedEntry({
+          id: 107,
+          action: "reactivation_rejected",
+          invitation_id: null,
+          timestamp: "2026-11-21T10:00:02Z",
+        }),
+      ],
+      viewerIsApplicant: true,
+      foreignRecord: "application",
+    }),
+  ) === JSON.stringify(REVERSE_REJECTION_ITEM),
+  "companion rejected and join-side reactivation_rejected audits never self-suppress",
+);
+assert(
+  resolveOpenPairItem({
+    invitations: [],
+    joinRequests: [
+      {
+        status: "rejected",
+        user_id: 5,
+        join_request_id: 17,
+        rejection_reason: "SYS_CLOSE:JOIN_APPROVE",
+        decided_at: "2026-11-22T10:00:00Z",
+      },
+    ],
+    downstream: rejectedAuditFeed,
+    viewerIsApplicant: true,
+    foreignRecord: "application",
+  }) === null,
+  "a newer machine-superseded join row counts as an other event and suppresses the stale audit rejection",
 );
 const appealedRequest = {
   status: "rejected",

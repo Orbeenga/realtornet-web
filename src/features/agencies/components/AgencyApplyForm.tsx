@@ -174,7 +174,7 @@ export function AgencyApplyForm() {
             Application submitted
           </h1>
           <p className="text-sm leading-6 text-gray-600 dark:text-gray-300">
-            Application submitted - we&apos;ll review and get back to you.
+            The application is now awaiting admin review.
           </p>
           <Link
             href="/agencies"

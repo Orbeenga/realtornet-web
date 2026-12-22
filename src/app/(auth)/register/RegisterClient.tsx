@@ -140,7 +140,7 @@ function RegisterPageContent() {
         <h1 className="mb-2 text-2xl font-bold text-gray-900">Create account</h1>
         <p className="mb-8 text-sm text-gray-500">
           {emailParam && !inviteToken
-            ? "Use the approved owner email to claim your agency workspace. "
+            ? "Use the approved owner email to claim the agency workspace. "
             : null}
           {inviteToken && !inviteInvalid
             ? "Create your account to accept the agency invitation. "

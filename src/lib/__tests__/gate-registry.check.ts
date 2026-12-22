@@ -604,7 +604,7 @@ assert(
 );
 assert(
   stepBody(GATE_REGISTRY.block_membership, "intent") ===
-    "You are about to block {name}. This action cannot be undone.",
+    "This will block {name}. This action cannot be undone.",
   "copy: block intent body verbatim",
 );
 assert(
@@ -663,7 +663,7 @@ assert(
 );
 assert(
   stepBody(GATE_REGISTRY.withdraw_invitation, "intent") ===
-    "Withdrawing invitations is permanent. Confirm you want to proceed",
+    "Withdrawing invitations is permanent. Confirm withdrawal to proceed.",
   "copy: withdraw intent body verbatim (permanent warning locked)",
 );
 assert(
@@ -675,7 +675,7 @@ assert(
 // consequence, primary names the verb. Any drift fails.
 assert(
   stepBody(GATE_REGISTRY.invitation_reactivation_offer) ===
-    "Your invitation to {name} will be reactivated." &&
+    "Invitation to {name} will be reactivated." &&
     GATE_REGISTRY.invitation_reactivation_offer.confirmLabel === "Reactivate",
   "copy: invitation reactivation offer body+primary verbatim",
 );
@@ -784,17 +784,17 @@ assert(
 // event-aware via the kind token.
 assert(
   stepBody(GATE_REGISTRY.block_membership, "fields") ===
-    "Confirm you want to block {name}. A reason is required and will be visible in membership history.",
+    "Confirm blocking {name}. A reason is required and will be visible in membership history.",
   "copy: block reason body verbatim",
 );
 assert(
   stepBody(GATE_REGISTRY.block_membership, "review") ===
-    "Confirm you want to block {name}. Membership with {agency} will be blocked with no path to appeal.",
+    "Confirm blocking {name}. Membership with {agency} will be blocked with no path to appeal.",
   "copy: block final body verbatim",
 );
 assert(
   stepBody(GATE_REGISTRY.revoke_membership, "fields") ===
-    "Confirm you want to revoke {name}'s membership. A reason is required and will be visible in membership history.",
+    "Confirm revocation of {name}'s membership. A reason is required and will be visible in membership history.",
   "copy: revoke reason body verbatim",
 );
 assert(
@@ -1419,7 +1419,7 @@ assert(
       spec.steps.length === 1 &&
       spec.steps[0]?.id === "confirm" &&
       spec.steps[0]?.fields.length === 0 &&
-      spec.steps[0]?.bodyTemplate === "Your application for {agency} will be submitted for review.",
+      spec.steps[0]?.bodyTemplate === "Application for {agency} will be submitted for review.",
     "agency_application runs role-only Gate-1 then a single registry confirm (Profile A)",
   );
 }

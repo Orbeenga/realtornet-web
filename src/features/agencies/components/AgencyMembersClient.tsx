@@ -104,6 +104,7 @@ import {
   resolveAcceptedInvitationTimeline,
   resolveActivePairAmbient,
   resolveAgencyStandingRow,
+  resolveApplicationMessage,
   resolveCardTerminalAnchor,
   resolveCumulativeRequestLifecycleTimeline,
   resolveCycleWindowEnd,
@@ -915,7 +916,7 @@ export function AgencyMembersClient() {
         decision: "accepted",
         decider: "agency",
         person: seed.requesterName,
-        agency: invitations.find((i) => i.agency_name)?.agency_name ?? "your agency",
+        agency: invitations.find((i) => i.agency_name)?.agency_name ?? "the agency",
         hadMembership: seed.hadMembership,
       }),
     errorFallback: "Could not update review request.",
@@ -935,7 +936,7 @@ export function AgencyMembersClient() {
         decision: "declined",
         decider: "agency",
         person: seed.requesterName,
-        agency: invitations.find((i) => i.agency_name)?.agency_name ?? "your agency",
+        agency: invitations.find((i) => i.agency_name)?.agency_name ?? "the agency",
         hadMembership: seed.hadMembership,
       }),
     errorFallback: "Could not update review request.",
@@ -996,7 +997,7 @@ export function AgencyMembersClient() {
     successToast: (requestId) =>
       resolveJoinApproveToast({
         person: joinRequests.find((r) => r.join_request_id === requestId)?.seeker_name ?? "the applicant",
-        agency: invitations.find((i) => i.agency_name)?.agency_name ?? "your agency",
+        agency: invitations.find((i) => i.agency_name)?.agency_name ?? "the agency",
       }),
     errorFallback: "Could not approve join request",
   });
@@ -1179,7 +1180,7 @@ export function AgencyMembersClient() {
               title="No agency profile found"
               description={
                 gate.isAgencyOwner
-                  ? "Your agency owner account is active, but no agency could be resolved."
+                  ? "Agency owner account is active, but no agency could be resolved."
                   : "No agency is linked to this account, so there is no membership roster to manage."
               }
             />
@@ -1399,7 +1400,7 @@ export function AgencyMembersClient() {
             <div>
               <h2 className="text-xl font-semibold text-gray-900 dark:text-white">Join requests</h2>
               <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">
-                Review requests from people asking to join your agency roster. Resolved requests move to the appropriate tab.
+                Review requests from people asking to join the agency roster. Resolved requests move to the appropriate tab.
               </p>
             </div>
             <div className="flex flex-wrap gap-2 rounded-lg border border-gray-200 bg-white p-1.5 dark:border-gray-800 dark:bg-gray-900">
@@ -1437,6 +1438,7 @@ export function AgencyMembersClient() {
                   <div className="space-y-4">
                     {pendingJoinRows.map((request) => {
                       const member = historyMemberById.get(request.user_id);
+                      const applicationMessage = resolveApplicationMessage(request);
                       return (
                       <div key={request.join_request_id} className="rounded-lg border border-border p-4">
                         <div className="flex flex-col justify-between gap-4 md:flex-row md:items-start">
@@ -1467,9 +1469,9 @@ export function AgencyMembersClient() {
                                 size="sm"
                               />
                             ) : null}
-                            {request.cover_note ? (
+                            {applicationMessage ? (
                               <p className="max-w-3xl text-sm leading-6 text-gray-600 dark:text-gray-300">
-                                {request.cover_note}
+                                {applicationMessage.text}
                               </p>
                             ) : null}
                             {request.portfolio_details ? (
@@ -2162,7 +2164,7 @@ export function AgencyMembersClient() {
             {agentsQuery.isLoading ? <AgencyOwnerRosterSkeleton /> : null}
             {agentsQuery.isError ? (
               <ErrorState
-                title="Could not load agents" message="There was a problem loading your agency roster."
+                title="Could not load agents" message="There was a problem loading the agency roster."
                 onRetry={() => { void agentsQuery.refetch(); }}
               />
             ) : null}
@@ -2326,7 +2328,7 @@ export function AgencyMembersClient() {
             {agentsQuery.isLoading ? <AgencyOwnerRosterSkeleton /> : null}
             {agentsQuery.isError ? (
               <ErrorState
-                title="Could not load agents" message="There was a problem loading your agency roster."
+                title="Could not load agents" message="There was a problem loading the agency roster."
                 onRetry={() => { void agentsQuery.refetch(); }}
               />
             ) : null}
@@ -2382,7 +2384,7 @@ export function AgencyMembersClient() {
             {agentsQuery.isLoading ? <AgencyOwnerRosterSkeleton /> : null}
             {agentsQuery.isError ? (
               <ErrorState
-                title="Could not load agents" message="There was a problem loading your agency roster."
+                title="Could not load agents" message="There was a problem loading the agency roster."
                 onRetry={() => { void agentsQuery.refetch(); }}
               />
             ) : null}
@@ -2442,7 +2444,7 @@ export function AgencyMembersClient() {
                 <DialogHeader>
                   <DialogTitle>Invite agent</DialogTitle>
                   <DialogDescription>
-                    Create an invite for an agent by email. The invitee receives an email with a link to join your agency.
+                    Create an invite for an agent by email. The invitee receives an email with a link to join the agency.
                   </DialogDescription>
                 </DialogHeader>
                 <form
@@ -3024,7 +3026,7 @@ export function AgencyMembersClient() {
             {agentsQuery.isLoading ? <AgencyOwnerRosterSkeleton /> : null}
             {agentsQuery.isError ? (
               <ErrorState
-                title="Could not load agents" message="There was a problem loading your agency roster."
+                title="Could not load agents" message="There was a problem loading the agency roster."
                 onRetry={() => { void agentsQuery.refetch(); }}
               />
             ) : null}
@@ -3122,7 +3124,7 @@ export function AgencyMembersClient() {
             {agentsQuery.isLoading ? <AgencyOwnerRosterSkeleton /> : null}
             {agentsQuery.isError ? (
               <ErrorState
-                title="Could not load agents" message="There was a problem loading your agency roster."
+                title="Could not load agents" message="There was a problem loading the agency roster."
                 onRetry={() => { void agentsQuery.refetch(); }}
               />
             ) : null}
@@ -3221,7 +3223,7 @@ export function AgencyMembersClient() {
             {agentsQuery.isLoading ? <AgencyOwnerRosterSkeleton /> : null}
             {agentsQuery.isError ? (
               <ErrorState
-                title="Could not load agents" message="There was a problem loading your agency roster."
+                title="Could not load agents" message="There was a problem loading the agency roster."
                 onRetry={() => { void agentsQuery.refetch(); }}
               />
             ) : null}
@@ -3308,7 +3310,7 @@ export function AgencyMembersClient() {
             {agentsQuery.isLoading ? <AgencyOwnerRosterSkeleton /> : null}
             {agentsQuery.isError ? (
               <ErrorState
-                title="Could not load agents" message="There was a problem loading your agency roster."
+                title="Could not load agents" message="There was a problem loading the agency roster."
                 onRetry={() => { void agentsQuery.refetch(); }}
               />
             ) : null}
@@ -3393,7 +3395,7 @@ export function AgencyMembersClient() {
             {historyMembers.length === 0 ? (
               <EmptyState
                 title="No members yet"
-                description="Member history will appear here once your agency has members or applications."
+                description="Member history will appear here once the agency has members or applications."
               />
             ) : (
               <div className="space-y-8">

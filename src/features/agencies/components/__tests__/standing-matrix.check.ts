@@ -118,12 +118,12 @@ const GUIDE_CASES: Array<[OpenPairItem, string, string]> = [
   [
     { kind: "invitation", record: "invitation", awaitingViewer: true },
     "You have a pending invitation from Beta. Find it in the Pending tab.",
-    "Zed has a pending invitation awaiting your decision.",
+    "Zed has a pending invitation awaiting a decision.",
   ],
   [
     { kind: "application", record: "application", awaitingViewer: true },
     "You have a pending application with Beta. Find it in the Pending tab.",
-    "Zed has a pending application awaiting your decision.",
+    "Zed has a pending application awaiting a decision.",
   ],
   [
     { kind: "reactivation", record: "invitation", awaitingViewer: true },
@@ -150,6 +150,61 @@ const GUIDE_CASES: Array<[OpenPairItem, string, string]> = [
     "Your application was rejected. Find it in the Rejected tab.",
     "Zed's application was rejected. Find it in the Rejected tab.",
   ],
+  [
+    {
+      kind: "rejection",
+      record: "invitation",
+      awaitingViewer: false,
+      rejectedBy: "seeker",
+      rejectionKind: "initial",
+    },
+    "You declined the invitation. Find it in the Rejected tab.",
+    "Zed declined the invitation. Find it in the Rejected tab.",
+  ],
+  [
+    {
+      kind: "rejection",
+      record: "invitation",
+      awaitingViewer: false,
+      rejectedBy: "seeker",
+      rejectionKind: "reactivation-offer",
+    },
+    "You declined the reactivation offer. Find it in the Rejected tab.",
+    "Zed declined the reactivation offer. Find it in the Rejected tab.",
+  ],
+  [
+    {
+      kind: "rejection",
+      record: "invitation",
+      awaitingViewer: false,
+      rejectedBy: "agency",
+      rejectionKind: "reactivation-request",
+    },
+    "Your reactivation request was declined. Find it in the Rejected tab.",
+    "Zed's reactivation request was declined. Find it in the Rejected tab.",
+  ],
+  [
+    {
+      kind: "rejection",
+      record: "application",
+      awaitingViewer: false,
+      rejectedBy: "agency",
+      rejectionKind: "interest",
+    },
+    "Your expression of interest was declined. Find it in the Rejected tab.",
+    "Zed's expression of interest was declined. Find it in the Rejected tab.",
+  ],
+  [
+    {
+      kind: "rejection",
+      record: "application",
+      awaitingViewer: false,
+      rejectedBy: "agency",
+      rejectionKind: "initial",
+    },
+    "Your application was rejected. Find it in the Rejected tab.",
+    "Zed's application was rejected. Find it in the Rejected tab.",
+  ],
 ];
 for (const [openItem, seeker, agency] of GUIDE_CASES) {
   assert(
@@ -157,6 +212,12 @@ for (const [openItem, seeker, agency] of GUIDE_CASES) {
       standingSuggestionFor(NONE, false, { ...GUIDE_SUBJECT, openItem }) === agency,
     `guide names the live route (${openItem.kind}/${openItem.record}/${openItem.awaitingViewer ? "awaiting" : "waiting"})`,
   );
+  if (openItem.kind === "rejection") {
+    assert(
+      !/\b(you|your|yours)\b/i.test(agency),
+      `agency-side rejection report stays neutral (${openItem.rejectionKind ?? "legacy"})`,
+    );
+  }
 }
 assert(
   standingSuggestionFor(ACTIVE, true, {
@@ -177,19 +238,25 @@ assert(
 // 3c. Rejection report meets record tabs: cancelled appends the note
 //     after its own return path; expired reports it alone (otherwise
 //     quiet); rejected skips it (own verdict dominates, pointer kept).
-const REJECTION_ITEM: OpenPairItem = { kind: "rejection", record: "invitation", awaitingViewer: false };
+const REJECTION_ITEM: OpenPairItem = {
+  kind: "rejection",
+  record: "invitation",
+  awaitingViewer: false,
+  rejectedBy: "seeker",
+  rejectionKind: "initial",
+};
 assert(
   standingSuggestionFor(NONE, true, { ...GUIDE_SUBJECT, openItem: REJECTION_ITEM, recordTab: "cancelled" }) ===
-    "You can reapply to Beta from the Cancelled tab. Your invitation was rejected. Find it in the Rejected tab." &&
+    "You can reapply to Beta from the Cancelled tab. You declined the invitation. Find it in the Rejected tab." &&
     standingSuggestionFor(NONE, false, { ...GUIDE_SUBJECT, openItem: REJECTION_ITEM, recordTab: "cancelled" }) ===
-      "Zed can reapply from the Cancelled tab. Zed's invitation was rejected. Find it in the Rejected tab.",
+      "Zed can reapply from the Cancelled tab. Zed declined the invitation. Find it in the Rejected tab.",
   "cancelled appends the foreign rejection after its return path",
 );
 assert(
   standingSuggestionFor(NONE, true, { ...GUIDE_SUBJECT, openItem: REJECTION_ITEM, recordTab: "expired" }) ===
-    "Your invitation was rejected. Find it in the Rejected tab." &&
+    "You declined the invitation. Find it in the Rejected tab." &&
     standingSuggestionFor(NONE, false, { ...GUIDE_SUBJECT, openItem: REJECTION_ITEM, recordTab: "expired" }) ===
-      "Zed's invitation was rejected. Find it in the Rejected tab.",
+      "Zed declined the invitation. Find it in the Rejected tab.",
   "expired reports the foreign rejection alone",
 );
 assert(
@@ -205,7 +272,13 @@ assert(
     }) === null,
   "rejected skips the foreign note and keeps its own pointer",
 );
-const REVERSE_REJECTION_ITEM: OpenPairItem = { kind: "rejection", record: "application", awaitingViewer: false };
+const REVERSE_REJECTION_ITEM: OpenPairItem = {
+  kind: "rejection",
+  record: "application",
+  awaitingViewer: false,
+  rejectedBy: "agency",
+  rejectionKind: "initial",
+};
 assert(
   standingSuggestionFor(NONE, true, {
     ...GUIDE_SUBJECT,
@@ -228,10 +301,10 @@ assert(
 //     and record-tab pointers; active, blocked, and unknown stay
 //     silent exactly as today.
 const PENDING_CASES: Array<[LiveStanding, { origin: "revoked" | "suspended" | "left" | "inactive" }, string, string]> = [
-  [REVOKED, { origin: "revoked" }, "Your review request is pending a response from Beta.", "Zed's review request is pending your decision. Respond to it in Review Requests."],
-  [SUSPENDED, { origin: "suspended" }, "Your appeal is pending a response from Beta.", "Zed's appeal is pending your decision. Respond to it in Review Requests."],
-  [LEFT, { origin: "left" }, "Your rejoin request is pending a response from Beta.", "Zed's rejoin request is pending your decision. Respond to it in Review Requests."],
-  [INACTIVE, { origin: "inactive" }, "Your review request is pending a response from Beta.", "Zed's review request is pending your decision. Respond to it in Review Requests."],
+  [REVOKED, { origin: "revoked" }, "Your review request is pending a response from Beta.", "Zed's review request is pending a decision. Respond to it in Review Requests."],
+  [SUSPENDED, { origin: "suspended" }, "Your appeal is pending a response from Beta.", "Zed's appeal is pending a decision. Respond to it in Review Requests."],
+  [LEFT, { origin: "left" }, "Your rejoin request is pending a response from Beta.", "Zed's rejoin request is pending a decision. Respond to it in Review Requests."],
+  [INACTIVE, { origin: "inactive" }, "Your review request is pending a response from Beta.", "Zed's review request is pending a decision. Respond to it in Review Requests."],
 ];
 for (const [standing, pendingReview, seeker, agency] of PENDING_CASES) {
   assert(
@@ -514,7 +587,7 @@ const UNYIELDED = composeRecordAmbient({
   openItem: { kind: "invitation", record: "invitation", awaitingViewer: false },
 });
 assert(
-  UNYIELDED?.text?.endsWith("Zed has a pending invitation awaiting your decision.") === true,
+  UNYIELDED?.text?.endsWith("Zed has a pending invitation awaiting a decision.") === true,
   "yield: cross-kind guides still fire (different live route)",
 );
 
@@ -626,7 +699,7 @@ const INV_INITIAL_AGENCY_COMBINED =
 assert(
   INV_INITIAL_AGENCY?.routeKind === undefined &&
     INV_INITIAL_AGENCY_COMBINED?.text ===
-      "Zed has no membership with Beta. Zed has a pending invitation awaiting your decision. Invitation to Zed has expired. You can offer reactivation." &&
+      "Zed has no membership with Beta. Zed has a pending invitation awaiting a decision. Invitation to Zed has expired. Reactivation can be offered." &&
     INV_INITIAL_AGENCY_COMBINED?.tone === "caution",
   "yield: initial arm carries no route, so a live route elsewhere still guides (standing first)",
 );
@@ -742,7 +815,7 @@ const WD_PLAIN_AGENCY_COMBINED =
 assert(
   WD_PLAIN_AGENCY?.routeKind === undefined &&
     WD_PLAIN_AGENCY_COMBINED?.text ===
-      "Zed has no membership with Beta. Zed has a pending invitation awaiting your decision. Zed can see their withdrawn invitation. They can express interest." &&
+      "Zed has no membership with Beta. Zed has a pending invitation awaiting a decision. Zed can see their withdrawn invitation. They can express interest." &&
     WD_PLAIN_AGENCY_COMBINED?.tone === "neutral",
   "split: withdrawn plain agency guides a live route elsewhere (standing first)",
 );

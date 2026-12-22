@@ -3,11 +3,11 @@ import type { Metadata } from "next";
 import { AgencyApplyForm } from "@/features/agencies/components";
 
 export const metadata: Metadata = {
-  title: "Apply to List Your Agency",
-  description: "Submit your agency for review on RealtorNet.",
+  title: "Apply to List an Agency",
+  description: "Submit an agency for review on RealtorNet.",
   openGraph: {
-    title: "Apply to List Your Agency | RealtorNet",
-    description: "Submit your agency for review on RealtorNet.",
+    title: "Apply to List an Agency | RealtorNet",
+    description: "Submit an agency for review on RealtorNet.",
     url: "/agencies/apply",
     siteName: "RealtorNet",
     locale: "en_NG",
@@ -33,7 +33,7 @@ export default function AgencyApplyPage() {
           Apply to join RealtorNet
         </h1>
         <p className="max-w-2xl text-base leading-7 text-gray-600 dark:text-gray-300">
-          Tell us about the agency and the owner contact who should represent it.
+          Provide the agency and the owner contact who should represent it.
           Admin approval is required before an agency appears publicly.
         </p>
       </div>

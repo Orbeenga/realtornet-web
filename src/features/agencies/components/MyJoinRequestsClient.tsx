@@ -34,6 +34,7 @@ import {
   resolveAcceptedInvitationTimeline,
   resolveAgencyIsVerified,
   resolveActivePairAmbient,
+  resolveApplicationMessage,
   resolveCardTerminalAnchor,
   resolveCumulativeRequestLifecycleTimeline,
   resolveCycleWindowEnd,
@@ -1998,6 +1999,7 @@ export function MyJoinRequestsClient() {
             ) : (
               requests.filter(r => r.status === "pending").map((request) => {
                 const reactivationStage = resolveJoinRequestReactivationStage(request, user?.user_id ?? null, true);
+                const applicationMessage = resolveApplicationMessage(request);
                 const reactivatedAmbient =
                   reactivationStage === "agency_accepted"
                     ? resolvePairAmbient({
@@ -2017,10 +2019,10 @@ export function MyJoinRequestsClient() {
                     <p className="text-sm text-gray-500 dark:text-gray-400">
                       Submitted {formatMembershipDateTime(request.submitted_at)}
                     </p>
-                    {request.cover_note ? (
+                    {applicationMessage ? (
                       <div className="rounded-lg bg-gray-100 p-3 text-sm dark:bg-gray-800/50">
-                        <p className="font-medium text-gray-700 dark:text-gray-300">Cover note</p>
-                        <p className="mt-1 text-gray-600 dark:text-gray-400 whitespace-pre-wrap">{request.cover_note}</p>
+                        <p className="font-medium text-gray-700 dark:text-gray-300">{applicationMessage.label}</p>
+                        <p className="mt-1 text-gray-600 dark:text-gray-400 whitespace-pre-wrap">{applicationMessage.text}</p>
                       </div>
                     ) : null}
                     {request.portfolio_details ? (
