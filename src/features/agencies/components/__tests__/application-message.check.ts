@@ -86,8 +86,9 @@ assert(
 );
 assert(
   seekerSource.includes("resolveApplicationMessage(request)") &&
-    !seekerSource.includes("{request.cover_note ? ("),
-  "seeker pending card renders the shared application message and label",
+    !seekerSource.includes("{request.cover_note ? (") &&
+    !seekerSource.includes("{applicationMessage.label}"),
+  "seeker pending card renders the shared application message text without a title label",
 );
 assert(
   agencySource.includes("{primaryRequest.message ? (") &&
