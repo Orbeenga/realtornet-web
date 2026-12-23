@@ -510,6 +510,17 @@ const applyStandingCheck: Gate1Check = {
   },
 };
 
+const applyCancelledRequestCheck: Gate1Check = {
+  id: "apply-cancelled-request",
+  run: (ctx) => {
+    if (!ctx.joinRequests.some((request) => request.status === "cancelled")) {
+      return null;
+    }
+    const agencyName = ctx.counterpartyName.trim() === "" ? undefined : ctx.counterpartyName;
+    return `You have a cancelled join request for ${agencyName ?? "the agency"}. Reapply from the Cancelled tab.`;
+  },
+};
+
 const messageField = (label: string, placeholder: string, required = true): GateFieldSpec => ({
   kind: "message",
   label,
@@ -861,12 +872,12 @@ export const GATE_REGISTRY: Record<GateActionKind, ActionGateSpec> = {
     profile: "C",
     hooks: ["useCreateAgencyJoinRequest"],
     endpoint: "POST /api/v1/agencies/{agencyId}/join-request",
-    gate1: [applyRoleCheck, applyCoolerCheck, applyStandingCheck],
+    gate1: [applyRoleCheck, applyCoolerCheck, applyStandingCheck, applyCancelledRequestCheck],
     steps: [],
     dialog: false,
     confirmLabel: "Submit application",
     migrated: true,
-    note: "Form owns its UI (no dialog): AgencyJoinRequestForm runs this Gate-1 pre-submit and toasts on block (dialog never opens). Cooler-then-standing per server order; pending/appealable guards stay server-side until ruled.",
+    note: "Form owns its UI (no dialog): AgencyJoinRequestForm runs this Gate-1 pre-submit and toasts on block (dialog never opens). Cooler-then-standing-then-cancelled per server order; pending and appealable-rejection guards stay server-side.",
   },
   reapply: {
     action: "reapply",

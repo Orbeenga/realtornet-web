@@ -410,12 +410,14 @@ export function standingSentenceFor(
     : `${seeker} is currently ${standing.standing}.`;
 }
 
-/** A live route for the pair, resolved by resolveOpenPairItem: a fresh
-    pending invitation or application, an undecided reactivation, or a
-    pending reconsideration appeal. `awaitingViewer` marks the viewer
-    as the decider (offers and fresh pendings for seekers; requests,
-    fresh pendings, and appeals for agencies); otherwise the
-    counterparty holds it. */
+/** A route for the pair, resolved by resolveOpenPairItem: a fresh
+    pending invitation or application, an undecided reactivation, a
+    pending reconsideration appeal, or the cancelled-return route
+    (re-entry rule B: after a cancellation, reapply from the Cancelled
+    tab is the pair's only fresh return path). `awaitingViewer` marks the
+    viewer as the decider (offers and fresh pendings for seekers;
+    requests, fresh pendings, and appeals for agencies); otherwise the
+    counterparty holds it. Cancelled routes await nobody. */
 export type RejectionDecliner = "seeker" | "agency";
 export type RejectionKind =
   | "initial"
@@ -424,7 +426,13 @@ export type RejectionKind =
   | "interest";
 
 export interface OpenPairItem {
-  kind: "invitation" | "application" | "reactivation" | "reconsideration" | "rejection";
+  kind:
+    | "invitation"
+    | "application"
+    | "reactivation"
+    | "reconsideration"
+    | "rejection"
+    | "cancelled";
   record: "invitation" | "application";
   awaitingViewer: boolean;
   /* Direction-aware rejection metadata (kind === "rejection" only): derived
@@ -596,6 +604,15 @@ export function standingSuggestionFor(
       return viewerIsApplicant
         ? `Your reconsideration request is pending a decision from ${agency}.`
         : `${seeker} requested reconsideration of their rejected application. Respond to it in Review Requests.`;
+    }
+    // Cancelled-return route (re-entry rule B): a cancelled join row is
+    // the pair's only fresh return path, so narration points to reapply
+    // from the Cancelled tab. Record-tab contexts keep their own
+    // pointer/silence below (Rejected stays silent when closed).
+    if (openItem.kind === "cancelled" && options?.recordTab == null) {
+      return viewerIsApplicant
+        ? `You can reapply to ${agency} from the Cancelled tab.`
+        : `${seeker} can reapply from the Cancelled tab.`;
     }
     // Cross-tab rejection report (terminal, never a pointer to action):
     // a foreign-lifecycle rejection the pair would otherwise never see

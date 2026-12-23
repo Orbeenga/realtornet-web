@@ -2564,6 +2564,17 @@ export function resolveOpenPairItem(input: {
       }
     }
   }
+  // Cancelled-return route (re-entry rule B): a non-deleted cancelled
+  // join row is a standing pair route, not a live action — below every
+  // live kind and the rejection report, and never surfaced while a live
+  // route already guides the pair. Its score sits below live kinds so
+  // pending/reactivation/reconsideration always win.
+  if (input.joinRequests.some((request) => request.status === "cancelled")) {
+    scored.push({
+      item: { kind: "cancelled", record: "application", awaitingViewer: false },
+      score: 4,
+    });
+  }
   if (scored.length === 0) return null;
   scored.sort((a, b) => a.score - b.score);
   return scored[0]?.item ?? null;

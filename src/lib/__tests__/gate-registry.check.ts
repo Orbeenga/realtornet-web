@@ -1340,9 +1340,56 @@ assert(
   assert(
     runGate1Checks(spec, {
       ...base,
-      joinRequests: [{ status: "cancelled", cooldown_unlock_at: null }],
+      joinRequests: [{ status: "rejected", cooldown_unlock_at: null }],
     }) === null,
     "Gate 1: apply passes rows without a served unlock",
+  );
+  const cancelledToast = runGate1Checks(spec, {
+    ...base,
+    joinRequests: [{ status: "cancelled", cooldown_unlock_at: null }],
+  });
+  assert(
+    cancelledToast ===
+      "You have a cancelled join request for Acme. Reapply from the Cancelled tab.",
+    `Gate 1: apply refuses cancelled rows with the Cancelled-tab pointer, got ${JSON.stringify(cancelledToast)}`,
+  );
+  assert(
+    runGate1Checks(spec, {
+      ...base,
+      joinRequests: [
+        { status: "cancelled", cooldown_unlock_at: null },
+        { status: "pending", cooldown_unlock_at: null },
+      ],
+    }) === cancelledToast &&
+      runGate1Checks(spec, {
+        ...base,
+        joinRequests: [{ status: "pending", cooldown_unlock_at: null }],
+      }) === null,
+    "Gate 1: apply cancelled check triggers on any cancelled row and passes other statuses",
+  );
+  assert(
+    runGate1Checks(spec, {
+      ...base,
+      joinRequests: [
+        { status: "cancelled", cooldown_unlock_at: null },
+        { status: "cancelled", cooldown_unlock_at: "2027-06-15T12:00:00Z" },
+      ],
+    }) === coolerToast,
+    "Gate 1: apply cooler wins over cancelled (server order)",
+  );
+  assert(
+    runGate1Checks(spec, {
+      ...base,
+      membershipStatus: "revoked",
+      joinRequests: [{ status: "cancelled", cooldown_unlock_at: null }],
+    }) ===
+      "Your membership with Acme is currently revoked. You can request a review from the Revoked tab." &&
+      runGate1Checks(spec, {
+        ...base,
+        actorRole: "admin",
+        joinRequests: [{ status: "cancelled", cooldown_unlock_at: null }],
+      }) === "Admins cannot apply to join agencies.",
+    "Gate 1: apply standing and role win over cancelled (server order)",
   );
   assert(
     runGate1Checks(spec, { ...base, actorRole: "admin" }) ===
@@ -1364,8 +1411,9 @@ assert(
   );
   assert(
     GATE_REGISTRY.apply.migrated === true &&
-      GATE_REGISTRY.apply.gate1.map((c) => c.id).join(",") === "apply-role,apply-cooler,apply-standing",
-    "apply runs role-then-cooler-then-standing pre-submit (server order; form-owned UI, no dialog)",
+      GATE_REGISTRY.apply.gate1.map((c) => c.id).join(",") ===
+        "apply-role,apply-cooler,apply-standing,apply-cancelled-request",
+    "apply runs role-then-cooler-then-standing-then-cancelled pre-submit (server order; form-owned UI, no dialog)",
   );
 }
 // Structural: the form actually runs the apply spec pre-submit.
