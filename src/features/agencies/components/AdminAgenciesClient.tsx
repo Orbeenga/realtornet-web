@@ -104,7 +104,7 @@ export function AdminAgenciesClient() {
     const reason = decisionReasons[agencyId]?.trim();
 
     if (!reason) {
-      notify.error(resolveReasonRequiredToast(action, "this agency"));
+      notify.error(resolveReasonRequiredToast(action, "the agency"));
       return null;
     }
 

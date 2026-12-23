@@ -8,12 +8,15 @@ import type { AgencyAgentRosterMember } from "@/types";
 interface AgencyAgentRosterProps {
   agents?: AgencyAgentRosterMember[];
   isLoading?: boolean;
+  agencyName?: string | null;
 }
 
 export function AgencyAgentRoster({
   agents = [],
   isLoading = false,
+  agencyName,
 }: AgencyAgentRosterProps) {
+  const agencyLabel = agencyName || "the agency";
   return (
     <section className="space-y-5">
       <div>
@@ -21,7 +24,7 @@ export function AgencyAgentRoster({
           Agents
         </h2>
         <p className="text-sm text-gray-500 dark:text-gray-400">
-          Meet the agents currently affiliated with this agency.
+          Meet the agents currently affiliated with {agencyLabel}.
         </p>
       </div>
 
@@ -35,8 +38,8 @@ export function AgencyAgentRoster({
 
       {!isLoading && agents.length === 0 ? (
         <EmptyState
-          title="No agents listed for this agency"
-          description="This agency does not have any public agent profiles yet."
+          title={`No agents listed for ${agencyLabel}`}
+          description="No public agent profiles have been added yet."
         />
       ) : null}
 

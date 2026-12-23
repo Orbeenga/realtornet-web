@@ -50,7 +50,7 @@ assert(
   "approve-to-admin pair shared verbatim across dashboard and manager",
 );
 assert(
-  REVIEW_REQUEST_CONFLICT_TOAST === "Review request already submitted - waiting for agency response.",
+  REVIEW_REQUEST_CONFLICT_TOAST === "Review request already submitted - waiting for the agency to respond.",
   "409 review-request conflict shared verbatim across the three gates",
 );
 assert(

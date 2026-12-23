@@ -2137,14 +2137,16 @@ const datedDeclinedRow = invitation({
   rejected_at: "2026-10-10T10:00:00Z",
 });
 assert(
-  resolveOpenPairItem({
-    invitations: [datedDeclinedRow],
-    joinRequests: [{ status: "cancelled", user_id: 5, join_request_id: 20, created_at: "2026-10-11T10:00:00Z" }],
-    downstream: [],
-    viewerIsApplicant: true,
-    foreignRecord: "invitation",
-  }) === null,
-  "a newer pair event suppresses the stale invitation rejection report",
+  JSON.stringify(
+    resolveOpenPairItem({
+      invitations: [datedDeclinedRow],
+      joinRequests: [{ status: "cancelled", user_id: 5, join_request_id: 20, created_at: "2026-10-11T10:00:00Z" }],
+      downstream: [],
+      viewerIsApplicant: true,
+      foreignRecord: "invitation",
+    }),
+  ) === JSON.stringify({ kind: "cancelled", record: "application", awaitingViewer: false }),
+  "a newer pair event suppresses the stale invitation rejection report; the cancelled return route surfaces",
 );
 assert(
   JSON.stringify(
@@ -2536,6 +2538,75 @@ assert(
       }),
     ) === JSON.stringify({ kind: "application", record: "application", awaitingViewer: true }),
   "appeal short-circuits stale stamps; agency decider outranks fresh pending, seeker waiter yields to it",
+);
+
+// Cancelled-return route (re-entry rule B): a cancelled join row is a
+// standing pair route below live kinds and the rejection report; live
+// routes still outrank it, and it does not fire without a cancelled row.
+const cancelledJoinRow = {
+  status: "cancelled",
+  user_id: 5,
+  join_request_id: 21,
+  agency_id: 42,
+  decided_at: "2026-12-01T10:00:00Z",
+};
+const expiredPairInvitation = invitation({
+  invitation_id: 120,
+  status: "expired",
+  invited_user_id: 5,
+  expires_at: "2026-11-30T10:00:00Z",
+});
+assert(
+  JSON.stringify(
+    resolveOpenPairItem({
+      invitations: [expiredPairInvitation],
+      joinRequests: [cancelledJoinRow],
+      downstream: [],
+      viewerIsApplicant: true,
+      foreignRecord: "application",
+    }),
+  ) === JSON.stringify({ kind: "cancelled", record: "application", awaitingViewer: false }) &&
+    JSON.stringify(
+      resolveOpenPairItem({
+        invitations: [expiredPairInvitation],
+        joinRequests: [cancelledJoinRow],
+        downstream: [],
+        viewerIsApplicant: false,
+        foreignRecord: "application",
+      }),
+    ) === JSON.stringify({ kind: "cancelled", record: "application", awaitingViewer: false }),
+  "cancelled join row surfaces as the pair's return route on expired invitation cards (both viewers)",
+);
+assert(
+  JSON.stringify(
+    resolveOpenPairItem({
+      invitations: [expiredPairInvitation],
+      joinRequests: [cancelledJoinRow, freshPendingRequest],
+      downstream: [],
+      viewerIsApplicant: true,
+      foreignRecord: "application",
+    }),
+  ) === JSON.stringify({ kind: "application", record: "application", awaitingViewer: true }) &&
+    JSON.stringify(
+      resolveOpenPairItem({
+        invitations: [openInvite],
+        joinRequests: [cancelledJoinRow],
+        downstream: [],
+        viewerIsApplicant: true,
+        foreignRecord: "application",
+      }),
+    ) === JSON.stringify({ kind: "invitation", record: "invitation", awaitingViewer: true }),
+  "a live route outranks the cancelled return route",
+);
+assert(
+  resolveOpenPairItem({
+    invitations: [expiredPairInvitation],
+    joinRequests: [{ status: "expired", user_id: 5, join_request_id: 22 }],
+    downstream: [],
+    viewerIsApplicant: true,
+    foreignRecord: "application",
+  }) === null,
+  "cancelled route does not fire without a cancelled row",
 );
 
 // 35. Rejected transition-state admission: invitee-declined rows plus

@@ -427,7 +427,7 @@ export function resolveCancelledApplicationAmbient(params: {
       : params.applyAgainDate.toISOString();
   return {
     text: `You have reached the reapplication limit for ${
-      params.agencyName ?? "this agency"
+      params.agencyName ?? "the agency"
     }. You can apply again on ${formatMembershipDate(date)}.`,
     tone: "caution",
   };
@@ -441,7 +441,7 @@ export function resolveRevokedReviewNotice(params: {
   seekerName?: string | null;
 }): { text: string; tone: AmbientTextTone } {
   return {
-    text: `${params.seekerName ?? "This member"} has requested a review of their revoked membership. Find it in Review Requests.`,
+    text: `${params.seekerName ?? "The member"} has requested a review of their revoked membership. Find it in Review Requests.`,
     tone: "caution",
   };
 }
@@ -461,7 +461,7 @@ export function resolveReapplyPendingNotice(params: {
   seekerName?: string | null;
 }): { text: string; tone: AmbientTextTone } {
   return {
-    text: `${params.seekerName ?? "This seeker"} has reapplied their cancelled application. Respond to it in Review Requests.`,
+    text: `${params.seekerName ?? "The seeker"} has reapplied their cancelled application. Respond to it in Review Requests.`,
     tone: "caution",
   };
 }
@@ -470,7 +470,7 @@ export function resolveReapplyPendingSeekerAmbient(params: {
   agencyName?: string | null;
 }): { text: string; tone: AmbientTextTone } {
   return {
-    text: pendingResponseFrom("Your reapplication", params.agencyName ?? "this agency"),
+    text: pendingResponseFrom("Your reapplication", params.agencyName ?? "the agency"),
     tone: "caution",
   };
 }
@@ -485,7 +485,7 @@ export function resolveReconsiderationPendingNotice(params: {
   seekerName?: string | null;
 }): { text: string; tone: AmbientTextTone } {
   return {
-    text: `${params.seekerName ?? "This seeker"} requested reconsideration of their rejected application. Respond to it in Review Requests.`,
+    text: `${params.seekerName ?? "The seeker"} requested reconsideration of their rejected application. Respond to it in Review Requests.`,
     tone: "caution",
   };
 }
@@ -746,7 +746,7 @@ export interface PairAmbientResult {
 
 export function resolvePairAmbient(input: PairAmbientInput): PairAmbientResult | null {
   const agency = input.agencyName ?? "The agency";
-  const seeker = input.seekerName ?? "Seeker";
+  const seeker = input.seekerName ?? "the seeker";
   switch (input.kind) {
     case "cancelled": {
       // Gate line: cooldown text only while a limit date runs AND

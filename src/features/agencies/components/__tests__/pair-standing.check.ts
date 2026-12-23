@@ -70,7 +70,7 @@ assert(
   standingSentenceFor(ACTIVE, { viewerIsApplicant: true }) ===
     "You are now a member of the agency." &&
     standingSentenceFor(ACTIVE, { viewerIsApplicant: false }) ===
-      "This seeker is now a member.",
+      "The seeker is now a member.",
   "member-standing copy falls back without names",
 );
 

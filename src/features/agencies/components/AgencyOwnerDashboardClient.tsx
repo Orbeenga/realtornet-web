@@ -513,8 +513,8 @@ export function AgencyOwnerDashboardClient() {
               <FileText className="mx-auto h-8 w-8 text-gray-300" />
               <p className="mt-2 text-sm font-medium text-gray-700 dark:text-gray-300">All listings are live</p>
               <p className="mt-1 text-xs text-gray-400 max-w-md mx-auto">
-                                This section breaks down the agency&apos;s properties by moderation status &mdash; draft,
-                awaiting agency review, rejected, awaiting admin review, or revoked.
+                This section breaks down the properties for {agency?.name ?? "the agency"} by moderation status &mdash;
+                draft, awaiting agency review, rejected, awaiting admin review, or revoked.
                 These cards populate automatically when listings enter non-live statuses.
               </p>
             </div>
@@ -529,9 +529,9 @@ export function AgencyOwnerDashboardClient() {
             <BarChart className="mx-auto h-8 w-8 text-gray-300" />
             <p className="mt-2 text-sm font-medium text-gray-700 dark:text-gray-300">Breakdown data loading</p>
             <p className="mt-1 text-xs text-gray-400 max-w-md mx-auto">
-               Once loaded, each card here counts the agency&apos;s properties in a given moderation
-               status &mdash; draft, agency review, admin review, rejected, or revoked &mdash; enabling
-               pipeline health tracking at a glance.
+              Once loaded, each card here counts the properties for {agency?.name ?? "the agency"} in a given moderation
+              status &mdash; draft, agency review, admin review, rejected, or revoked &mdash; enabling
+              pipeline health tracking at a glance.
             </p>
           </div>
         </section>
@@ -623,7 +623,7 @@ export function AgencyOwnerDashboardClient() {
           <div className="rounded-xl border border-gray-200 bg-gray-50 p-6 text-center dark:border-gray-800 dark:bg-gray-900/50">
             <CheckCircle2 className="mx-auto h-8 w-8 text-gray-300" />
             <p className="mt-2 text-sm text-gray-500">No listings awaiting admin review.</p>
-            <p className="text-xs text-gray-400">Listings approved by the agency will automatically enter admin review.</p>
+            <p className="text-xs text-gray-400">Listings approved by {agency?.name ?? "the agency"} will automatically enter admin review.</p>
           </div>
         ) : (
           <div className="overflow-hidden rounded-xl border border-gray-200 dark:border-gray-800">
@@ -680,7 +680,7 @@ export function AgencyOwnerDashboardClient() {
         ) : !agencyInventoryQuery.data || agencyInventoryQuery.data.length === 0 ? (
           <div className="rounded-xl border border-gray-200 bg-gray-50 p-6 text-center dark:border-gray-800 dark:bg-gray-900/50">
             <Home className="mx-auto h-8 w-8 text-gray-300" />
-            <p className="mt-2 text-sm text-gray-500">No live listings for this agency.</p>
+            <p className="mt-2 text-sm text-gray-500">No live listings for {agency?.name ?? "the agency"}.</p>
             <p className="text-xs text-gray-400">Approved listings will appear here once they go live.</p>
           </div>
         ) : (
@@ -764,7 +764,7 @@ export function AgencyOwnerDashboardClient() {
           <SheetHeader>
             <SheetTitle>Edit agency profile</SheetTitle>
             <SheetDescription>
-              Update public agency fields visible on the agency page.
+              Update the public fields shown on your agency profile page.
             </SheetDescription>
           </SheetHeader>
           <form
@@ -809,7 +809,7 @@ export function AgencyOwnerDashboardClient() {
             <DialogDescription>
               {transferConfirmStep
                 ? "This action is immediate and irreversible. Full agency ownership will be reassigned."
-                : "Transfer ownership of this agency to an active agent member."}
+                : `Transfer ownership of ${agency?.name ?? "the agency"} to an active agent member.`}
             </DialogDescription>
           </DialogHeader>
           {!transferConfirmStep ? (
@@ -832,7 +832,7 @@ export function AgencyOwnerDashboardClient() {
                 </select>
                 {activeAgents.length === 0 ? (
                   <p className="mt-1 text-xs text-amber-600 dark:text-amber-400">
-                    No active agents available. Add agents to the agency first.
+                    No active agents available. Add agents to {agency?.name ?? "the agency"} first.
                   </p>
                 ) : null}
               </div>
@@ -857,7 +857,7 @@ export function AgencyOwnerDashboardClient() {
                       className="mt-0.5"
                     />
                     <div>
-                      <p className="text-sm font-medium text-gray-900 dark:text-white">Continue as an agent at this agency</p>
+                      <p className="text-sm font-medium text-gray-900 dark:text-white">Continue as an agent at {agency?.name ?? "the agency"}</p>
                       <p className="text-xs text-gray-500 dark:text-gray-400">
                         Membership is retained and property listing remains available.
                       </p>
@@ -873,9 +873,9 @@ export function AgencyOwnerDashboardClient() {
                       className="mt-0.5"
                     />
                     <div>
-                      <p className="text-sm font-medium text-gray-900 dark:text-white">Step down from this agency entirely</p>
+                      <p className="text-sm font-medium text-gray-900 dark:text-white">Step down from {agency?.name ?? "the agency"} entirely</p>
                       <p className="text-xs text-gray-500 dark:text-gray-400">
-                        Role reverts to seeker and agency affiliation is cleared.
+                        Role reverts to seeker and your agency affiliation is cleared.
                       </p>
                     </div>
                   </label>

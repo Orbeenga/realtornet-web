@@ -1165,7 +1165,7 @@ assert(
   };
   assert(
     runGate1Checks(spec, { ...base, pendingMembershipReviewId: 9 }) ===
-      "Review request already submitted - waiting for agency response.",
+      "Review request already submitted - waiting for the agency to respond.",
     "Gate 1: pending review blocks with pending toast",
   );
   assert(
@@ -1191,7 +1191,7 @@ assert(
   );
   assert(
     runGate1Checks(spec, { ...base, hasUnresolvedMembershipAppeal: true }) ===
-      "Review request already submitted - waiting for agency response.",
+      "Review request already submitted - waiting for the agency to respond.",
     "Gate 1: feed-derived unresolved appeal blocks with the same toast",
   );
   assert(
@@ -1308,7 +1308,7 @@ assert(
   );
   assert(
     runGate1Checks(spec, { ...base, membershipStatus: "blocked" }) ===
-      "Your membership with Acme is currently blocked. The agency must unblock it first." &&
+      "Your membership with Acme is currently blocked. Acme must unblock it first." &&
       runGate1Checks(spec, { ...base, membershipStatus: "inactive" }) ===
         "Your membership with Acme is currently inactive. You can request a review from the Unblocked tab.",
     "Gate 1: apply blocked/inactive carry their own pointers (no invented destination)",
@@ -1340,9 +1340,56 @@ assert(
   assert(
     runGate1Checks(spec, {
       ...base,
-      joinRequests: [{ status: "cancelled", cooldown_unlock_at: null }],
+      joinRequests: [{ status: "rejected", cooldown_unlock_at: null }],
     }) === null,
     "Gate 1: apply passes rows without a served unlock",
+  );
+  const cancelledToast = runGate1Checks(spec, {
+    ...base,
+    joinRequests: [{ status: "cancelled", cooldown_unlock_at: null }],
+  });
+  assert(
+    cancelledToast ===
+      "You have a cancelled join request for Acme. Reapply from the Cancelled tab.",
+    `Gate 1: apply refuses cancelled rows with the Cancelled-tab pointer, got ${JSON.stringify(cancelledToast)}`,
+  );
+  assert(
+    runGate1Checks(spec, {
+      ...base,
+      joinRequests: [
+        { status: "cancelled", cooldown_unlock_at: null },
+        { status: "pending", cooldown_unlock_at: null },
+      ],
+    }) === cancelledToast &&
+      runGate1Checks(spec, {
+        ...base,
+        joinRequests: [{ status: "pending", cooldown_unlock_at: null }],
+      }) === null,
+    "Gate 1: apply cancelled check triggers on any cancelled row and passes other statuses",
+  );
+  assert(
+    runGate1Checks(spec, {
+      ...base,
+      joinRequests: [
+        { status: "cancelled", cooldown_unlock_at: null },
+        { status: "cancelled", cooldown_unlock_at: "2027-06-15T12:00:00Z" },
+      ],
+    }) === coolerToast,
+    "Gate 1: apply cooler wins over cancelled (server order)",
+  );
+  assert(
+    runGate1Checks(spec, {
+      ...base,
+      membershipStatus: "revoked",
+      joinRequests: [{ status: "cancelled", cooldown_unlock_at: null }],
+    }) ===
+      "Your membership with Acme is currently revoked. You can request a review from the Revoked tab." &&
+      runGate1Checks(spec, {
+        ...base,
+        actorRole: "admin",
+        joinRequests: [{ status: "cancelled", cooldown_unlock_at: null }],
+      }) === "Admins cannot apply to join agencies.",
+    "Gate 1: apply standing and role win over cancelled (server order)",
   );
   assert(
     runGate1Checks(spec, { ...base, actorRole: "admin" }) ===
@@ -1364,8 +1411,9 @@ assert(
   );
   assert(
     GATE_REGISTRY.apply.migrated === true &&
-      GATE_REGISTRY.apply.gate1.map((c) => c.id).join(",") === "apply-role,apply-cooler,apply-standing",
-    "apply runs role-then-cooler-then-standing pre-submit (server order; form-owned UI, no dialog)",
+      GATE_REGISTRY.apply.gate1.map((c) => c.id).join(",") ===
+        "apply-role,apply-cooler,apply-standing,apply-cancelled-request",
+    "apply runs role-then-cooler-then-standing-then-cancelled pre-submit (server order; form-owned UI, no dialog)",
   );
 }
 // Structural: the form actually runs the apply spec pre-submit.
@@ -1496,9 +1544,9 @@ assert(
       runGate1Checks(GATE_REGISTRY.invitation_accept, { ...seekerBase, actorRole: "agency_owner" }) ===
         "Agency owners cannot accept agency invitations." &&
       runGate1Checks(GATE_REGISTRY.accept_review, { ...agencyBase, actorRole: "admin" }) ===
-        "Cannot accept: the invitee is an administrator." &&
+        "Cannot accept: administrators cannot join agencies." &&
       runGate1Checks(GATE_REGISTRY.accept_review, { ...agencyBase, actorRole: "agency_owner" }) ===
-        "Cannot accept: the invitee is an agency owner.",
+        "Cannot accept: agency owners cannot join agencies.",
     "Gate 1: invite-role refuses admins and owners with the server-verbatim copy, both viewers",
   );
   assert(
@@ -1525,7 +1573,7 @@ assert(
       runGate1Checks(spec, { ...seekerBase, membershipStatus: "suspended" }) ===
         "Your membership with Acme is currently suspended. You can appeal from the Suspended tab." &&
       runGate1Checks(spec, { ...seekerBase, membershipStatus: "blocked" }) ===
-        "Your membership with Acme is currently blocked. The agency must unblock it first.",
+        "Your membership with Acme is currently blocked. Acme must unblock it first.",
     "Gate 1: resolve refuses revoked/suspended/blocked for the applicant viewer",
   );
   assert(
@@ -1629,7 +1677,7 @@ assert(
   const spec = GATE_REGISTRY.reconsideration_request;
   assert(
     runGate1Checks(spec, { ...seekerBase, membershipStatus: "blocked" }) ===
-      "Your membership with Acme is currently blocked. The agency must unblock it first." &&
+      "Your membership with Acme is currently blocked. Acme must unblock it first." &&
       runGate1Checks(spec, { ...agencyBase, membershipStatus: "blocked" }) ===
         "Zed is currently blocked. Unblock them first.",
     "Gate 1: blocked-terminal refuses both viewers with the unblock pointer",
@@ -1772,7 +1820,7 @@ assert(
 // them with the generic "Confirm this action" line.
 assert(
   resolveCopyTemplate(stepBody(GATE_REGISTRY.reject_join, "fields") ?? "", { name: "Zed" }) ===
-    "Confirm application rejection for Zed. A reason is required and will be visible to the applicant." &&
+    "Confirm application rejection for Zed. A reason is required and will be visible to Zed." &&
     resolveCopyTemplate(stepBody(GATE_REGISTRY.reject_join, "review") ?? "", { name: "Zed" }) ===
       "The application from Zed will be rejected." &&
     resolveCopyTemplate(stepBody(GATE_REGISTRY.unblock_membership, "fields") ?? "", {

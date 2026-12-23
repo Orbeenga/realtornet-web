@@ -205,6 +205,11 @@ const GUIDE_CASES: Array<[OpenPairItem, string, string]> = [
     "Your application was rejected. Find it in the Rejected tab.",
     "Zed's application was rejected. Find it in the Rejected tab.",
   ],
+  [
+    { kind: "cancelled", record: "application", awaitingViewer: false },
+    "You can reapply to Beta from the Cancelled tab.",
+    "Zed can reapply from the Cancelled tab.",
+  ],
 ];
 for (const [openItem, seeker, agency] of GUIDE_CASES) {
   assert(
@@ -233,6 +238,45 @@ assert(
       openItem: { kind: "invitation", record: "invitation", awaitingViewer: true },
     }) === null,
   "active, blocked, and unknown stay silent even with a live route",
+);
+
+// 3b2. Cancelled-return route (re-entry rule B): outside record-tab
+//      contexts the guide points at the Cancelled tab; record tabs keep
+//      their own pointer/silence (Rejected stays silent when closed), so
+//      invitation Expired/Withdrawn cards inherit the pointer while
+//      invitation Rejected cards stay silent.
+const CANCELLED_ITEM: OpenPairItem = { kind: "cancelled", record: "application", awaitingViewer: false };
+assert(
+  standingSuggestionFor(NONE, true, {
+    ...GUIDE_SUBJECT,
+    openItem: CANCELLED_ITEM,
+    recordTab: "rejected",
+    reconsiderationClosed: true,
+  }) === null &&
+    standingSuggestionFor(NONE, false, {
+      ...GUIDE_SUBJECT,
+      openItem: CANCELLED_ITEM,
+      recordTab: "rejected",
+      reconsiderationClosed: true,
+    }) === null &&
+    standingSuggestionFor(NONE, true, { ...GUIDE_SUBJECT, openItem: CANCELLED_ITEM, recordTab: "rejected" }) ===
+      "You can request reconsideration from the Rejected tab." &&
+    standingSuggestionFor(NONE, true, { ...GUIDE_SUBJECT, openItem: CANCELLED_ITEM, recordTab: "expired" }) === null &&
+    standingSuggestionFor(NONE, true, { ...GUIDE_SUBJECT, openItem: CANCELLED_ITEM, recordTab: "cancelled" }) ===
+      "You can reapply to Beta from the Cancelled tab.",
+  "cancelled route: record tabs keep their own pointer/silence",
+);
+const INVITATION_EXPIRED_CANCELLED_AMBIENT = composeRecordAmbient({
+  scanned: null,
+  standing: NONE,
+  viewerIsApplicant: true,
+  agencyName: "Beta",
+  openItem: CANCELLED_ITEM,
+});
+assert(
+  INVITATION_EXPIRED_CANCELLED_AMBIENT?.text ===
+    "You have no membership with Beta. You can reapply to Beta from the Cancelled tab.",
+  "cancelled route: invitation Expired/Withdrawn ambient points to the Cancelled tab",
 );
 
 // 3c. Rejection report meets record tabs: cancelled appends the note

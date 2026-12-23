@@ -134,7 +134,7 @@ export function queueRowOrigin(row: QueueRowOriginInput): RequestOrigin | null {
 // reconsideration, membership reviews, revocation rejoin).
 export const REQUEST_SUBMITTED_TOAST = "Your request has been submitted.";
 // Seeker reactivation request (both artifacts await the agency).
-export const REACTIVATION_REQUESTED_TOAST = "Reactivation requested. Awaiting agency response.";
+export const REACTIVATION_REQUESTED_TOAST = "Reactivation requested. Awaiting the agency's response.";
 
 /* Seeker offer-reject toasts (one composer): an offer refused reads
    the offer's qualifier + rejected (R4), artifact-qualified on both
@@ -150,7 +150,7 @@ export function resolveSeekerReactivationRejectToast(
    await-response shape with the counterparty's name. */
 export function resolveReactivationOfferedToast(artifact: "invitation" | "application"): string {
   const counterparty = artifact === "invitation" ? "invitee" : "applicant";
-  return `Reactivation offered. Awaiting ${counterparty} response.`;
+  return `Reactivation offered. Awaiting the ${counterparty}'s response.`;
 }
 
 export type ReviewToastDecision = "accepted" | "declined";
@@ -385,7 +385,7 @@ export function standingSentenceFor(
   },
 ): string | null {
   const agency = viewer.agencyName ?? "the agency";
-  const seeker = viewer.seekerName ?? "This seeker";
+  const seeker = viewer.seekerName ?? "The seeker";
   if (standing.kind === "unknown") return null;
   if (standing.kind === "none") {
     return viewer.viewerIsApplicant
@@ -410,12 +410,14 @@ export function standingSentenceFor(
     : `${seeker} is currently ${standing.standing}.`;
 }
 
-/** A live route for the pair, resolved by resolveOpenPairItem: a fresh
-    pending invitation or application, an undecided reactivation, or a
-    pending reconsideration appeal. `awaitingViewer` marks the viewer
-    as the decider (offers and fresh pendings for seekers; requests,
-    fresh pendings, and appeals for agencies); otherwise the
-    counterparty holds it. */
+/** A route for the pair, resolved by resolveOpenPairItem: a fresh
+    pending invitation or application, an undecided reactivation, a
+    pending reconsideration appeal, or the cancelled-return route
+    (re-entry rule B: after a cancellation, reapply from the Cancelled
+    tab is the pair's only fresh return path). `awaitingViewer` marks the
+    viewer as the decider (offers and fresh pendings for seekers;
+    requests, fresh pendings, and appeals for agencies); otherwise the
+    counterparty holds it. Cancelled routes await nobody. */
 export type RejectionDecliner = "seeker" | "agency";
 export type RejectionKind =
   | "initial"
@@ -424,7 +426,13 @@ export type RejectionKind =
   | "interest";
 
 export interface OpenPairItem {
-  kind: "invitation" | "application" | "reactivation" | "reconsideration" | "rejection";
+  kind:
+    | "invitation"
+    | "application"
+    | "reactivation"
+    | "reconsideration"
+    | "rejection"
+    | "cancelled";
   record: "invitation" | "application";
   awaitingViewer: boolean;
   /* Direction-aware rejection metadata (kind === "rejection" only): derived
@@ -443,7 +451,7 @@ function rejectionReport(
   item: OpenPairItem,
   seekerName?: string | null,
 ): string {
-  const seeker = seekerName ?? "This seeker";
+  const seeker = seekerName ?? "The seeker";
   const pointer = " Find it in the Rejected tab.";
   if (item.rejectedBy === "seeker" && item.rejectionKind === "initial" && item.record === "invitation") {
     return (
@@ -554,21 +562,22 @@ export function standingSuggestionFor(
       viewerIsApplicant,
       options.pendingReview.origin,
       options?.agencyName ?? "the agency",
-      options?.seekerName ?? "This seeker",
+      options?.seekerName ?? "The seeker",
     );
   }
   if (options?.declinedReview != null && suggestsToday) {
     return declinedReviewSuggestionFor(
       viewerIsApplicant,
       options?.agencyName ?? "the agency",
-      options?.seekerName ?? "This seeker",
+      options?.seekerName ?? "The seeker",
       options.declinedReview.unlockAt,
     );
   }
   if (openItem != null && suggestsToday && options?.dual != null) {
     const dual = options.dual;
     const agency = options?.agencyName ?? "the agency";
-    const seeker = options?.seekerName ?? "This seeker";
+    const seeker = options?.seekerName ?? "The seeker";
+    const seekerMid = options?.seekerName ?? "the seeker";
     if (viewerIsApplicant) {
       return dual.direction === "request"
         ? `Your application and reactivation request are now both pending a response from ${agency}. Whichever resolves first closes the other.`
@@ -576,11 +585,11 @@ export function standingSuggestionFor(
     }
     return dual.direction === "request"
       ? `${seeker} has requested to reactivate their expired ${dual.record}. ${seeker} also has a pending application. Whichever resolves first closes the other.`
-      : `The reactivation offer for ${seeker}'s expired ${dual.record} is pending a decision. ${seeker} also has a pending application. Whichever resolves first closes the other.`;
+      : `The reactivation offer for ${seekerMid}'s expired ${dual.record} is pending a decision. ${seeker} also has a pending application. Whichever resolves first closes the other.`;
   }
   if (openItem != null && suggestsToday && !guideYielded) {
     const agency = options?.agencyName ?? "the agency";
-    const seeker = options?.seekerName ?? "This seeker";
+    const seeker = options?.seekerName ?? "The seeker";
     const noun = openItem.record === "invitation" ? "invitation" : "application";
     if (openItem.kind === "invitation") {
       return viewerIsApplicant
@@ -596,6 +605,15 @@ export function standingSuggestionFor(
       return viewerIsApplicant
         ? `Your reconsideration request is pending a decision from ${agency}.`
         : `${seeker} requested reconsideration of their rejected application. Respond to it in Review Requests.`;
+    }
+    // Cancelled-return route (re-entry rule B): a cancelled join row is
+    // the pair's only fresh return path, so narration points to reapply
+    // from the Cancelled tab. Record-tab contexts keep their own
+    // pointer/silence below (Rejected stays silent when closed).
+    if (openItem.kind === "cancelled" && options?.recordTab == null) {
+      return viewerIsApplicant
+        ? `You can reapply to ${agency} from the Cancelled tab.`
+        : `${seeker} can reapply from the Cancelled tab.`;
     }
     // Cross-tab rejection report (terminal, never a pointer to action):
     // a foreign-lifecycle rejection the pair would otherwise never see
@@ -634,7 +652,7 @@ export function standingSuggestionFor(
   ) {
     if (options.recordTab === "cancelled") {
       const agency = options?.agencyName ?? "the agency";
-      const seeker = options?.seekerName ?? "This seeker";
+      const seeker = options?.seekerName ?? "The seeker";
       const pointer = viewerIsApplicant
         ? `You can reapply to ${agency} from the Cancelled tab.`
         : `${seeker} can reapply from the Cancelled tab.`;
@@ -645,7 +663,7 @@ export function standingSuggestionFor(
     }
     if (options.recordTab === "rejected") {
       if (options.reconsiderationClosed === true) return null;
-      const seeker = options?.seekerName ?? "This seeker";
+      const seeker = options?.seekerName ?? "The seeker";
       return viewerIsApplicant
         ? "You can request reconsideration from the Rejected tab."
         : `${seeker} can request reconsideration from the Rejected tab.`;
