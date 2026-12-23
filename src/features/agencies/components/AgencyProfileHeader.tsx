@@ -23,7 +23,6 @@ import { REQUEST_SUBMITTED_TOAST } from "@/lib/request-qualifier-vocabulary";
 import {
   AGENCY_LEAVE_ACTIVE_LISTINGS_TOAST,
   AGENCY_LEAVE_FAILED_TOAST,
-  AGENCY_LEFT_TOAST,
   REVIEW_REQUEST_CONFLICT_TOAST,
   SUBMIT_REVIEW_REQUEST_FAILED_TOAST,
 } from "@/lib/toast-vocabulary";
@@ -80,10 +79,9 @@ export function AgencyProfileHeader({ agency }: AgencyProfileHeaderProps) {
     buildContext: () => emptyGate1Context(user?.user_id ?? null, false),
     invoke: (membershipId, values) =>
       leaveMutation.mutateAsync({ membershipId, reason: values.reason }),
-    title: "Leave this agency",
-    description:
-      "Are you sure you want to leave this agency? If you have active listings through this agency, you'll need to transfer or remove them first.",
-    successToast: AGENCY_LEFT_TOAST,
+    title: `Leave ${agency.name}`,
+    description: `Are you sure you want to leave ${agency.name}? If you have active listings through ${agency.name}, you'll need to transfer or remove them first.`,
+    successToast: () => `You have left ${agency.name}.`,
     errorFallback: AGENCY_LEAVE_FAILED_TOAST,
     onSuccess: (_seed, result) => {
       const response = result as MyAgencyMembershipResponse;
@@ -169,7 +167,7 @@ export function AgencyProfileHeader({ agency }: AgencyProfileHeaderProps) {
 
     if (isBlockedMember) {
       return (
-        <PairAmbientText text="You cannot apply to this agency." tone="danger" size="sm" />
+        <PairAmbientText text={`You cannot apply to ${agency.name}.`} tone="danger" size="sm" />
       );
     }
 
@@ -186,7 +184,7 @@ export function AgencyProfileHeader({ agency }: AgencyProfileHeaderProps) {
             }}
             className="text-sm text-red-600 underline underline-offset-2 hover:text-red-700 dark:text-red-400 dark:hover:text-red-300"
           >
-            Leave this agency
+            Leave {agency.name}
           </button>
         </div>
       );

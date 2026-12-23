@@ -117,7 +117,7 @@ export function PostRevocationDashboard() {
         ) : null}
 
         {hasPendingReview ? (
-          <PairAmbientText text="Review request already submitted - waiting for agency response." tone="info" size="sm" />
+          <PairAmbientText text={REVIEW_REQUEST_CONFLICT_TOAST} tone="info" size="sm" />
         ) : null}
 
         <div className="flex flex-wrap gap-3">

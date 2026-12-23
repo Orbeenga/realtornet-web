@@ -147,7 +147,7 @@ assert(
 );
 assert(notice.tone === "caution", "reconsideration notice uses caution tone");
 assert(
-  resolveReconsiderationPendingNotice({}).text.startsWith("This seeker requested reconsideration"),
+  resolveReconsiderationPendingNotice({}).text.startsWith("The seeker requested reconsideration"),
   "reconsideration notice falls back without a name",
 );
 

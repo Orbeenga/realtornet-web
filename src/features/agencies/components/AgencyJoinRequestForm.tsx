@@ -263,7 +263,7 @@ export function AgencyJoinRequestForm({ agencyId }: AgencyJoinRequestFormProps) 
     return (
       <ErrorState
         title="Could not load agency"
-        message="There was a problem loading this agency before submitting your request."
+        message="There was a problem loading the agency profile before submitting your request."
         onRetry={() => {
           void agencyQuery.refetch();
         }}
@@ -289,7 +289,7 @@ export function AgencyJoinRequestForm({ agencyId }: AgencyJoinRequestFormProps) 
             Review request submitted
           </h1>
           <p className="text-sm leading-6 text-gray-600 dark:text-gray-300">
-            Review request submitted - waiting for agency response.
+            Review request submitted - waiting for {agencyQuery.data.name} to respond.
           </p>
           <Link
             href="/account/join-requests"
@@ -307,7 +307,7 @@ export function AgencyJoinRequestForm({ agencyId }: AgencyJoinRequestFormProps) 
       <Card>
         <CardBody className="space-y-5 p-8">
           <h1 className="text-2xl font-semibold text-gray-900 dark:text-white">
-            You have already joined this agency
+            You have already joined {agencyQuery.data.name}
           </h1>
           <p className="text-sm leading-6 text-gray-600 dark:text-gray-300">
             {agencyQuery.data.name} is already listed in My Agencies, so a new join
@@ -324,7 +324,7 @@ export function AgencyJoinRequestForm({ agencyId }: AgencyJoinRequestFormProps) 
               href={`/agencies/${agencyId}`}
               className="inline-flex h-10 items-center justify-center rounded-lg bg-secondary px-4 text-sm font-medium text-secondary-foreground transition-colors hover:bg-secondary/80"
             >
-              Back to agency
+              Back to {agencyQuery.data.name}
             </Link>
           </div>
         </CardBody>
@@ -354,7 +354,7 @@ export function AgencyJoinRequestForm({ agencyId }: AgencyJoinRequestFormProps) 
               href={`/agencies/${agencyId}`}
               className="inline-flex h-10 items-center justify-center rounded-lg bg-secondary px-4 text-sm font-medium text-secondary-foreground transition-colors hover:bg-secondary/80"
             >
-              Back to agency
+              Back to {agencyQuery.data.name}
             </Link>
           </div>
         </CardBody>
@@ -390,7 +390,7 @@ export function AgencyJoinRequestForm({ agencyId }: AgencyJoinRequestFormProps) 
                 href={`/agencies/${agencyId}`}
                 className="inline-flex h-10 items-center justify-center rounded-lg bg-secondary px-4 text-sm font-medium text-secondary-foreground transition-colors hover:bg-secondary/80"
               >
-                Back to agency
+                Back to {agencyQuery.data.name}
               </Link>
             </div>
           </CardBody>
@@ -461,7 +461,7 @@ export function AgencyJoinRequestForm({ agencyId }: AgencyJoinRequestFormProps) 
                 Request summary
               </p>
               <p className="mt-1">
-                {watchedFullName || "Your name"} will be sent to this agency
+                {watchedFullName || "Your name"} will be sent to {agencyQuery.data.name}{" "}
                 with your contact details.
               </p>
             </div>
@@ -475,7 +475,7 @@ export function AgencyJoinRequestForm({ agencyId }: AgencyJoinRequestFormProps) 
               id="cover-note"
               rows={6}
               className="min-h-36 w-full rounded-md border border-input bg-transparent px-3 py-2 text-sm shadow-xs outline-none transition-[color,box-shadow] focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50"
-              placeholder="Tell the agency why you want to join their roster."
+              placeholder={`Tell ${agencyQuery.data.name} why you want to join their roster.`}
               {...register("cover_note")}
             />
             <FormError error={errors.cover_note?.message} />
@@ -489,7 +489,7 @@ export function AgencyJoinRequestForm({ agencyId }: AgencyJoinRequestFormProps) 
               id="portfolio-details"
               rows={5}
               className="min-h-32 w-full rounded-md border border-input bg-transparent px-3 py-2 text-sm shadow-xs outline-none transition-[color,box-shadow] focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50"
-              placeholder="Share your experience, coverage areas, specialties, or links the agency should review."
+              placeholder={`Share your experience, coverage areas, specialties, or links ${agencyQuery.data.name} should review.`}
               {...register("portfolio_details")}
             />
             <FormError error={errors.portfolio_details?.message} />
@@ -521,7 +521,7 @@ export function AgencyJoinRequestForm({ agencyId }: AgencyJoinRequestFormProps) 
         <DialogHeader>
           <DialogTitle>Are you sure you&apos;re ready to submit?</DialogTitle>
           <DialogDescription>
-            Proceed sends this join request to the agency. Return to editing keeps your current application open.
+            Proceed sends this join request to {agencyQuery.data.name}. Return to editing keeps your current application open.
           </DialogDescription>
         </DialogHeader>
         <DialogFooter>

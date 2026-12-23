@@ -14,6 +14,7 @@
    caller-supplied values (callers own data; the registry owns words). */
 
 import { ApiError } from "@/lib/api/client";
+import { REVIEW_REQUEST_CONFLICT_TOAST } from "@/lib/toast-vocabulary";
 import {
   pendingDuplicateNounForKind,
   resolveCoolerGateToast,
@@ -284,7 +285,7 @@ const membershipReviewPendingCheck: Gate1Check = {
   id: "membership-review-pending",
   run: (ctx) =>
     ctx.pendingMembershipReviewId != null || ctx.hasUnresolvedMembershipAppeal === true
-      ? "Review request already submitted - waiting for agency response."
+      ? REVIEW_REQUEST_CONFLICT_TOAST
       : null,
 };
 
@@ -317,7 +318,9 @@ const resolveStandingCheck: Gate1Check = {
       ? standingSentenceFor(live, { viewerIsApplicant: true, agencyName: name })
       : standingSentenceFor(live, { viewerIsApplicant: false, seekerName: name });
     if (standing === "blocked") {
-      const pointer = ctx.viewerIsApplicant ? "The agency must unblock it first." : "Unblock them first.";
+      const pointer = ctx.viewerIsApplicant
+        ? `${name ?? "The agency"} must unblock it first.`
+        : "Unblock them first.";
       return [sentence, pointer]
         .filter((part): part is string => part != null)
         .join(" ");
@@ -359,8 +362,8 @@ export function resolveInviteRoleRefusalMessage(
       : "Agency owners cannot be invited to agencies.";
   }
   return role === "admin"
-    ? "Cannot accept: the invitee is an administrator."
-    : "Cannot accept: the invitee is an agency owner.";
+    ? "Cannot accept: administrators cannot join agencies."
+    : "Cannot accept: agency owners cannot join agencies.";
 }
 
 const inviteRoleCheck: Gate1Check = {
@@ -383,7 +386,9 @@ const blockedTerminalCheck: Gate1Check = {
     const sentence = ctx.viewerIsApplicant
       ? standingSentenceFor(live, { viewerIsApplicant: true, agencyName: name })
       : standingSentenceFor(live, { viewerIsApplicant: false, seekerName: name });
-    const pointer = ctx.viewerIsApplicant ? "The agency must unblock it first." : "Unblock them first.";
+    const pointer = ctx.viewerIsApplicant
+      ? `${name ?? "The agency"} must unblock it first.`
+      : "Unblock them first.";
     return [sentence, pointer]
       .filter((part): part is string => part != null)
       .join(" ");
@@ -449,7 +454,7 @@ const reapplyStandingCheck: Gate1Check = {
     }
     const agencyName = ctx.counterpartyName.trim() === "" ? undefined : ctx.counterpartyName;
     if (standing === "active") {
-      return `You are already an active member of ${agencyName ?? "this agency"}.`;
+      return `You are already an active member of ${agencyName ?? "the agency"}.`;
     }
     const live: LiveStanding = { kind: "known", standing };
     return [standingSentenceFor(live, { viewerIsApplicant: true, agencyName }), standingSuggestionFor(live, true)]
@@ -490,12 +495,12 @@ const applyStandingCheck: Gate1Check = {
     }
     const agencyName = ctx.counterpartyName.trim() === "" ? undefined : ctx.counterpartyName;
     if (standing === "active") {
-      return `You are already an active member of ${agencyName ?? "this agency"}.`;
+      return `You are already an active member of ${agencyName ?? "the agency"}.`;
     }
     const live: LiveStanding = { kind: "known", standing };
     const sentence = standingSentenceFor(live, { viewerIsApplicant: true, agencyName });
     if (standing === "blocked") {
-      return [sentence, "The agency must unblock it first."]
+      return [sentence, `${agencyName ?? "The agency"} must unblock it first.`]
         .filter((part): part is string => part != null)
         .join(" ");
     }
@@ -750,7 +755,7 @@ export const GATE_REGISTRY: Record<GateActionKind, ActionGateSpec> = {
         id: "fields",
         fields: [reasonField("Reason", "Reason for rejecting (required)")],
         bodyTemplate:
-          "Confirm application rejection for {name}. A reason is required and will be visible to the applicant.",
+          "Confirm application rejection for {name}. A reason is required and will be visible to {name}.",
         primaryLabel: "Proceed",
       },
       {

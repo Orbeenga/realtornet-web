@@ -326,7 +326,11 @@ export function MyJoinRequestsClient() {
       reapplyJoinRequest.mutateAsync({ agencyId, message: values.message }),
     title: "Apply again",
     description: "Include a message for the agency owner with your reapplication.",
-    successToast: "Application submitted. It will appear in the agency's Review Requests queue.",
+    successToast: (agencyId) => {
+      const agency =
+        cancelledRequestGroups.find((g) => g.agencyId === agencyId)?.agencyName ?? "the agency";
+      return `Application submitted. It will appear in the Review Requests queue for ${agency}.`;
+    },
     errorFallback: "Could not reapply",
   });
 
@@ -544,7 +548,11 @@ export function MyJoinRequestsClient() {
           payload: { message: values.message, join_request_id: seed.joinRequestId },
         }),
       title: requesterCtaFor("rejected"),
-      successToast: "Reconsideration requested. It will appear in the agency's Review Requests queue.",
+      successToast: (seed) => {
+        const agency =
+          rejectedRequestGroups.find((g) => g.agencyId === seed.agencyId)?.agencyName ?? "the agency";
+        return `Reconsideration requested. It will appear in the Review Requests queue for ${agency}.`;
+      },
       errorFallback: "Could not request reconsideration",
     },
   );
@@ -1558,7 +1566,7 @@ export function MyJoinRequestsClient() {
                     <CardBody className="space-y-4">
                       <TimelineHeader entity="agency" name={membership.agency_name} verified={membership.is_verified} applicationStatus={membership.status} href={resolveAgencyHref(membership.agency_id)} />
                       <p className="text-sm text-gray-500 dark:text-gray-400">
-                        {membership.listing_count} active listing{membership.listing_count !== 1 ? "s" : ""} under this agency.
+                        {membership.listing_count} active listing{membership.listing_count !== 1 ? "s" : ""} under {membership.agency_name || "the agency"}.
                       </p>
                     </CardBody>
                   </Card>
@@ -1849,7 +1857,7 @@ export function MyJoinRequestsClient() {
                         );
                       })()}
                       <PairAmbientText
-                        text="This agency has restricted your access. Contact platform support if you believe this is in error."
+                        text={`${membership.agency_name || "The agency"} has restricted your access. Contact platform support if you believe this is in error.`}
                         tone="danger"
                         size="xs"
                       />
@@ -2639,7 +2647,7 @@ export function MyJoinRequestsClient() {
               }).length
             : 0;
           if (recentCount >= COOLDOWN_LIMIT - 1) {
-            return "If you proceed, you will not be able to reapply to this agency for 30 days.";
+            return `If you proceed, you will not be able to reapply to ${target?.agency_name ?? "the agency"} for 30 days.`;
           }
           if (recentCount >= COOLDOWN_LIMIT - 2) {
             return "If you proceed, you are close to exhausting the maximum allowed limit for reapplications.";
@@ -2671,6 +2679,11 @@ export function MyJoinRequestsClient() {
       <ConfirmDestructiveDialog
         {...reapplyGate.dialogProps}
         tokens={{}}
+        description={
+          reapplyGate.seed === null
+            ? undefined
+            : `Include a message for ${cancelledRequestGroups.find((g) => g.agencyId === reapplyGate.seed)?.agencyName ?? "the agency"} with your reapplication.`
+        }
         reviewDescription={(() => {
           const agency =
             reapplyGate.seed === null

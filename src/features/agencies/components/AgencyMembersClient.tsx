@@ -723,6 +723,12 @@ export function AgencyMembersClient() {
   );
 
   const invitations = invitationsQuery.data ?? [];
+  // Dashboard agency name for ambient sentences (one derivation, every
+  // pair card): person-entity headers never show it, so none/left
+  // standings would otherwise read the generic "the agency". Falls back
+  // to undefined (resolver default) when no invitation row carries it.
+  const dashboardAgencyName = invitations.find((i) => i.agency_name)?.agency_name;
+  const agencyLabel = dashboardAgencyName ?? "the agency";
   // U-054: one card per invitee per invitation tab (pair groups); tab
   // counters read groups, never rows.
   const pendingInvitationGroups = groupAgencyInvitationCycles(invitations, "pending");
@@ -1006,7 +1012,10 @@ export function AgencyMembersClient() {
     invoke: (requestId, values) =>
       rejectJoinRequest.mutateAsync({ requestId, payload: { reason: values.reason } }),
     title: "Reject join request",
-    successToast: "Join request rejected. The applicant can see the reason in My Agencies.",
+    successToast: (requestId) => {
+      const seekerName = joinRequests.find((r) => r.join_request_id === requestId)?.seeker_name;
+      return `Join request rejected. ${seekerName ?? "The applicant"} can see the reason in My Agencies.`;
+    },
     errorFallback: "Could not reject join request",
   });
 
@@ -1052,7 +1061,7 @@ export function AgencyMembersClient() {
   const handleInvite = async (values: InviteFormValues) => {
     const verdict = resolveInviteTargetVerdict({
       email: values.email.trim(),
-      agencyName: invitations.find((i) => i.agency_name)?.agency_name ?? "this agency",
+      agencyName: agencyLabel,
       roster: agents,
       invitations,
     });
@@ -1240,11 +1249,6 @@ export function AgencyMembersClient() {
       userId,
     });
   };
-  // Dashboard agency name for ambient sentences (one derivation, every
-  // pair card): person-entity headers never show it, so none/left
-  // standings would otherwise read the generic "the agency". Falls back
-  // to undefined (resolver default) when no invitation row carries it.
-  const dashboardAgencyName = invitations.find((i) => i.agency_name)?.agency_name;
   // Pending join rows for this surface (reapplied rows route to Review
   // Requests instead; reactivation-accepted rows settle to approved at
   // accept, so the accepted_at arm below is dead-but-harmless). Shared
@@ -1400,7 +1404,7 @@ export function AgencyMembersClient() {
             <div>
               <h2 className="text-xl font-semibold text-gray-900 dark:text-white">Join requests</h2>
               <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">
-                Review requests from people asking to join the agency roster. Resolved requests move to the appropriate tab.
+                Review requests from people asking to join {agencyLabel}&apos;s roster. Resolved requests move to the appropriate tab.
               </p>
             </div>
             <div className="flex flex-wrap gap-2 rounded-lg border border-gray-200 bg-white p-1.5 dark:border-gray-800 dark:bg-gray-900">
@@ -2268,7 +2272,7 @@ export function AgencyMembersClient() {
                                 onClick={() =>
                                   suspendGate.attempt({
                                     membershipId: agent.membership_id,
-                                    agentName: agent.display_name || agent.company_name || "this agent",
+                                    agentName: agent.display_name || agent.company_name || "the agent",
                                   })
                                 }
                               >
@@ -2281,7 +2285,7 @@ export function AgencyMembersClient() {
                                 onClick={() =>
                                   revokeGate.attempt({
                                     membershipId: agent.membership_id,
-                                    agentName: agent.display_name || agent.company_name || "this agent",
+                                    agentName: agent.display_name || agent.company_name || "the agent",
                                   })
                                 }
                               >
@@ -2294,7 +2298,7 @@ export function AgencyMembersClient() {
                                 onClick={() =>
                                   blockGate.attempt({
                                     membershipId: agent.membership_id,
-                                    agentName: agent.display_name || agent.company_name || "this agent",
+                                    agentName: agent.display_name || agent.company_name || "the agent",
                                   })
                                 }
                               >
@@ -2378,7 +2382,7 @@ export function AgencyMembersClient() {
             <div>
               <h2 className="text-xl font-semibold text-gray-900 dark:text-white">Unblocked members</h2>
               <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">
-                Members the agency unblocked. Their membership has ended; they can request a review.
+                Members unblocked by {agencyLabel}. Their membership has ended; they can request a review.
               </p>
             </div>
             {agentsQuery.isLoading ? <AgencyOwnerRosterSkeleton /> : null}
@@ -2444,7 +2448,7 @@ export function AgencyMembersClient() {
                 <DialogHeader>
                   <DialogTitle>Invite agent</DialogTitle>
                   <DialogDescription>
-                    Create an invite for an agent by email. The invitee receives an email with a link to join the agency.
+                    Create an invite for an agent by email. The invited agent receives a link to join {agencyLabel}.
                   </DialogDescription>
                 </DialogHeader>
                 <form
@@ -3304,7 +3308,7 @@ export function AgencyMembersClient() {
             <div>
               <h2 className="text-xl font-semibold text-gray-900 dark:text-white">Blocked</h2>
               <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">
-                Users blocked from this agency.
+                Users blocked by {agencyLabel}.
               </p>
             </div>
             {agentsQuery.isLoading ? <AgencyOwnerRosterSkeleton /> : null}
@@ -3355,7 +3359,7 @@ export function AgencyMembersClient() {
                           onClick={() =>
                             unblockGate.attempt({
                               membershipId: agent.membership_id,
-                              agentName: agent.display_name || agent.company_name || "this agent",
+                              agentName: agent.display_name || agent.company_name || "the agent",
                             })
                           }
                         >
@@ -3395,7 +3399,7 @@ export function AgencyMembersClient() {
             {historyMembers.length === 0 ? (
               <EmptyState
                 title="No members yet"
-                description="Member history will appear here once the agency has members or applications."
+                description={`Member history will appear here once ${agencyLabel} has members or applications.`}
               />
             ) : (
               <div className="space-y-8">
@@ -3427,8 +3431,7 @@ export function AgencyMembersClient() {
             ? {}
             : {
                 name: suspendGate.seed.agentName,
-                agency:
-                  invitations.find((i) => i.agency_name)?.agency_name ?? "this agency",
+                agency: agencyLabel,
               }
         }
       />
@@ -3439,8 +3442,7 @@ export function AgencyMembersClient() {
             ? {}
             : {
                 name: revokeGate.seed.agentName,
-                agency:
-                  invitations.find((i) => i.agency_name)?.agency_name ?? "this agency",
+                agency: agencyLabel,
               }
         }
       />
@@ -3451,8 +3453,7 @@ export function AgencyMembersClient() {
             ? {}
             : {
                 name: blockGate.seed.agentName,
-                agency:
-                  invitations.find((i) => i.agency_name)?.agency_name ?? "this agency",
+                agency: agencyLabel,
               }
         }
         typenameTarget={blockGate.seed?.agentName ?? ""}
@@ -3480,7 +3481,7 @@ export function AgencyMembersClient() {
                     ?.invitee_display_name ??
                   invitations.find((i) => i.invitation_id === offerInvitationReactivationGate.seed)
                     ?.email ??
-                  "this invitee",
+                  "the invitee",
               }
         }
       />
@@ -3493,7 +3494,7 @@ export function AgencyMembersClient() {
                 name:
                   agents.find((a) => a.membership_id === nudgeGate.seed)?.display_name ??
                   agents.find((a) => a.membership_id === nudgeGate.seed)?.company_name ??
-                  "this member",
+                  "the member",
               }
         }
       />
@@ -3505,7 +3506,7 @@ export function AgencyMembersClient() {
             : {
                 name:
                   invitations.find((i) => i.invitation_id === withdrawGate.seed)?.email ??
-                  "this address",
+                  "the invitee's email",
                 target:
                   invitations.find((i) => i.invitation_id === withdrawGate.seed)
                     ?.invitee_display_name ??

@@ -6,12 +6,15 @@ import type { Property } from "@/types";
 interface AgencyListingsGridProps {
   properties?: Property[];
   isLoading?: boolean;
+  agencyName?: string | null;
 }
 
 export function AgencyListingsGrid({
   properties = [],
   isLoading = false,
+  agencyName,
 }: AgencyListingsGridProps) {
+  const agencyLabel = agencyName || "the agency";
   const activeProperties = properties.filter(
     (property) =>
       isVerifiedModerationStatus(property.moderation_status) &&
@@ -26,7 +29,7 @@ export function AgencyListingsGrid({
           Agency Listings
         </h2>
         <p className="text-sm text-gray-500 dark:text-gray-400">
-          Browse the public portfolio managed by this agency.
+          Browse the public portfolio managed by {agencyLabel}.
         </p>
       </div>
 
@@ -40,8 +43,8 @@ export function AgencyListingsGrid({
 
       {!isLoading && activeProperties.length === 0 ? (
         <EmptyState
-          title="No listings for this agency"
-          description="This agency does not have any public property listings yet."
+          title={`No listings for ${agencyLabel}`}
+          description="No public property listings have been added yet."
         />
       ) : null}
 

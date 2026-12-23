@@ -44,10 +44,10 @@ export const JOIN_REQUEST_SUBMIT_FAILED_TOAST =
   "Could not submit your join request. Please try again.";
 export const SUBMIT_REVIEW_REQUEST_FAILED_TOAST = "Could not submit review request.";
 export const REVIEW_REQUEST_CONFLICT_TOAST =
-  "Review request already submitted - waiting for agency response.";
-export const AGENCY_LEFT_TOAST = "You have left the agency.";
-export const AGENCY_LEAVE_FAILED_TOAST = "Could not leave this agency.";
-export const AGENCY_LEAVE_ACTIVE_LISTINGS_TOAST = "Cannot leave agency while you have active listings.";
+  "Review request already submitted - waiting for the agency to respond.";
+export const AGENCY_LEAVE_FAILED_TOAST = "Could not leave the agency.";
+export const AGENCY_LEAVE_ACTIVE_LISTINGS_TOAST =
+  "Cannot leave the agency while you have active listings.";
 
 // --- Agency dashboard ---
 export const LISTING_REJECTED_TOAST = "Listing rejected.";

@@ -66,7 +66,7 @@ export function AgencyProfileClient({ id }: AgencyProfileClientProps) {
     return (
       <ErrorState
         title="Could not load agency profile"
-        message="There was a problem loading this agency. Please try again."
+        message="There was a problem loading the agency profile. Please try again."
         onRetry={() => {
           void agencyQuery.refetch();
         }}
@@ -90,7 +90,7 @@ export function AgencyProfileClient({ id }: AgencyProfileClientProps) {
     return (
       <ErrorState
         title="Could not load agency profile"
-        message="There was a problem loading this agency. Please try again."
+        message="There was a problem loading the agency profile. Please try again."
         onRetry={() => {
           void agencyQuery.refetch();
         }}
@@ -135,15 +135,17 @@ export function AgencyProfileClient({ id }: AgencyProfileClientProps) {
       <AgencyAgentRoster
         agents={agentsQuery.data ?? []}
         isLoading={agentsQuery.isLoading}
+        agencyName={agency.name}
       />
 
       <AgencyListingsGrid
         properties={listingsQuery.data ?? []}
         isLoading={listingsQuery.isLoading}
+        agencyName={agency.name}
       />
 
       {!Number.isNaN(numericAgencyId) && (
-        <AgencyReviewSection agencyId={numericAgencyId} />
+        <AgencyReviewSection agencyId={numericAgencyId} agencyName={agency.name} />
       )}
     </div>
   );

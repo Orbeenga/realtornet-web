@@ -489,7 +489,7 @@ assert(
 // offers share the await-response shape with the counterparty name.
 assert(
   REQUEST_SUBMITTED_TOAST === "Your request has been submitted." &&
-    REACTIVATION_REQUESTED_TOAST === "Reactivation requested. Awaiting agency response.",
+    REACTIVATION_REQUESTED_TOAST === "Reactivation requested. Awaiting the agency's response.",
   "shared toast consts verbatim",
 );
 assert(
@@ -498,8 +498,8 @@ assert(
   "offer rejects qualify by artifact, never bare",
 );
 assert(
-  resolveReactivationOfferedToast("invitation") === "Reactivation offered. Awaiting invitee response." &&
-    resolveReactivationOfferedToast("application") === "Reactivation offered. Awaiting applicant response.",
+  resolveReactivationOfferedToast("invitation") === "Reactivation offered. Awaiting the invitee's response." &&
+    resolveReactivationOfferedToast("application") === "Reactivation offered. Awaiting the applicant's response.",
   "offers share the await-response shape per counterparty",
 );
 

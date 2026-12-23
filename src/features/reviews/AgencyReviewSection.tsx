@@ -86,9 +86,11 @@ function ReviewForm({
 
 interface AgencyReviewSectionProps {
   agencyId: number;
+  agencyName?: string | null;
 }
 
-export function AgencyReviewSection({ agencyId }: AgencyReviewSectionProps) {
+export function AgencyReviewSection({ agencyId, agencyName }: AgencyReviewSectionProps) {
+  const agencyLabel = agencyName || "the agency";
   const { user } = useAuth();
   const role = normalizeAppRole(user?.user_role);
   const canSubmitReview = role === "seeker";
@@ -138,7 +140,7 @@ export function AgencyReviewSection({ agencyId }: AgencyReviewSectionProps) {
       {reviewsQuery.isError ? (
         <ErrorState
           title="Could not load reviews"
-          message="There was a problem loading reviews for this agency."
+          message={`There was a problem loading reviews for ${agencyLabel}.`}
           onRetry={() => {
             void reviewsQuery.refetch();
           }}
@@ -148,7 +150,7 @@ export function AgencyReviewSection({ agencyId }: AgencyReviewSectionProps) {
       {!reviewsQuery.isLoading && !reviewsQuery.isError && reviews.length === 0 ? (
         <EmptyState
           title="No reviews yet"
-          description="The first review for this agency will appear here."
+          description={`The first review for ${agencyLabel} will appear here.`}
         />
       ) : null}
 
