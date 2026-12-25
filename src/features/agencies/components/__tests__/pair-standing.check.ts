@@ -13,14 +13,21 @@ import {
   firstDownstreamEvent,
   getApprovedDownstreamEvents,
   getApprovedRequestCycleHistory,
+  getJoinPostAnchorDownstreamEvents,
   getPairStandingDownstreamEvents,
   isPairActive,
   isPreCycleRow,
   resolveActivePairAmbient,
+  resolveCancelledCardTerminalAnchor,
+  resolveCardTerminalAnchor,
   resolveCycleWindowEnd,
+  resolveJoinCardPairResolution,
   resolveMembershipDecisionToast,
+  resolveMembershipPath,
   resolveMembershipStandingAmbient,
+  resolvePairWinScan,
 } from "../membershipHistory";
+import { composeRecordAmbient } from "@/lib/membership-lifecycle-messages";
 import { standingSentenceFor, type LiveStanding } from "@/lib/request-qualifier-vocabulary";
 import type { MembershipTimelineEntry } from "@/types";
 
@@ -515,6 +522,153 @@ assert(
     }),
   ).filter((entry) => entry.action === "reactivation_requested" || entry.action === "reactivated").length === 1,
   "real reactivation audits suppress both syntheses",
+);
+
+// 15. Fix A: Cancelled-card terminal anchor (latest cancelled row) and
+//     pair-verdict anchor override. The backend writes the joined audit
+//     just before stamping the approved reapply row's decided_at; maxing
+//     across all group rows would push the strict post-anchor boundary
+//     past the resolving audit. The cancelled anchor keeps the audit in
+//     range while pair resolution accepts an explicit anchor override.
+const cancelledCardRows = [
+  {
+    join_request_id: 61,
+    status: "cancelled",
+    submitted_at: "2026-09-01T10:00:00Z",
+    created_at: "2026-09-01T10:00:00Z",
+    decided_at: "2026-09-02T10:00:00Z",
+  },
+  {
+    join_request_id: 62,
+    status: "approved",
+    submitted_at: "2026-09-03T10:00:00Z",
+    created_at: "2026-09-03T10:00:00Z",
+    decided_at: "2026-09-04T10:00:00Z",
+    reapplied_from_request_id: 61,
+  },
+];
+const cancelledAnchor = resolveCancelledCardTerminalAnchor(cancelledCardRows);
+const allRowAnchor = resolveCardTerminalAnchor(cancelledCardRows);
+assert(
+  cancelledAnchor === "2026-09-02T10:00:00.000Z" &&
+    allRowAnchor === "2026-09-04T10:00:00.000Z",
+  "cancelled anchor uses the cancelled row, not the later approved reapply row",
+);
+assert(
+  resolveCancelledCardTerminalAnchor([
+    { status: "cancelled", decided_at: "2026-09-02T10:00:00Z" },
+    { status: "cancelled", decided_at: "2026-09-08T10:00:00Z" },
+    { status: "approved", decided_at: "2026-09-09T10:00:00Z" },
+  ]) === "2026-09-08T10:00:00.000Z" &&
+    resolveCancelledCardTerminalAnchor([
+      { status: "cancelled", submitted_at: "2026-09-05T10:00:00Z", created_at: "2026-09-04T10:00:00Z" },
+    ]) === "2026-09-05T10:00:00.000Z" &&
+    resolveCancelledCardTerminalAnchor([{ status: "approved", decided_at: "2026-09-04T10:00:00Z" }]) === null &&
+    resolveCancelledCardTerminalAnchor([]) === null,
+  "cancelled anchor tracks the latest cancelled row's terminal moment and nulls without cancelled rows",
+);
+const reapplyJoinedAudit = auditEntry({
+  id: 161,
+  action: "joined",
+  timestamp: "2026-09-04T09:59:58Z",
+});
+const agencyViewer = { viewerUserId: null, viewerIsApplicant: false };
+const oldDownstream = getJoinPostAnchorDownstreamEvents(
+  [reapplyJoinedAudit],
+  { agency_id: 42, user_id: 7, anchor_at: allRowAnchor },
+  agencyViewer,
+);
+const newDownstream = getJoinPostAnchorDownstreamEvents(
+  [reapplyJoinedAudit],
+  { agency_id: 42, user_id: 7, anchor_at: cancelledAnchor },
+  agencyViewer,
+);
+assert(
+  oldDownstream.length === 0 && newDownstream.length === 1 && newDownstream[0]?.action === "joined",
+  "all-row anchor excludes the joined audit; cancelled anchor admits it",
+);
+const reapplyJoinSibling = {
+  user_id: 7,
+  agency_id: 42,
+  status: "approved",
+  decided_at: "2026-09-04T10:00:00Z",
+};
+assert(
+  resolveJoinCardPairResolution({
+    userId: 7,
+    agencyId: 42,
+    requests: cancelledCardRows,
+    joins: [reapplyJoinSibling],
+    invitations: [],
+    viewer: agencyViewer,
+  }) === null &&
+    resolveJoinCardPairResolution({
+      userId: 7,
+      agencyId: 42,
+      requests: cancelledCardRows,
+      joins: [reapplyJoinSibling],
+      invitations: [],
+      viewer: agencyViewer,
+      anchor_at: cancelledAnchor,
+    }) === "approved",
+  "pair verdict accepts the cancelled anchor override where the all-row default excludes the resolving approval",
+);
+const reapplyPathFeed = [
+  auditEntry({ id: 162, action: "joined", timestamp: "2026-09-04T09:59:58Z" }),
+];
+const reapplyJoinRows = [
+  {
+    join_request_id: 62,
+    user_id: 7,
+    agency_id: 42,
+    submitted_at: "2026-09-03T10:00:00Z",
+    created_at: "2026-09-03T10:00:00Z",
+    decided_at: "2026-09-04T10:00:00Z",
+    reapplied_from_request_id: 61,
+  },
+];
+const reapplyPath = resolveMembershipPath(
+  reapplyPathFeed,
+  { agency_id: 42, user_id: 7 },
+  reapplyJoinRows,
+  [],
+);
+const reapplyScan = resolvePairWinScan({
+  downstream: newDownstream,
+  anchors: { invitations: [], joinRows: reapplyJoinRows, historyFeed: reapplyPathFeed },
+});
+const cancelledAmbient = composeRecordAmbient({
+  scanned: reapplyScan,
+  standing: ACTIVE,
+  viewerIsApplicant: false,
+  seekerName: "Saater Apine",
+  membershipPath: reapplyPath,
+});
+assert(
+  reapplyPath === "approved-reapplication" &&
+    reapplyScan?.text === "This application was resolved in Approved." &&
+    cancelledAmbient?.text ===
+      "This application was resolved in Approved. Saater Apine is now a member through approved reapplication.",
+  "cancelled ambient composes the resolved Approved scan before the approved-reapplication standing",
+);
+assert(
+  resolveActivePairAmbient({
+    standing: ACTIVE,
+    downstream: [],
+    pairResolution: "approved",
+    viewerIsApplicant: false,
+    seekerName: "Saater Apine",
+    membershipPath: "approved-reapplication",
+  })?.text ===
+    "This application was resolved in Approved. Saater Apine is now a member through approved reapplication." &&
+    resolveActivePairAmbient({
+      standing: ACTIVE,
+      downstream: [],
+      viewerIsApplicant: true,
+      agencyName: "Beta",
+      membershipPath: "approved-reapplication",
+    })?.text === "You are now a member of Beta through approved reapplication.",
+  "resolveActivePairAmbient forwards membershipPath into the standing sentence",
 );
 
 if (failures > 0) {

@@ -275,6 +275,7 @@ export function resolveActivePairAmbient(input: {
   pendingReview?: { origin: MembershipReviewOrigin } | null;
   declinedReview?: DeclinedMembershipReview | null;
   anchors?: DownstreamResolutionAnchors;
+  membershipPath?: MembershipPath | null;
 }): { text: string; tone: AmbientTextTone } | null {
   return composeRecordAmbient({
     scanned: resolvePairWinScan({
@@ -286,6 +287,7 @@ export function resolveActivePairAmbient(input: {
     viewerIsApplicant: input.viewerIsApplicant,
     agencyName: input.agencyName,
     seekerName: input.seekerName,
+    membershipPath: input.membershipPath ?? null,
     openItem: input.openItem ?? null,
     pendingReview: input.pendingReview ?? null,
     declinedReview: input.declinedReview ?? null,
@@ -1510,6 +1512,23 @@ export function resolveCardTerminalAnchor(rows: Array<CardTerminalAnchorRow>): s
   return new Date(Math.max(...moments)).toISOString();
 }
 
+/* Cancelled-card terminal anchor lives HERE ONLY (one anchor — Fix A).
+   A cancelled card's downstream scan and pair verdict anchor on the latest
+   CANCELLED row's terminal moment, never on a later reapplication row:
+   the backend writes the `joined` audit before stamping the approved
+   reapply row's decided_at, so maxing across all group rows would move
+   the strict post-anchor boundary past the resolving audit and suppress
+   the resolved scan. Delegates to the shared terminal-moment rule. */
+export interface CancelledCardTerminalAnchorRow extends CardTerminalAnchorRow {
+  status?: string | null;
+}
+
+export function resolveCancelledCardTerminalAnchor(
+  rows: Array<CancelledCardTerminalAnchorRow>,
+): string | null {
+  return resolveCardTerminalAnchor(rows.filter((row) => row.status === "cancelled"));
+}
+
 /* Accepted-invitation full timeline lives HERE ONLY (U-030 as ruled:
    header plus full timeline; dates are rows, count equals rows). Column
    lifecycle rows plus invitation-scoped audit decision rows plus the
@@ -2588,6 +2607,11 @@ export function resolveJoinCardPairResolution(input: {
   invitations: Array<JoinExpiredSiblingInvitation>;
   viewer: { viewerUserId: number | null; viewerIsApplicant: boolean };
   historyFeed?: MembershipTimelineEntry[];
+  /* Explicit anchor override (Fix A): Cancelled cards pass the
+     latest-cancelled-row anchor so a later approved reapply row cannot
+     move the pair-verdict boundary; other cards keep the shared
+     all-requests terminal anchor default. */
+  anchor_at?: string | null;
 }): MultipathResolution | null {
   let requestedAt: string | null = null;
   for (const request of input.requests) {
@@ -2600,7 +2624,10 @@ export function resolveJoinCardPairResolution(input: {
     {
       user_id: input.userId,
       agency_id: input.agencyId,
-      anchor_at: resolveCardTerminalAnchor(input.requests),
+      anchor_at:
+        input.anchor_at !== undefined
+          ? input.anchor_at
+          : resolveCardTerminalAnchor(input.requests),
       reactivation_requested_at: requestedAt,
       rejection_reason:
         input.requests.map((request) => request.rejection_reason ?? null).find(isMultipathSupersededReason) ??
@@ -3316,16 +3343,46 @@ export function resolveCumulativeRequestLifecycleTimeline(
 
   // Lineage filter: only rows belonging to this card's lifecycle. Everything
   // else (reactivation rows, unrelated pendings) has its own tab and must
-  // not leak in. Rejected lineage admits approved rows too (Settlement
-  // Invariant): a one-step acceptance settles the origin to approved
-  // while the card stays anchored on its rejection — the row lends
-  // its submit anchor only, never a synthesized decision (its
-  // decision rides feed rows appended by the caller).
+  // not leak in. Cancelled lineage admits the cancelled rows plus every row
+  // whose reapplication lineage descends from a cancelled row in the group
+  // regardless of current status (pending/approved/rejected) — an approved
+  // reapply keeps its "Application reapplied" submit anchor and cycle
+  // attribution on the Cancelled ledger while the pending notice discharges.
+  // Legacy pending message-only reapplies stay admitted without a parent
+  // link. Rejected lineage admits approved rows too (Settlement Invariant):
+  // a one-step acceptance settles the origin to approved while the card
+  // stays anchored on its rejection — the row lends its submit anchor only,
+  // never a synthesized decision (its decision rides feed rows appended by
+  // the caller).
+  let cancelledLineageIds: Set<number> | null = null;
+  if (entity.kind === "cancelled") {
+    cancelledLineageIds = new Set(
+      sorted
+        .filter((request) => request.status === "cancelled")
+        .map((request) => request.join_request_id),
+    );
+    let grew = true;
+    while (grew) {
+      grew = false;
+      for (const request of sorted) {
+        const parentId = request.reapplied_from_request_id;
+        if (
+          parentId != null &&
+          cancelledLineageIds.has(parentId) &&
+          !cancelledLineageIds.has(request.join_request_id)
+        ) {
+          cancelledLineageIds.add(request.join_request_id);
+          grew = true;
+        }
+      }
+    }
+  }
   const lineage =
     entity.kind === "cancelled"
       ? sorted.filter(
           (request) =>
             request.status === "cancelled" ||
+            (cancelledLineageIds?.has(request.join_request_id) ?? false) ||
             (request.status === "pending" &&
               (request.reapplication_message != null || request.reapplied_from_request_id != null)),
         )

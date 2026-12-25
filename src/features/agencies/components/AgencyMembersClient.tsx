@@ -108,6 +108,7 @@ import {
   resolveAgencyStandingRow,
   resolveApplicationMessage,
   resolveCardTerminalAnchor,
+  resolveCancelledCardTerminalAnchor,
   resolveCumulativeRequestLifecycleTimeline,
   resolveCycleWindowEnd,
   resolveExpiredNarrativeTimeline,
@@ -1592,6 +1593,12 @@ export function AgencyMembersClient() {
                             },
                             viewerIsApplicant: false,
                             seekerName: member?.displayName ?? group.seekerName,
+                            membershipPath: resolveMembershipPath(
+                              approvedHistoryByUserId.get(group.userId) ?? [],
+                              { agency_id: agencyId, user_id: group.userId },
+                              joinRequests,
+                              invitations,
+                            ),
                             openItem: openItemForUser(group.userId, "invitation"),
                             pendingReview: resolvePendingMembershipReview(agents.find((a) => a.user_id === group.userId) ?? null),
                           });
@@ -1710,6 +1717,12 @@ export function AgencyMembersClient() {
                             viewerIsApplicant: false,
                             seekerName: member?.displayName ?? group.seekerName,
                             agencyName: dashboardAgencyName,
+                            membershipPath: resolveMembershipPath(
+                              rejectedHistoryByUserId.get(group.userId) ?? [],
+                              { agency_id: agencyId, user_id: group.userId },
+                              joinRequests,
+                              invitations,
+                            ),
                             tabContent: cumulative.hasReturningAppealRejection
                               ? resolvePairAmbient({ kind: "terminal", viewerIsApplicant: false })
                               : null,
@@ -1833,6 +1846,12 @@ export function AgencyMembersClient() {
                         viewerIsApplicant: false,
                         seekerName: member?.displayName ?? group.seekerName,
                         agencyName: dashboardAgencyName,
+                        membershipPath: resolveMembershipPath(
+                          expiredJoinHistoryByUserId.get(group.userId) ?? [],
+                          { agency_id: agencyId, user_id: group.userId },
+                          joinRequests,
+                          invitations,
+                        ),
                         openItem: openItemForUser(group.userId, "invitation"),
                         dualLiveRoute: dualLiveForUser(group.userId),
                         recordTab: "expired",
@@ -1910,12 +1929,13 @@ export function AgencyMembersClient() {
                         group.requests,
                         { kind: "cancelled" },
                       );
+                      const cancelledAnchor = resolveCancelledCardTerminalAnchor(group.requests);
                       const downstream = getJoinPostAnchorDownstreamEvents(
                         cancelledJoinHistoryByUserId.get(group.userId) ?? [],
                         {
                           agency_id: agencyId,
                           user_id: group.userId,
-                          anchor_at: resolveCardTerminalAnchor(group.requests),
+                          anchor_at: cancelledAnchor,
                         },
                         { viewerUserId: user?.user_id ?? null, viewerIsApplicant: false },
                       );
@@ -1954,6 +1974,7 @@ export function AgencyMembersClient() {
                               invitations,
                               viewer: { viewerUserId: user?.user_id ?? null, viewerIsApplicant: false },
                               historyFeed: cancelledJoinHistoryByUserId.get(group.userId) ?? [],
+                              anchor_at: cancelledAnchor,
                             }),
                             anchors: {
                               invitations,
@@ -1967,6 +1988,12 @@ export function AgencyMembersClient() {
                             viewerIsApplicant: false,
                             seekerName: member?.displayName ?? group.seekerName,
                             agencyName: dashboardAgencyName,
+                            membershipPath: resolveMembershipPath(
+                              cancelledJoinHistoryByUserId.get(group.userId) ?? [],
+                              { agency_id: agencyId, user_id: group.userId },
+                              joinRequests,
+                              invitations,
+                            ),
                             tabContent: resolvePairAmbient({
                               kind: "cooldown",
                               viewerIsApplicant: false,
@@ -2734,6 +2761,15 @@ export function AgencyMembersClient() {
                       viewerIsApplicant: false,
                       seekerName,
                       agencyName: dashboardAgencyName,
+                      membershipPath: resolveMembershipPath(
+                        group.invitations.flatMap(
+                          (invitation) =>
+                            rejectedMemberHistoryByInvitationId.get(invitation.invitation_id) ?? [],
+                        ),
+                        { agency_id: agencyId, user_id: group.userId },
+                        joinRequests,
+                        group.invitations,
+                      ),
                       openItem: openItemForUser(group.userId, "application"),
                       // Own-verdict skip: the foreign join-rejection note
                       // would read as a self-pointer here. Invitations
@@ -2869,6 +2905,15 @@ export function AgencyMembersClient() {
                       viewerIsApplicant: false,
                       seekerName,
                       agencyName: dashboardAgencyName,
+                      membershipPath: resolveMembershipPath(
+                        group.invitations.flatMap(
+                          (invitation) =>
+                            expiredMemberHistoryByInvitationId.get(invitation.invitation_id) ?? [],
+                        ),
+                        { agency_id: agencyId, user_id: group.userId },
+                        joinRequests,
+                        group.invitations,
+                      ),
                       tabContent: scanSplit.tabContent,
                       yieldRoute: scanSplit.yieldRoute,
                       openItem: openItemForUser(group.userId, "application"),

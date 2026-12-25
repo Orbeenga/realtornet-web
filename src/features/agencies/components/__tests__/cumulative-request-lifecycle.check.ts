@@ -15,7 +15,7 @@ import {
 } from "../membershipHistory";
 import type { AgencyJoinRequestResponse } from "@/types";
 import type { MembershipTimelineEntry } from "@/types";
-import { resolveHistoryReasonText } from "../MembershipHistoryList";
+import { resolveHistoryReasonText, resolveTimelineLabel } from "../MembershipHistoryList";
 
 let failures = 0;
 function assert(condition: boolean, message: string) {
@@ -94,6 +94,94 @@ const legacyAnchor = legacyReapply.entries.find(
   (e) => e.source_type === "join_request" && (e as { isPendingReapply?: boolean }).isPendingReapply === true,
 );
 assert(legacyAnchor !== undefined, "pending lineage-marked reapply without a message is annotated isPendingReapply");
+
+// 1d. Cancelled lineage retains reapplication descendants regardless of
+//     current status (pending/approved/rejected), while unrelated
+//     approved/pending rows stay excluded. An approved reapply's submit
+//     anchor stays labelled "Application reapplied", inherits its parent
+//     cancelled row's cycle number, preserves its message, and drops the
+//     pending-reapply annotation so the ephemeral notice discharges.
+const reapplyDescendants = resolveCumulativeRequestLifecycleTimeline(
+  [
+    request({
+      join_request_id: 80,
+      status: "cancelled",
+      cancel_reason: "Moved",
+      submitted_at: "2026-09-01T10:00:00Z",
+      created_at: "2026-09-01T10:00:00Z",
+      decided_at: "2026-09-02T10:00:00Z",
+      cycle_number: 3,
+    }),
+    request({
+      join_request_id: 81,
+      status: "approved",
+      submitted_at: "2026-09-03T10:00:00Z",
+      created_at: "2026-09-03T10:00:00Z",
+      decided_at: "2026-09-04T10:00:00Z",
+      reapplied_from_request_id: 80,
+      reapplication_message: "Ready now",
+    }),
+    request({
+      join_request_id: 82,
+      status: "rejected",
+      submitted_at: "2026-09-05T10:00:00Z",
+      created_at: "2026-09-05T10:00:00Z",
+      decided_at: "2026-09-06T10:00:00Z",
+      reapplied_from_request_id: 81,
+    }),
+    request({
+      join_request_id: 83,
+      status: "approved",
+      submitted_at: "2026-09-07T10:00:00Z",
+      created_at: "2026-09-07T10:00:00Z",
+      decided_at: "2026-09-08T10:00:00Z",
+    }),
+    request({
+      join_request_id: 84,
+      status: "pending",
+      submitted_at: "2026-09-09T10:00:00Z",
+      created_at: "2026-09-09T10:00:00Z",
+    }),
+  ],
+  { kind: "cancelled" },
+);
+const descendantAnchors = reapplyDescendants.entries.filter(
+  (e) => e.source_type === "join_request",
+);
+assert(
+  descendantAnchors.length === 3 &&
+    descendantAnchors.some((e) => e.timestamp === "2026-09-01T10:00:00Z") &&
+    descendantAnchors.some((e) => e.timestamp === "2026-09-03T10:00:00Z") &&
+    descendantAnchors.some((e) => e.timestamp === "2026-09-05T10:00:00Z"),
+  "cancelled lineage holds cancelled + approved/rejected descendants and excludes unrelated approved/pending rows",
+);
+const approvedReapplyAnchor = descendantAnchors.find(
+  (e) => e.timestamp === "2026-09-03T10:00:00Z",
+);
+assert(
+  approvedReapplyAnchor?.reapplied_from_request_id === 80 &&
+    approvedReapplyAnchor.cycle_number === 3 &&
+    approvedReapplyAnchor.reapplication_message === "Ready now" &&
+    (approvedReapplyAnchor as { isPendingReapply?: boolean }).isPendingReapply === false,
+  "approved reapply anchor preserves lineage/message/cycle and is not annotated pending",
+);
+assert(
+  approvedReapplyAnchor != null &&
+    resolveTimelineLabel(approvedReapplyAnchor, "application") === "Application reapplied",
+  "approved reapply submission still renders Application reapplied",
+);
+const rejectedReapplyAnchor = descendantAnchors.find(
+  (e) => e.timestamp === "2026-09-05T10:00:00Z",
+);
+assert(
+  rejectedReapplyAnchor?.reapplied_from_request_id === 81 &&
+    (rejectedReapplyAnchor as { isPendingReapply?: boolean }).isPendingReapply === false,
+  "rejected descendant keeps lineage and is not annotated pending; chained descent is retained",
+);
+assert(
+  !descendantAnchors.some((e) => e.timestamp === "2026-09-07T10:00:00Z" || e.timestamp === "2026-09-09T10:00:00Z"),
+  "unrelated approved and pending rows never leak into cancelled lineage",
+);
 
 // 2. Global chronological ascending order across the whole card.
 const timestamps = cancelled.entries.map((e) => new Date(e.timestamp).getTime());

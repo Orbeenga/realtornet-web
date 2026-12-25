@@ -36,6 +36,7 @@ import {
   resolveActivePairAmbient,
   resolveApplicationMessage,
   resolveCardTerminalAnchor,
+  resolveCancelledCardTerminalAnchor,
   resolveCumulativeRequestLifecycleTimeline,
   resolveCycleWindowEnd,
   resolveExpiredNarrativeTimeline,
@@ -1189,6 +1190,12 @@ export function MyJoinRequestsClient() {
                     standing,
                     viewerIsApplicant: true,
                     agencyName: group.agencyName,
+                    membershipPath: resolveMembershipPath(
+                      historyQuery.data ?? [],
+                      { agency_id: group.agencyId, user_id: user?.user_id ?? null },
+                      requests,
+                      invitations.filter((invitation) => invitation.agency_id === group.agencyId),
+                    ),
                     openItem: openItemForAgency(group.agencyId, "application"),
                     // Own-verdict skip: the foreign join-rejection note
                     // would read as a self-pointer here. Invitations
@@ -1318,6 +1325,12 @@ export function MyJoinRequestsClient() {
                     standing,
                     viewerIsApplicant: true,
                     agencyName: group.agencyName,
+                    membershipPath: resolveMembershipPath(
+                      historyQuery.data ?? [],
+                      { agency_id: group.agencyId, user_id: user?.user_id ?? null },
+                      requests,
+                      invitations.filter((invitation) => invitation.agency_id === group.agencyId),
+                    ),
                     tabContent: scanSplit.tabContent,
                     yieldRoute: scanSplit.yieldRoute,
                     openItem: openItemForAgency(group.agencyId, "application"),
@@ -2116,6 +2129,12 @@ export function MyJoinRequestsClient() {
                             },
                             viewerIsApplicant: true,
                             agencyName: group.agencyName,
+                            membershipPath: resolveMembershipPath(
+                              historyQuery.data ?? [],
+                              { agency_id: group.agencyId, user_id: user?.user_id ?? null },
+                              requests,
+                              invitations.filter((invitation) => invitation.agency_id === group.agencyId),
+                            ),
                             openItem: openItemForAgency(group.agencyId, "invitation"),
                             pendingReview: resolvePendingMembershipReview(memberships.find((m) => m.agency_id === group.agencyId) ?? null),
                           });
@@ -2267,6 +2286,12 @@ export function MyJoinRequestsClient() {
                         standing,
                         viewerIsApplicant: true,
                         agencyName: group.agencyName,
+                        membershipPath: resolveMembershipPath(
+                          historyQuery.data ?? [],
+                          { agency_id: group.agencyId, user_id: user?.user_id ?? null },
+                          requests,
+                          invitations.filter((invitation) => invitation.agency_id === group.agencyId),
+                        ),
                         tabContent,
                         openItem: openItemForAgency(group.agencyId, "invitation"),
                         recordTab: "rejected",
@@ -2389,6 +2414,12 @@ export function MyJoinRequestsClient() {
                   standing,
                   viewerIsApplicant: true,
                   agencyName: group.agencyName,
+                  membershipPath: resolveMembershipPath(
+                    historyQuery.data ?? [],
+                    { agency_id: group.agencyId, user_id: user?.user_id ?? null },
+                    requests,
+                    invitations.filter((invitation) => invitation.agency_id === group.agencyId),
+                  ),
                   openItem: openItemForAgency(group.agencyId, "invitation"),
                   dualLiveRoute: dualLiveForAgency(group.agencyId),
                   recordTab: "expired",
@@ -2469,12 +2500,13 @@ export function MyJoinRequestsClient() {
                   group.requests,
                   { kind: "cancelled" },
                 );
+                const cancelledAnchor = resolveCancelledCardTerminalAnchor(group.requests);
                 const downstream = getJoinPostAnchorDownstreamEvents(
                   historyQuery.data ?? [],
                   {
                     agency_id: group.agencyId,
                     user_id: user?.user_id ?? null,
-                    anchor_at: resolveCardTerminalAnchor(group.requests),
+                    anchor_at: cancelledAnchor,
                   },
                   { viewerUserId: user?.user_id ?? null, viewerIsApplicant: true },
                 );
@@ -2507,6 +2539,7 @@ export function MyJoinRequestsClient() {
                           invitations,
                           viewer: { viewerUserId: user?.user_id ?? null, viewerIsApplicant: true },
                           historyFeed: historyQuery.data ?? [],
+                          anchor_at: cancelledAnchor,
                         }),
                         anchors: {
                           invitations,
@@ -2519,6 +2552,12 @@ export function MyJoinRequestsClient() {
                         standing,
                         viewerIsApplicant: true,
                         agencyName: group.agencyName,
+                        membershipPath: resolveMembershipPath(
+                          historyQuery.data ?? [],
+                          { agency_id: group.agencyId, user_id: user?.user_id ?? null },
+                          requests,
+                          invitations.filter((invitation) => invitation.agency_id === group.agencyId),
+                        ),
                         tabContent: resolvePairAmbient({
                           kind: "cancelled",
                           viewerIsApplicant: true,

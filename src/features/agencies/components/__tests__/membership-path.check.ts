@@ -277,6 +277,27 @@ assert(
   "foreign-pair invitation never flips a signal-less grant",
 );
 
+// 2c. Fix C target: path first, standing second on active rows — the
+//     Withdrawn reference sentence and the Cancelled incident sentence.
+const SAATER = { viewerIsApplicant: false, seekerName: "Saater Apine" } as const;
+assert(
+  composeRecordAmbient({
+    scanned: { text: "This invitation was resolved in Approved.", tone: "neutral" },
+    standing: ACTIVE,
+    ...SAATER,
+    membershipPath: "approved-reapplication",
+  })?.text ===
+    "This invitation was resolved in Approved. Saater Apine is now a member through approved reapplication." &&
+    composeRecordAmbient({
+      scanned: { text: "This application was resolved in Approved.", tone: "neutral" },
+      standing: ACTIVE,
+      ...SAATER,
+      membershipPath: "approved-reapplication",
+    })?.text ===
+      "This application was resolved in Approved. Saater Apine is now a member through approved reapplication.",
+  "composed active member sentence names the resolved path then the approved-reapplication standing",
+);
+
 // 3. Wiring: both invitation cards on both sides resolve through the
 //    shared function, and no component passes a hardcoded literal.
 const seekerSource = readFileSync(
@@ -331,6 +352,76 @@ assert(
   !seekerSource.includes('membershipPath: "') && !agencySource.includes('membershipPath: "'),
   "no card passes a hardcoded membership literal",
 );
+
+// 3b. Fix C coverage: every non-pending pair-card ambient call site on
+//     both sides resolves membershipPath through the shared function
+//     (join Approved/Rejected/Expired/Cancelled; invitation
+//     Accepted/Rejected/Expired; Accepted/Withdrawn already pinned).
+//     Pending branches stay unwired.
+const agencyAmbientBranches: Array<[string, string, string]> = [
+  ["join approved", 'requestSubTab === "approved"', 'requestSubTab === "rejected"'],
+  ["join rejected", 'requestSubTab === "rejected"', 'requestSubTab === "expired"'],
+  ["join expired", 'requestSubTab === "expired"', "No cancelled requests"],
+  ["join cancelled", "No cancelled requests", 'invitationSubTab === "pending"'],
+  ["invitation accepted", 'invitationSubTab === "accepted"', 'invitationSubTab === "rejected"'],
+  ["invitation rejected", 'invitationSubTab === "rejected"', 'invitationSubTab === "expired"'],
+  ["invitation expired", 'invitationSubTab === "expired"', 'invitationSubTab === "withdrawn"'],
+];
+for (const [label, start, end] of agencyAmbientBranches) {
+  const startAt = agencySource.indexOf(start);
+  const endAt = agencySource.indexOf(end, startAt + start.length);
+  const branch = startAt !== -1 && endAt > startAt ? agencySource.slice(startAt, endAt) : "";
+  assert(
+    (branch.includes("composeRecordAmbient") || branch.includes("resolveActivePairAmbient")) &&
+      branch.includes("membershipPath: resolveMembershipPath("),
+    `agency ${label} card resolves membershipPath through the shared function`,
+  );
+}
+const seekerAmbientBranches: Array<[string, string, string]> = [
+  ["invitation accepted", 'invitationSubTab === "accepted"', 'invitationSubTab === "rejected"'],
+  ["invitation rejected", 'invitationSubTab === "rejected"', 'invitationSubTab === "expired"'],
+  ["invitation expired", 'invitationSubTab === "expired"', 'invitationSubTab === "withdrawn"'],
+  ["join approved", 'requestSubTab === "approved"', 'requestSubTab === "rejected"'],
+  ["join rejected", 'requestSubTab === "rejected"', 'requestSubTab === "expired"'],
+  ["join expired", 'requestSubTab === "expired"', "No cancelled requests"],
+  ["join cancelled", "No cancelled requests", "Registry-driven dialogs"],
+];
+for (const [label, start, end] of seekerAmbientBranches) {
+  const startAt = seekerSource.indexOf(start);
+  const endAt = seekerSource.indexOf(end, startAt + start.length);
+  const branch = startAt !== -1 && endAt > startAt ? seekerSource.slice(startAt, endAt) : "";
+  assert(
+    (branch.includes("composeRecordAmbient") || branch.includes("resolveActivePairAmbient")) &&
+      branch.includes("membershipPath: resolveMembershipPath("),
+    `seeker ${label} card resolves membershipPath through the shared function`,
+  );
+}
+const agencyPendingBranches: Array<[string, string, string]> = [
+  ["join pending", 'requestSubTab === "pending"', 'requestSubTab === "approved"'],
+  ["invitation pending", 'invitationSubTab === "pending"', 'invitationSubTab === "accepted"'],
+];
+for (const [label, start, end] of agencyPendingBranches) {
+  const startAt = agencySource.indexOf(start);
+  const endAt = agencySource.indexOf(end, startAt + start.length);
+  const branch = startAt !== -1 && endAt > startAt ? agencySource.slice(startAt, endAt) : "";
+  assert(
+    branch.length > 0 && !branch.includes("membershipPath: resolveMembershipPath("),
+    `agency ${label} card stays unwired (pending scope excluded)`,
+  );
+}
+const seekerPendingBranches: Array<[string, string, string]> = [
+  ["invitation pending", 'invitationSubTab === "pending"', 'invitationSubTab === "accepted"'],
+  ["join pending", 'requestSubTab === "pending"', 'requestSubTab === "approved"'],
+];
+for (const [label, start, end] of seekerPendingBranches) {
+  const startAt = seekerSource.indexOf(start);
+  const endAt = seekerSource.indexOf(end, startAt + start.length);
+  const branch = startAt !== -1 && endAt > startAt ? seekerSource.slice(startAt, endAt) : "";
+  assert(
+    branch.length > 0 && !branch.includes("membershipPath: resolveMembershipPath("),
+    `seeker ${label} card stays unwired (pending scope excluded)`,
+  );
+}
 
 if (failures > 0) {
   console.error(`\n${failures} assertion(s) failed`);
