@@ -193,7 +193,8 @@ export type GateActionKind =
   | "property_image_delete"
   | "saved_search_delete"
   | "member_nudge"
-  | "agency_application";
+  | "agency_application"
+  | "request_verification";
 
 export interface ActionGateSpec {
   action: GateActionKind;
@@ -1141,6 +1142,18 @@ export const GATE_REGISTRY: Record<GateActionKind, ActionGateSpec> = {
     confirmLabel: "Send nudge",
     migrated: true,
     note: "No note field: endpoint takes no body. Budget-gated by visibility (dormant rows with nudges_remaining); the terminal no-op returns 200 nudged=false and the caller toasts it honestly. Not destructive: a bell ping, grey final.",
+  },
+  request_verification: {
+    action: "request_verification",
+    profile: "A",
+    hooks: ["useRequestVerification"],
+    endpoint: "POST /api/v1/agencies/{agencyId}/request-verification/",
+    gate1: [],
+    steps: [confirmStep("Request verification", [], "{agency} will be submitted for verification review.")],
+    dialog: true,
+    confirmLabel: "Request verification",
+    migrated: true,
+    note: "No note field: endpoint takes no body. Owner-only confirmation before moving the agency to the admin verification queue (needs_review); does not grant verification.",
   },
 };
 

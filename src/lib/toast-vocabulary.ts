@@ -61,6 +61,10 @@ export const OWNERSHIP_TRANSFERRED_TOAST =
 export const OWNERSHIP_TRANSFER_FAILED_TOAST = "Could not transfer ownership.";
 export const AGENCY_PROFILE_UPDATED_TOAST = "Agency profile updated";
 export const AGENCY_PROFILE_UPDATE_FAILED_TOAST = "Could not update agency profile.";
+export const VERIFICATION_REQUESTED_TOAST =
+  "Verification requested. An admin will review your agency.";
+export const VERIFICATION_REQUEST_FAILED_TOAST =
+  "Could not request verification. Please try again.";
 
 // --- Inquiries ---
 export const INQUIRY_SENT_TOAST = "Your inquiry has been sent. The agent will be in touch.";

@@ -24,6 +24,10 @@ const agencyApplicationSchema = z.object({
   owner_phone_number: z.string().trim().optional().or(z.literal("")),
   email: z.email("Use a valid agency email").optional().or(z.literal("")),
   phone_number: z.string().trim().optional().or(z.literal("")),
+  /** Explicit consent before submission. */
+  agreeToTerms: z
+    .boolean()
+    .refine((val) => val === true, "You must agree to the terms to apply."),
 });
 
 type AgencyApplicationFormValues = z.infer<typeof agencyApplicationSchema>;
@@ -90,10 +94,13 @@ export function AgencyApplyForm() {
   const [submitted, setSubmitted] = useState(false);
   const { user } = useAuth();
   const applyForAgency = useApplyForAgency();
+
   const {
     register,
     handleSubmit,
     setError,
+    setValue,
+    watch,
     formState: { errors },
   } = useForm<AgencyApplicationFormValues>({
     resolver: zodResolver(agencyApplicationSchema),
@@ -107,6 +114,7 @@ export function AgencyApplyForm() {
       owner_phone_number: "",
       email: "",
       phone_number: "",
+      agreeToTerms: false,
     },
   });
 
@@ -165,6 +173,53 @@ export function AgencyApplyForm() {
   const onSubmit = (values: AgencyApplicationFormValues) => {
     applicationGate.attempt(values);
   };
+
+  // Login gate: the apply endpoint requires authentication. Logged-out
+  // visitors see a sign-in prompt instead of the form.
+  if (!user) {
+    return (
+      <Card>
+        <CardBody className="space-y-5 p-8">
+          <h1 className="text-2xl font-semibold text-gray-900 dark:text-white">
+            Sign in to apply
+          </h1>
+          <p className="text-sm leading-6 text-gray-600 dark:text-gray-300">
+            You need to be signed in to submit an agency application.
+          </p>
+          <Link
+            href="/login"
+            className="inline-flex items-center justify-center rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary/80"
+          >
+            Sign in
+          </Link>
+        </CardBody>
+      </Card>
+    );
+  }
+
+  // Prior application: if the user already owns an agency, show it instead
+  // of the application form.
+  if (user.agency_id) {
+    return (
+      <Card>
+        <CardBody className="space-y-5 p-8">
+          <h1 className="text-2xl font-semibold text-gray-900 dark:text-white">
+            You already have an agency
+          </h1>
+          <p className="text-sm leading-6 text-gray-600 dark:text-gray-300">
+            Your account is already associated with an agency. Manage it from
+            your agency dashboard.
+          </p>
+          <Link
+            href="/account/agency"
+            className="inline-flex items-center justify-center rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary/80"
+          >
+            Go to Agency Dashboard
+          </Link>
+        </CardBody>
+      </Card>
+    );
+  }
 
   if (submitted) {
     return (
@@ -269,7 +324,29 @@ export function AgencyApplyForm() {
 
           <FormError error={errors.root?.message} size="sm" />
 
-          <Button type="submit" loading={applyForAgency.isPending}>
+          <div className="space-y-2">
+            <label className="flex items-start gap-2 text-sm text-gray-600 dark:text-gray-300 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={watch("agreeToTerms") === true}
+                onChange={() =>
+                  setValue("agreeToTerms", watch("agreeToTerms") !== true)
+                }
+                className="rounded border-gray-300 text-primary focus:ring-primary"
+              />
+              <span>
+                I understand this agency application will be reviewed by admin
+                before appearing publicly.
+              </span>
+            </label>
+            <FormError error={errors.agreeToTerms?.message} />
+          </div>
+
+          <Button
+            type="submit"
+            loading={applyForAgency.isPending}
+            disabled={watch("agreeToTerms") !== true}
+          >
             Submit application
           </Button>
         </form>

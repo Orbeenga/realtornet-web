@@ -277,11 +277,16 @@ export interface paths {
         head?: never;
         /**
          * Approve Agency Application
-         * @description Approve a pending agency and promote the applicant atomically.
+         * @description Approve a pending agency application and promote the applicant to agency_owner.
          *
-         *     The applicant is resolved by agencies.owner_email. If Supabase Auth metadata
-         *     sync fails, the transaction is rolled back so local DB role and external JWT
-         *     claims cannot drift.
+         *     Writes the decision to agency_applications (status='approved', decided_at,
+         *     decided_by, decision_reason) and the standing update to agencies (status=
+         *     'approved'), with is_verified left to the separate verification writer.
+         *
+         *     The applicant is resolved from agency_applications.applicant_user_id.
+         *     For adopted legacy rows (applicant_user_id NULL), falls back to the
+         *     owner_email lookup. If Supabase Auth metadata sync fails, the transaction
+         *     is rolled back so local DB role and external JWT claims cannot drift.
          */
         patch: operations["approve_agency_application_api_v1_admin_agencies__agency_id__approve__patch"];
         trace?: never;
@@ -976,8 +981,7 @@ export interface paths {
          * Read Agencies
          * @description Retrieve agencies.
          *
-         *     Public endpoint - returns only non-deleted agencies.
-         *     Used for browsing agencies or populating agency selection.
+         *     Public endpoint - defaults to approved agencies only (public directory).
          *     CRUD layer enforces deleted_at IS NULL filtering.
          */
         get: operations["read_agencies_api_v1_agencies__get"];
@@ -1009,10 +1013,11 @@ export interface paths {
         put?: never;
         /**
          * Apply For Agency
-         * @description Public agency application.
+         * @description Public agency application. Requires login.
          *
-         *     Applications start pending. Admin approval later promotes the owner account
-         *     attached to owner_email.
+         *     Applications start pending. Admin approval later promotes the applicant
+         *     to agency_owner. A new agency_applications row is written per submission;
+         *     rejected rows are terminal and never block resubmission.
          */
         post: operations["apply_for_agency_api_v1_agencies_apply__post"];
         delete?: never;
@@ -1050,7 +1055,7 @@ export interface paths {
          * @description Get agency by ID.
          *
          *     Public endpoint - anyone can view agency details.
-         *     Returns 404 if agency not found or soft-deleted.
+         *     Returns 404 if agency not found, soft-deleted, or not approved.
          */
         get: operations["read_agency_api_v1_agencies__agency_id__get"];
         /**
@@ -1078,6 +1083,53 @@ export interface paths {
          *     Audit: Tracks who deleted via deleted_by (Supabase UUID).
          */
         delete: operations["delete_agency_api_v1_agencies__agency_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/agencies/{agency_id}/verify/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Verify Agency
+         * @description Manually verify an agency (admin only).
+         *
+         *     Sets verification_status='verified', verification_method='manual',
+         *     verified_at, verified_by, and optional verification_expires_at.
+         *     Writes an append-only agency_events row.
+         */
+        post: operations["verify_agency_api_v1_agencies__agency_id__verify__post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/agencies/{agency_id}/request-verification/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Request Verification
+         * @description Agency owner requests verification (moves to needs_review / admin queue).
+         *
+         *     Sets verification_status='needs_review'. Writes an append-only
+         *     agency_events row. Does not grant verification — admin must act.
+         */
+        post: operations["request_verification_api_v1_agencies__agency_id__request_verification__post"];
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -5601,6 +5653,16 @@ export interface components {
             status_reason?: string | null;
             /** Agency Id */
             agency_id: number;
+            /** Verification Status */
+            verification_status?: string | null;
+            /** Verification Method */
+            verification_method?: string | null;
+            /** Verified At */
+            verified_at?: string | null;
+            /** Verified By */
+            verified_by?: number | null;
+            /** Verification Expires At */
+            verification_expires_at?: string | null;
             /**
              * Created At
              * Format: date-time
@@ -9552,6 +9614,7 @@ export interface operations {
         parameters: {
             query?: {
                 is_verified?: boolean | null;
+                status?: string | null;
                 /** @description Records to skip */
                 skip?: number;
                 /** @description Page size (max 100) */
@@ -9749,6 +9812,70 @@ export interface operations {
         };
     };
     delete_agency_api_v1_agencies__agency_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                agency_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgencyResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    verify_agency_api_v1_agencies__agency_id__verify__post: {
+        parameters: {
+            query?: {
+                expires_at?: string | null;
+            };
+            header?: never;
+            path: {
+                agency_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgencyResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    request_verification_api_v1_agencies__agency_id__request_verification__post: {
         parameters: {
             query?: never;
             header?: never;

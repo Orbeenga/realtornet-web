@@ -33,6 +33,8 @@ export {
   useRejectAgencyApplication,
   useRevokeAgencyApproval,
   useSuspendAgency,
+  useVerifyAgency,
+  useRequestVerification,
 } from "./useAgencyApplications";
 export {
   useAgencyJoinRequests,

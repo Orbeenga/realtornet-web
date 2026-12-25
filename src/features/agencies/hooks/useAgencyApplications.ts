@@ -112,3 +112,39 @@ export function useSuspendAgency() {
     },
   });
 }
+
+/** Agency owner requests verification for their own agency. */
+export function useRequestVerification() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: (agencyId: number) =>
+      apiClient<Agency>(`/api/v1/agencies/${agencyId}/request-verification/`, {
+        method: "POST",
+      }),
+    onSuccess: async (_, agencyId) => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["agency", agencyId] }),
+        queryClient.invalidateQueries({ queryKey: ["agencies"] }),
+      ]);
+    },
+  });
+}
+
+/** Admin manually verifies an agency. */
+export function useVerifyAgency() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: (agencyId: number) =>
+      apiClient<Agency>(`/api/v1/agencies/${agencyId}/verify/`, {
+        method: "POST",
+      }),
+    onSuccess: async (_, agencyId) => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["agency", agencyId] }),
+        queryClient.invalidateQueries({ queryKey: ["agencies"] }),
+      ]);
+    },
+  });
+}

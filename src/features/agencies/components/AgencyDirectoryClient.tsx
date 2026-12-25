@@ -25,7 +25,11 @@ function AgencyDirectoryCard({ agency }: { agency: Agency }) {
               <h2 className="line-clamp-1 text-base font-semibold text-gray-900 dark:text-white">
                 {agency.name}
               </h2>
-              {isVerifiedAgency(agency) ? <Badge variant="success">Verified</Badge> : null}
+              {isVerifiedAgency(agency) ? (
+                <Badge variant="success">Verified</Badge>
+              ) : (
+                <Badge variant="warning">Unverified</Badge>
+              )}
             </div>
             {agency.address ? (
               <p className="mt-1 line-clamp-1 text-sm text-gray-500 dark:text-gray-400">
