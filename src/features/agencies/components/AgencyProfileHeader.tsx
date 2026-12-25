@@ -15,7 +15,11 @@ import {
   useMyAgencyJoinRequests,
   useMyAgencyMemberships,
 } from "@/features/agencies/hooks";
-import { isVerifiedAgency } from "@/features/agencies/lib/verification";
+import {
+  isVerifiedAgency,
+  isAgencyOperative,
+  agencyInoperativeReason,
+} from "@/features/agencies/lib/verification";
 import { getStoredJwtRole } from "@/lib/jwt";
 import { ApiError } from "@/lib/api/client";
 import { emptyGate1Context } from "@/lib/gate-registry";
@@ -66,6 +70,8 @@ export function AgencyProfileHeader({ agency }: AgencyProfileHeaderProps) {
   const hasPendingReview =
     Boolean(matchingMembership?.pending_review_request_id) || submittedReviewRequest;
   const isReturningApplicant = isReturningMembershipAction(latestHistory?.action);
+  const operative = isAgencyOperative(agency);
+  const inoperativeReason = agencyInoperativeReason(agency);
   const shouldResolveAuthenticatedCta =
     Boolean(user) &&
     (requestsQuery.isLoading || membershipsQuery.isLoading || historyQuery.isLoading);
@@ -141,12 +147,27 @@ export function AgencyProfileHeader({ agency }: AgencyProfileHeaderProps) {
 
     if (!user) {
       return (
-        <Link
-          href={`/agencies/${agency.agency_id}/join`}
-          className="inline-flex items-center justify-center rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary/80"
-        >
-          Apply to Join
-        </Link>
+        <div className="w-full max-w-sm space-y-2">
+          {operative ? (
+            <Link
+              href={`/agencies/${agency.agency_id}/join`}
+              className="inline-flex items-center justify-center rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary/80"
+            >
+              Apply to Join
+            </Link>
+          ) : (
+            <Button
+              type="button"
+              disabled
+              className="inline-flex items-center justify-center rounded-lg bg-gray-300 px-4 py-2 text-sm font-semibold text-gray-600 cursor-not-allowed"
+            >
+              Apply to Join
+            </Button>
+          )}
+          {!operative && (
+            <PairAmbientText text={inoperativeReason ?? undefined} tone="danger" size="sm" />
+          )}
+        </div>
       );
     }
 
@@ -212,11 +233,15 @@ export function AgencyProfileHeader({ agency }: AgencyProfileHeaderProps) {
           <Button
             type="button"
             size="sm"
+            disabled={!operative}
             loading={createReviewRequest.isPending}
             onClick={() => reviewGate.attempt(agency.agency_id)}
           >
             Request to Rejoin
           </Button>
+          {!operative && (
+            <PairAmbientText text={inoperativeReason ?? undefined} tone="danger" size="sm" />
+          )}
         </div>
       );
     }
@@ -243,7 +268,11 @@ export function AgencyProfileHeader({ agency }: AgencyProfileHeaderProps) {
                 <h1 className="text-3xl font-bold tracking-tight text-gray-900 dark:text-white">
                   {agency.name}
                 </h1>
-                {isVerifiedAgency(agency) ? <Badge variant="success">Verified</Badge> : null}
+                {isVerifiedAgency(agency) ? (
+                  <Badge variant="success">Verified</Badge>
+                ) : (
+                  <Badge variant="warning">Unverified</Badge>
+                )}
               </div>
               {cta}
             </div>

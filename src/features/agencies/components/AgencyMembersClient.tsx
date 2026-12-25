@@ -29,10 +29,12 @@ import {
 import { useAuth } from "@/features/auth/AuthContext";
 import { parseDeepLinkTabs } from "@/features/auth/navigation";
 import { useAgentRoleGate } from "@/hooks/useAgentRoleGate";
+import { isAgencyOperative, agencyInoperativeReason } from "@/features/agencies/lib/verification";
 import { notify } from "@/lib/toast";
 import { ApiError } from "@/lib/api/client";
 import { isDormant } from "@/lib/dormancy";
 import {
+  useAgencyProfile,
   useAgencyAgents,
   useAgencyInvitations,
   useAgencyJoinRequests,
@@ -548,10 +550,15 @@ export function AgencyMembersClient() {
   });
 
   const agencyId = user?.agency_id;
+  const agencyProfileQuery = useAgencyProfile(agencyId ?? "");
   const agentsQuery = useAgencyAgents(agencyId ?? "", "all", Boolean(agencyId));
   const joinRequestsQuery = useAgencyJoinRequests(agencyId, Boolean(agencyId));
   const reviewRequestsQuery = useAgencyReviewRequests(agencyId, Boolean(agencyId));
   const invitationsQuery = useAgencyInvitations(agencyId, Boolean(agencyId));
+
+  const agency = agencyProfileQuery.data;
+  const operative = !agency || isAgencyOperative(agency);
+  const inoperativeReason = agency ? agencyInoperativeReason(agency) : null;
 
   const approvedRequests = joinRequestsQuery.data?.filter((r) => r.status === "approved") ?? [];
   const approvedHistoryQueries = useAgencyMembershipHistories(
@@ -1383,6 +1390,17 @@ export function AgencyMembersClient() {
         </h1>
       </div>
 
+      {agency && !operative && (
+        <section className="rounded-xl border border-amber-200 bg-amber-50 p-4 dark:border-amber-900/30 dark:bg-amber-950/20">
+          <p className="text-sm font-semibold text-amber-900 dark:text-amber-100">
+            {agency.name} is not operative
+          </p>
+          <p className="mt-1 text-sm text-amber-800 dark:text-amber-200">
+            {inoperativeReason}. Invitations, join approvals, and reapplications are disabled.
+          </p>
+        </section>
+      )}
+
       <div className="flex flex-wrap gap-2 rounded-xl border border-gray-200 bg-white p-2 dark:border-gray-800 dark:bg-gray-900">
         {AGENCY_OWNER_TABS.map(({ value, label }) => (
           <Button
@@ -1488,6 +1506,7 @@ export function AgencyMembersClient() {
                           <div className="flex flex-wrap gap-2">
                             <Button
                               type="button" size="sm"
+                              disabled={!operative}
                               loading={approveJoinRequest.isPending && approveJoinRequest.variables?.requestId === request.join_request_id}
                               onClick={() => approveGate.attempt(request.join_request_id)}
                             >
@@ -2436,13 +2455,23 @@ export function AgencyMembersClient() {
               <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">
                 Create an invite for an agent by email.
               </p>
+              {!operative && (
+                <PairAmbientText text={inoperativeReason ?? undefined} tone="danger" size="sm" />
+              )}
             </div>
             {/* Invite creation is a click-to-open dialog (same canonical popover
                 pattern as the membership/review decision dialogs, 2ef202c): the
                 email entry lives in the dialog, never inline-preset on the tab. */}
             <Dialog open={inviteDialogOpen} onOpenChange={setInviteDialogOpen}>
               <DialogTrigger
-                render={<Button type="button">Send invite</Button>}
+                render={
+                  <Button
+                    type="button"
+                    disabled={!operative}
+                  >
+                    Send invite
+                  </Button>
+                }
               />
               <DialogContent finalFocus={false}>
                 <DialogHeader>

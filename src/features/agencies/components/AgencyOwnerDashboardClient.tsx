@@ -61,6 +61,7 @@ import {
   useAgencyProfile,
   useUpdateAgencyProfile,
   useTransferOwnership,
+  useRequestVerification,
 } from "@/features/agencies/hooks";
 import {
   useAgencyApproveProperty,
@@ -82,7 +83,11 @@ import {
 import { ConfirmDestructiveDialog } from "@/components/ui/ConfirmDestructiveDialog";
 import { useGatedAction } from "@/hooks/useGatedAction";
 import { emptyGate1Context } from "@/lib/gate-registry";
-import { isVerifiedAgency } from "@/features/agencies/lib/verification";
+import {
+  isVerifiedAgency,
+  isUnverifiedAgency,
+  agencyInoperativeReason,
+} from "@/features/agencies/lib/verification";
 import { AgencyOwnerDashboardSkeleton } from "./AgencyOwnerDashboardSkeleton";
 const CLICKABLE_CARD_CLASS =
   "cursor-pointer transition-colors hover:bg-gray-50 dark:hover:bg-gray-800/50";
@@ -119,6 +124,7 @@ export function AgencyOwnerDashboardClient() {
   const agencyProfileQuery = useAgencyProfile(userAgencyId ?? "");
   const agenciesQuery = useAgencies(shouldLoadAgencyDirectory);
   const transferOwnership = useTransferOwnership();
+  const requestVerification = useRequestVerification();
 
   const agency = useMemo(() => {
     if (typeof userAgencyId === "number") {
@@ -239,6 +245,20 @@ export function AgencyOwnerDashboardClient() {
     }
   };
 
+  const handleRequestVerification = async () => {
+    if (!agencyId) return;
+    try {
+      await requestVerification.mutateAsync(agencyId);
+      notify.success("Verification requested. An admin will review your agency.");
+    } catch (error) {
+      const message =
+        error instanceof ApiError && typeof error.detail === "string"
+          ? error.detail
+          : "Could not request verification. Please try again.";
+      notify.error(message);
+    }
+  };
+
   const activeAgents = useMemo(() => {
     return (agencyAgentsQuery.data ?? []).filter(
       (agent) => agent.membership_status === "active" && !agent.is_agency_owner,
@@ -338,7 +358,11 @@ export function AgencyOwnerDashboardClient() {
                 {agency.name}
               </span>
               <Badge>{agency.status}</Badge>
-              {isVerifiedAgency(agency) ? <Badge>Verified</Badge> : null}
+              {isVerifiedAgency(agency) ? (
+                <Badge variant="success">Verified</Badge>
+              ) : (
+                <Badge variant="warning">Unverified</Badge>
+              )}
             </div>
             {agency.description ? (
               <p className="max-w-2xl text-sm leading-6 text-gray-500 dark:text-gray-400">
@@ -383,6 +407,33 @@ export function AgencyOwnerDashboardClient() {
           </div>
         </div>
       </section>
+
+      {isUnverifiedAgency(agency) && (
+        <section className="rounded-xl border border-amber-200 bg-amber-50 p-6 dark:border-amber-900/30 dark:bg-amber-950/20">
+          <div className="flex items-start gap-3">
+            <AlertCircle className="h-6 w-6 text-amber-600 dark:text-amber-400 shrink-0" />
+            <div className="space-y-1">
+              <p className="text-sm font-semibold text-amber-900 dark:text-amber-100">
+                {agency.name} is not yet verified
+              </p>
+              <p className="text-sm text-amber-800 dark:text-amber-200">
+                Verified agencies can send invitations and accept join requests.{" "}
+                {agencyInoperativeReason(agency)}
+              </p>
+            </div>
+          </div>
+          <div className="mt-4 flex items-center gap-2">
+            <Button
+              type="button"
+              variant="primary"
+              loading={requestVerification.isPending}
+              onClick={handleRequestVerification}
+            >
+              Request verification
+            </Button>
+          </div>
+        </section>
+      )}
 
       <section>
         <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
