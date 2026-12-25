@@ -1627,6 +1627,12 @@ export function MyJoinRequestsClient() {
                             }),
                               viewerIsApplicant: true,
                               agencyName: membership.agency_name,
+                              membershipPath: resolveMembershipPath(
+                                historyQuery.data ?? [],
+                                { agency_id: membership.agency_id, user_id: user?.user_id ?? null },
+                                requests,
+                                invitations.filter((invitation) => invitation.agency_id === membership.agency_id),
+                              ),
                               downstream: getPairStandingDownstreamEvents(historyQuery.data ?? [], {
                                 agency_id: membership.agency_id,
                                 user_id: user?.user_id ?? null,
@@ -1707,6 +1713,12 @@ export function MyJoinRequestsClient() {
                             }),
                               viewerIsApplicant: true,
                               agencyName: membership.agency_name,
+                              membershipPath: resolveMembershipPath(
+                                historyQuery.data ?? [],
+                                { agency_id: membership.agency_id, user_id: user?.user_id ?? null },
+                                requests,
+                                invitations.filter((invitation) => invitation.agency_id === membership.agency_id),
+                              ),
                               downstream: getPairStandingDownstreamEvents(historyQuery.data ?? [], {
                                 agency_id: membership.agency_id,
                                 user_id: user?.user_id ?? null,
@@ -1793,6 +1805,12 @@ export function MyJoinRequestsClient() {
                             }),
                               viewerIsApplicant: true,
                               agencyName: membership.agency_name,
+                              membershipPath: resolveMembershipPath(
+                                historyQuery.data ?? [],
+                                { agency_id: membership.agency_id, user_id: user?.user_id ?? null },
+                                requests,
+                                invitations.filter((invitation) => invitation.agency_id === membership.agency_id),
+                              ),
                               downstream: getPairStandingDownstreamEvents(historyQuery.data ?? [], {
                                 agency_id: membership.agency_id,
                                 user_id: user?.user_id ?? null,

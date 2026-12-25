@@ -156,6 +156,11 @@ export function resolveMembershipStandingAmbient(input: {
   agencyName?: string | null;
   seekerName?: string | null;
   downstream?: MembershipTimelineEntry[];
+  /* Membership path (resolver-resolved, never hardcoded): membership
+     cards pass the resolveMembershipPath verdict for the pair so active
+     standing (including a reinstated member on a historical Revoked
+     card) names its channel; non-active standings ignore it. */
+  membershipPath?: MembershipPath | null;
   pendingReview?: { origin: MembershipReviewOrigin } | null;
   declinedReview?: DeclinedMembershipReview | null;
   anchors?: DownstreamResolutionAnchors;
@@ -170,6 +175,7 @@ export function resolveMembershipStandingAmbient(input: {
     viewerIsApplicant: input.viewerIsApplicant,
     agencyName: input.agencyName,
     seekerName: input.seekerName,
+    membershipPath: input.membershipPath ?? null,
     pendingReview: input.pendingReview ?? null,
     declinedReview: input.declinedReview ?? null,
   });

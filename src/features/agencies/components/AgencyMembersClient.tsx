@@ -3160,6 +3160,12 @@ export function AgencyMembersClient() {
                           }),
                           viewerIsApplicant: false,
                           seekerName: agent.display_name || agent.company_name || "Listing agent",
+                          membershipPath: resolveMembershipPath(
+                            suspendedHistoryQueries[index]?.data ?? [],
+                            { agency_id: agent.agency_id, user_id: agent.user_id },
+                            joinRequests,
+                            invitations,
+                          ),
                           downstream: getPairStandingDownstreamEvents(suspendedHistoryQueries[index]?.data ?? [], {
                             agency_id: agent.agency_id,
                             user_id: agent.user_id,
@@ -3259,6 +3265,12 @@ export function AgencyMembersClient() {
                           }),
                           viewerIsApplicant: false,
                           seekerName: agent.display_name || agent.company_name || "Listing agent",
+                          membershipPath: resolveMembershipPath(
+                            leftHistoryQueries[index]?.data ?? [],
+                            { agency_id: agent.agency_id, user_id: agent.user_id },
+                            joinRequests,
+                            invitations,
+                          ),
                           downstream: getPairStandingDownstreamEvents(leftHistoryQueries[index]?.data ?? [], {
                             agency_id: agent.agency_id,
                             user_id: agent.user_id,
@@ -3345,6 +3357,12 @@ export function AgencyMembersClient() {
                     }),
                     viewerIsApplicant: false,
                     seekerName: agent.display_name || agent.company_name || "Listing agent",
+                    membershipPath: resolveMembershipPath(
+                      revokedHistoryQueries[index]?.data ?? [],
+                      { agency_id: agent.agency_id, user_id: agent.user_id },
+                      joinRequests,
+                      invitations,
+                    ),
                     downstream: getPairStandingDownstreamEvents(revokedHistoryQueries[index]?.data ?? [], {
                       agency_id: agent.agency_id,
                       user_id: agent.user_id,

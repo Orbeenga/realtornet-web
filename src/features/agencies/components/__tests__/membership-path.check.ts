@@ -13,7 +13,7 @@ import {
   type LiveStanding,
   type MembershipPath,
 } from "@/lib/request-qualifier-vocabulary";
-import { resolveMembershipPath, type ApprovalOriginRow, type InvitationAcceptRow } from "../membershipHistory";
+import { resolveMembershipPath, resolveMembershipStandingAmbient, type ApprovalOriginRow, type InvitationAcceptRow } from "../membershipHistory";
 import type { MembershipTimelineEntry } from "@/types";
 
 let failures = 0;
@@ -297,6 +297,28 @@ assert(
       "This application was resolved in Approved. Saater Apine is now a member through approved reapplication.",
   "composed active member sentence names the resolved path then the approved-reapplication standing",
 );
+// 2d. Membership-standing funnel forwards the resolved path on active
+//     standings and ignores it on non-active standings.
+assert(
+  resolveMembershipStandingAmbient({
+    standing: ACTIVE,
+    viewerIsApplicant: false,
+    seekerName: "Saater Apine",
+    membershipPath: "reinstated",
+    downstream: [
+      auditEntry({ id: 320, action: "revoked", timestamp: "2026-09-08T10:00:00Z" }),
+      auditEntry({ id: 321, action: "reinstated", timestamp: "2026-09-09T10:00:00Z" }),
+    ],
+  })?.text ===
+    "Membership reinstated and active. Saater Apine is now a member through reinstatement." &&
+    resolveMembershipStandingAmbient({
+      standing: REVOKED,
+      viewerIsApplicant: true,
+      agencyName: "Beta",
+      membershipPath: "reinstated",
+    })?.text === "Your membership with Beta is currently revoked. You can request a review from the Revoked tab.",
+  "resolveMembershipStandingAmbient forwards membershipPath on active rows only",
+);
 
 // 3. Wiring: both invitation cards on both sides resolve through the
 //    shared function, and no component passes a hardcoded literal.
@@ -352,6 +374,40 @@ assert(
   !seekerSource.includes('membershipPath: "') && !agencySource.includes('membershipPath: "'),
   "no card passes a hardcoded membership literal",
 );
+
+// 3a. Membership tabs: every membership-standing header ambient call site
+//     on both sides resolves membershipPath through the shared function
+//     (Suspended/Left/Revoked; Revoked keeps reinstated active cards).
+const seekerMembershipBranches: Array<[string, string, string]> = [
+  ["membership suspended", 'membershipSubTab === "suspended"', 'membershipSubTab === "left"'],
+  ["membership left", 'membershipSubTab === "left"', 'membershipSubTab === "revoked"'],
+  ["membership revoked", 'membershipSubTab === "revoked"', 'membershipSubTab === "blocked"'],
+];
+for (const [label, start, end] of seekerMembershipBranches) {
+  const startAt = seekerSource.indexOf(start);
+  const endAt = seekerSource.indexOf(end, startAt + start.length);
+  const branch = startAt !== -1 && endAt > startAt ? seekerSource.slice(startAt, endAt) : "";
+  assert(
+    branch.includes("resolveMembershipStandingAmbient") &&
+      branch.includes("membershipPath: resolveMembershipPath("),
+    `seeker ${label} card resolves membershipPath through the shared function`,
+  );
+}
+const agencyMembershipBranches: Array<[string, string, string]> = [
+  ["membership suspended", 'activeTab === "suspended"', 'activeTab === "leftCancelled"'],
+  ["membership left", 'activeTab === "leftCancelled"', 'activeTab === "revoked"'],
+  ["membership revoked", 'activeTab === "revoked"', 'activeTab === "blocked"'],
+];
+for (const [label, start, end] of agencyMembershipBranches) {
+  const startAt = agencySource.indexOf(start);
+  const endAt = agencySource.indexOf(end, startAt + start.length);
+  const branch = startAt !== -1 && endAt > startAt ? agencySource.slice(startAt, endAt) : "";
+  assert(
+    branch.includes("resolveMembershipStandingAmbient") &&
+      branch.includes("membershipPath: resolveMembershipPath("),
+    `agency ${label} card resolves membershipPath through the shared function`,
+  );
+}
 
 // 3b. Fix C coverage: every non-pending pair-card ambient call site on
 //     both sides resolves membershipPath through the shared function

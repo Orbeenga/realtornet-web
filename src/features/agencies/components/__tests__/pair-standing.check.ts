@@ -275,8 +275,20 @@ assert(
   resolveMembershipStandingAmbient({ standing: ACTIVE, viewerIsApplicant: true, agencyName: "Beta" })?.text ===
     "You are now a member of Beta." &&
     resolveMembershipStandingAmbient({ standing: ACTIVE, viewerIsApplicant: false, seekerName: "Zed" })?.text ===
-      "Zed is now a member.",
-  "active membership rows read the member sentence",
+      "Zed is now a member." &&
+    resolveMembershipStandingAmbient({
+      standing: ACTIVE,
+      viewerIsApplicant: true,
+      agencyName: "Beta",
+      membershipPath: "reinstated",
+    })?.text === "You are now a member of Beta through reinstatement." &&
+    resolveMembershipStandingAmbient({
+      standing: { kind: "known", standing: "revoked" },
+      viewerIsApplicant: true,
+      agencyName: "Beta",
+      membershipPath: "reinstated",
+    })?.text === "Your membership with Beta is currently revoked. You can request a review from the Revoked tab.",
+  "active membership rows read the member sentence (with resolved path when supplied)",
 );
 assert(
   resolveMembershipStandingAmbient({ standing: { kind: "known", standing: "suspended" }, viewerIsApplicant: true, agencyName: "Beta" })?.text ===

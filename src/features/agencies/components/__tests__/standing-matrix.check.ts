@@ -494,6 +494,46 @@ assert(
   "active-pair funnel keeps scan first and forwards membershipPath to standing",
 );
 assert(
+  resolveMembershipStandingAmbient({
+    standing: ACTIVE,
+    downstream: [
+      {
+        source_type: "audit_event",
+        action: "revoked",
+        timestamp: "2026-09-06T10:00:00Z",
+        agency_id: 42,
+        user_id: 7,
+      } as unknown as MembershipTimelineEntry,
+      {
+        source_type: "audit_event",
+        action: "reinstated",
+        timestamp: "2026-09-07T10:00:00Z",
+        agency_id: 42,
+        user_id: 7,
+      } as unknown as MembershipTimelineEntry,
+    ],
+    viewerIsApplicant: true,
+    agencyName: "Beta",
+    membershipPath: "reinstated",
+  })?.text === "Membership reinstated and active. You are now a member of Beta through reinstatement." &&
+    resolveMembershipStandingAmbient({
+      standing: ACTIVE,
+      downstream: [
+        {
+          source_type: "audit_event",
+          action: "reinstated",
+          timestamp: "2026-09-07T10:00:00Z",
+          agency_id: 42,
+          user_id: 7,
+        } as unknown as MembershipTimelineEntry,
+      ],
+      viewerIsApplicant: false,
+      seekerName: "Saater Apine",
+      membershipPath: "reinstated",
+    })?.text === "Membership reinstated and active. Saater Apine is now a member through reinstatement.",
+  "membership-standing funnel keeps scan first and forwards membershipPath to standing",
+);
+assert(
   composeRecordAmbient({
     scanned: { text: "This application was resolved in Approved.", tone: "neutral" },
     standing: REVOKED,
