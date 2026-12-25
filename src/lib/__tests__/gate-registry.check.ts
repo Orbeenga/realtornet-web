@@ -216,6 +216,7 @@ const UNGATED_ALLOWLIST: Record<string, string> = {
   useRevokeProperty: "[operator] inline-reason decision; audited, reversible",
   useRestoreProperty: "[operator] operator restore; audited, reversible",
   useVerifyProperty: "[operator] operator moderation flag; audited, reversible",
+  useVerifyAgency: "[operator] admin manual verification writer; audited, reversible via revoke",
   useRejectPermanent: "[operator] dedicated permanent-reject dialog verified; audited",
   // Own-confirm tier (verified bespoke confirms, all call sites audited).
   useInviteAgencyAgent: "[own-confirm] invite form with verdict Gate-1 plus native confirm",
@@ -490,7 +491,7 @@ assert(
 /* ------------------------------------------------------------------ */
 
 const specs = Object.values(GATE_REGISTRY);
-assert(specs.length === 34, `registry holds 34 actions (found ${specs.length})`);
+assert(specs.length === 35, `registry holds 35 actions (found ${specs.length})`);
 
 const stepIds = (spec: (typeof specs)[number]) => spec.steps.map((s) => s.id).join(",");
 const SEVERE = new Set(["block_membership", "revoke_membership", "suspend_membership"]);
@@ -742,6 +743,14 @@ assert(
       "POST /api/v1/agencies/{agencyId}/agents/{membershipId}/nudge/",
   "copy: member nudge body+primary verbatim (grey final — a bell ping, not destructive)",
 );
+assert(
+  stepBody(GATE_REGISTRY.request_verification) ===
+    "{agency} will be submitted for verification review." &&
+    GATE_REGISTRY.request_verification.confirmLabel === "Request verification" &&
+    GATE_REGISTRY.request_verification.endpoint ===
+      "POST /api/v1/agencies/{agencyId}/request-verification/",
+  "copy: request verification body+primary verbatim",
+);
 // Nudge surface: the button renders on dormant roster rows with budget
 // (hidden at terminal), the Inactive tab lists the dormant union
 // ever-nudged transcript with per-row nudge counts, and the bell
@@ -913,12 +922,13 @@ for (const action of [
   "saved_search_delete",
   "member_nudge",
   "agency_application",
+  "request_verification",
 ] as GateActionKind[]) {
   assert(migrated.includes(action), `migrated: ${action}`);
 }
 assert(
-  migrated.length === 34,
-  `exactly 34 migrated actions (found ${migrated.length}) — flip flags only at their migration step`,
+  migrated.length === 35,
+  `exactly 35 migrated actions (found ${migrated.length}) — flip flags only at their migration step`,
 );
 for (const spec of specs) {
   if (spec.profile === "C" && spec.dialog && spec.migrated) {
@@ -958,6 +968,37 @@ assert(GATE_REGISTRY.apply.dialog === false, "apply: form owns UI, no dialog");
       !agencySource.includes("handleUnblockMembership") &&
       !agencySource.includes("membershipReasons"),
     "unblock bespoke dialog, handler, and reason state deleted",
+  );
+}
+/* Verification-request migration (verification gate, was direct-fire):
+   Profile A confirm-only, owner dashboard button runs through the gate. */
+{
+  const spec = GATE_REGISTRY.request_verification;
+  assert(
+    spec.profile === "A" &&
+      spec.dialog === true &&
+      spec.destructive !== true &&
+      spec.hooks.includes("useRequestVerification") &&
+      spec.steps.length === 1 &&
+      spec.steps[0]?.id === "confirm" &&
+      spec.steps[0]?.fields.length === 0 &&
+      spec.steps[0]?.bodyTemplate === "{agency} will be submitted for verification review.",
+    "request_verification: Profile A confirm-only shape",
+  );
+  const dashboardSource = readFileSync(
+    join(process.cwd(), "src", "features", "agencies", "components", "AgencyOwnerDashboardClient.tsx"),
+    "utf8",
+  );
+  assert(
+    dashboardSource.includes('useGatedAction<number>("request_verification"') &&
+      dashboardSource.includes("requestVerificationGate.attempt(agency.agency_id)") &&
+      dashboardSource.includes("{...requestVerificationGate.dialogProps}"),
+    "request verification button fires through the registry gate and shared dialog",
+  );
+  assert(
+    !dashboardSource.includes("handleRequestVerification") &&
+      !dashboardSource.includes("requestVerification.mutateAsync(agencyId)"),
+    "verification request bespoke handler deleted",
   );
 }
 

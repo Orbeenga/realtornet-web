@@ -339,11 +339,7 @@ export function AgencyApplyForm() {
                 before appearing publicly.
               </span>
             </label>
-            {errors.agreeToTerms?.message && (
-              <p className="text-sm text-red-600 dark:text-red-400">
-                {errors.agreeToTerms.message}
-              </p>
-            )}
+            <FormError error={errors.agreeToTerms?.message} />
           </div>
 
           <Button

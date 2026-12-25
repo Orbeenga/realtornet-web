@@ -51,6 +51,8 @@ import {
   OWNERSHIP_TRANSFER_FAILED_TOAST,
   OWNERSHIP_TRANSFERRED_TOAST,
   REJECT_LISTING_FAILED_TOAST,
+  VERIFICATION_REQUESTED_TOAST,
+  VERIFICATION_REQUEST_FAILED_TOAST,
   resolveReasonRequiredToast,
 } from "@/lib/toast-vocabulary";
 import { ApiError } from "@/lib/api/client";
@@ -213,6 +215,14 @@ export function AgencyOwnerDashboardClient() {
     errorFallback: LISTING_RECALL_FAILED_TOAST,
   });
 
+  const requestVerificationGate = useGatedAction<number>("request_verification", {
+    buildContext: () => emptyGate1Context(user?.user_id ?? null),
+    invoke: (targetAgencyId) => requestVerification.mutateAsync(targetAgencyId),
+    title: "Request verification",
+    successToast: VERIFICATION_REQUESTED_TOAST,
+    errorFallback: VERIFICATION_REQUEST_FAILED_TOAST,
+  });
+
   const handleRecallListing = (propertyId: number) => {
     recallListingGate.attempt(propertyId);
   };
@@ -241,20 +251,6 @@ export function AgencyOwnerDashboardClient() {
         error instanceof ApiError && typeof error.detail === "string"
           ? error.detail
           : OWNERSHIP_TRANSFER_FAILED_TOAST;
-      notify.error(message);
-    }
-  };
-
-  const handleRequestVerification = async () => {
-    if (!agencyId) return;
-    try {
-      await requestVerification.mutateAsync(agencyId);
-      notify.success("Verification requested. An admin will review your agency.");
-    } catch (error) {
-      const message =
-        error instanceof ApiError && typeof error.detail === "string"
-          ? error.detail
-          : "Could not request verification. Please try again.";
       notify.error(message);
     }
   };
@@ -427,7 +423,7 @@ export function AgencyOwnerDashboardClient() {
               type="button"
               variant="primary"
               loading={requestVerification.isPending}
-              onClick={handleRequestVerification}
+              onClick={() => requestVerificationGate.attempt(agency.agency_id)}
             >
               Request verification
             </Button>
@@ -995,6 +991,10 @@ export function AgencyOwnerDashboardClient() {
                     ?.title ?? "this listing",
               }
         }
+      />
+      <ConfirmDestructiveDialog
+        {...requestVerificationGate.dialogProps}
+        tokens={{ agency: agency.name }}
       />
     </div>
   );
