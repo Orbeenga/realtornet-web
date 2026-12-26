@@ -262,6 +262,49 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/agencies/verification-queue/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Agency Verification Queue
+         * @description List agencies awaiting verification review (verification_status=needs_review).
+         */
+        get: operations["list_agency_verification_queue_api_v1_admin_agencies_verification_queue__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/agencies/{agency_id}/verification/action-needed/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Mark Agency Verification Action Needed
+         * @description Mark a needs_review agency action_needed with reason/actor/event.
+         *
+         *     No auto-reject and no silent clearing: the admin must supply a reason and
+         *     the transition is recorded in the append-only agency_events ledger.
+         */
+        patch: operations["mark_agency_verification_action_needed_api_v1_admin_agencies__agency_id__verification_action_needed__patch"];
+        trace?: never;
+    };
     "/api/v1/admin/agencies/{agency_id}/approve/": {
         parameters: {
             query?: never;
@@ -1125,8 +1168,11 @@ export interface paths {
          * Request Verification
          * @description Agency owner requests verification (moves to needs_review / admin queue).
          *
-         *     Sets verification_status='needs_review'. Writes an append-only
-         *     agency_events row. Does not grant verification — admin must act.
+         *     Accepted only from unverified or action_needed, transitioning to
+         *     needs_review and writing exactly one verification_requested event plus
+         *     admin notifications. A repeat request while needs_review is an honest
+         *     no-op (200, no event/state change). Any other status is refused without
+         *     mutation: verification is never downgraded and only verify_agency grants.
          */
         post: operations["request_verification_api_v1_agencies__agency_id__request_verification__post"];
         delete?: never;
@@ -5077,6 +5123,45 @@ export interface components {
              */
             created_at: string;
         };
+        /**
+         * AdminAgencyVerificationQueueItem
+         * @description One agency awaiting verification review (verification_status='needs_review').
+         */
+        AdminAgencyVerificationQueueItem: {
+            /** Agency Id */
+            agency_id: number;
+            /** Agency Name */
+            agency_name: string;
+            status: components["schemas"]["AgencyStatus"];
+            /** Verification Status */
+            verification_status: string;
+            /** Verification Method */
+            verification_method?: string | null;
+            /** Verified At */
+            verified_at?: string | null;
+            /** Verification Expires At */
+            verification_expires_at?: string | null;
+            /** Owner Email */
+            owner_email?: string | null;
+            /** Owner Name */
+            owner_name?: string | null;
+            /** Owner User Id */
+            owner_user_id?: number | null;
+            /** Applicant User Id */
+            applicant_user_id?: number | null;
+            /** Application Id */
+            application_id?: number | null;
+            /** Application Status */
+            application_status?: string | null;
+            /** Application Submitted At */
+            application_submitted_at?: string | null;
+            /** Requested At */
+            requested_at?: string | null;
+            /** Requested By User Id */
+            requested_by_user_id?: number | null;
+            /** Request Event Id */
+            request_event_id?: number | null;
+        };
         /** AgencyAgentMembershipActionRequest */
         AgencyAgentMembershipActionRequest: {
             /** Reason */
@@ -5136,6 +5221,8 @@ export interface components {
              * @default false
              */
             is_verified: boolean;
+            /** Verification Status */
+            verification_status?: string | null;
             /** Status Reason */
             status_reason?: string | null;
             /** Status Decided At */
@@ -5481,6 +5568,8 @@ export interface components {
              * @default false
              */
             is_verified: boolean;
+            /** Verification Status */
+            verification_status?: string | null;
             status: components["schemas"]["AgencyJoinRequestStatus"];
             /** Cover Note */
             cover_note?: string | null;
@@ -6966,6 +7055,8 @@ export interface components {
              * @default false
              */
             is_verified: boolean;
+            /** Verification Status */
+            verification_status?: string | null;
             status: components["schemas"]["AgencyJoinRequestStatus"];
             membership_status?: components["schemas"]["AgencyAgentMembershipStatus"] | null;
             /** Cover Note */
@@ -7020,6 +7111,8 @@ export interface components {
              * @default false
              */
             is_verified: boolean;
+            /** Verification Status */
+            verification_status?: string | null;
             status: components["schemas"]["AgencyAgentMembershipStatus"];
             /** Status Reason */
             status_reason?: string | null;
@@ -8473,6 +8566,75 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AgencyResponse"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_agency_verification_queue_api_v1_admin_agencies_verification_queue__get: {
+        parameters: {
+            query?: {
+                /** @description Records to skip */
+                skip?: number;
+                /** @description Page size (max 100) */
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminAgencyVerificationQueueItem"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    mark_agency_verification_action_needed_api_v1_admin_agencies__agency_id__verification_action_needed__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                agency_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AgencyDecisionRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgencyResponse"];
                 };
             };
             /** @description Validation Error */

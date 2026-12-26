@@ -52,7 +52,6 @@ import {
   normalizeInviteeEmail,
   pairHasUnresolvedMembershipAppeal,
   resolveAcceptedInvitationTimeline,
-  resolveAgencyIsVerified,
   resolveCardTerminalAnchor,
   resolveDownstreamResolution,
   resolveInvitationColumnTimeline,
@@ -659,30 +658,6 @@ const withdrawnCardLine = membersClientSource
 assert(
   withdrawnCardLine != null && withdrawnCardLine.includes("href={resolvePersonProfileHref(member?.profileId)}"),
   "withdrawn invitation card links the name like its siblings",
-);
-
-// 14. Agency verification lookup (Rule 20): membership match returns its
-//     flag; missing agency or missing membership returns nothing (the
-//     header line stays off).
-const verificationMemberships = [
-  { agency_id: 467, is_verified: true },
-  { agency_id: 468, is_verified: false },
-];
-assert(
-  resolveAgencyIsVerified(verificationMemberships, 467) === true,
-  "member agency returns its verified flag",
-);
-assert(
-  resolveAgencyIsVerified(verificationMemberships, 468) === false,
-  "unverified member agency returns false (renders Unverified)",
-);
-assert(
-  resolveAgencyIsVerified(verificationMemberships, 999) === undefined,
-  "no membership returns nothing",
-);
-assert(
-  resolveAgencyIsVerified(verificationMemberships, null) === undefined,
-  "no agency id returns nothing",
 );
 
 // 15. Column rejected arm: status-gated like the expired arm. Rejected

@@ -1,13 +1,26 @@
 import type { Agency } from "@/types";
 
-/** Agency is publicly verified. Replaces the legacy `is_verified` boolean. */
-export function isVerifiedAgency(agency: Agency) {
-  return agency.verification_status === "verified";
+/** Verification statuses the platform treats as publicly verified. The
+ *  legacy manual path writes `legacy_manual`; admin verification writes
+ *  `verified`. Every verification read goes through this one predicate. */
+export const VERIFIED_AGENCY_STATUSES = ["verified", "legacy_manual"] as const;
+
+export function isVerifiedAgencyStatus(status?: string | null): boolean {
+  return status === "verified" || status === "legacy_manual";
 }
 
-/** Agency is unverified — verification_status is anything other than "verified". */
-export function isUnverifiedAgency(agency: Agency) {
-  return agency.verification_status !== "verified";
+/** Agency is publicly verified (canonical `verification_status` only). */
+export function isVerifiedAgency(
+  agency: Pick<Agency, "verification_status"> | null | undefined,
+): boolean {
+  return Boolean(agency && isVerifiedAgencyStatus(agency.verification_status));
+}
+
+/** Agency is unverified - verification_status is anything other than verified. */
+export function isUnverifiedAgency(
+  agency: Pick<Agency, "verification_status"> | null | undefined,
+): boolean {
+  return !isVerifiedAgency(agency);
 }
 
 /**
@@ -17,12 +30,7 @@ export function isUnverifiedAgency(agency: Agency) {
  */
 export function isAgencyOperative(agency: Agency): boolean {
   if (agency.status !== "approved") return false;
-  if (
-    agency.verification_status !== "verified" &&
-    agency.verification_status !== "legacy_manual"
-  ) {
-    return false;
-  }
+  if (!isVerifiedAgency(agency)) return false;
   if (agency.verification_expires_at != null) {
     return new Date(agency.verification_expires_at) > new Date();
   }
@@ -34,10 +42,7 @@ export function agencyInoperativeReason(agency: Agency): string | null {
   if (agency.status !== "approved") {
     return `${agency.name} is not yet approved.`;
   }
-  if (
-    agency.verification_status !== "verified" &&
-    agency.verification_status !== "legacy_manual"
-  ) {
+  if (!isVerifiedAgency(agency)) {
     return `${agency.name} is not verified.`;
   }
   if (agency.verification_expires_at != null) {

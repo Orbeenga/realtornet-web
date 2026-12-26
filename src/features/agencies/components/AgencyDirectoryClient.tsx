@@ -92,7 +92,7 @@ export function AgencyDirectoryClient({
   const agenciesQuery = useAgencies(true, initialData);
 
   const approvedAgencies = useMemo(
-    () => (agenciesQuery.data ?? []).filter((agency) => agency.is_verified),
+    () => (agenciesQuery.data ?? []).filter((agency) => isVerifiedAgency(agency)),
     [agenciesQuery.data],
   );
 

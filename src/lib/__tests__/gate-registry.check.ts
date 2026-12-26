@@ -478,12 +478,20 @@ for (const file of routedFiles) {
   let w: RegExpExecArray | null;
   while ((w = wireRe.exec(code)) !== null) wiredActions.add(w[2]);
 }
-const unwired = allSpecs.filter((spec) => spec.dialog && !wiredActions.has(spec.action));
+/* Dialog specs must be wired once their backend capability is live. */
+const DORMANT_DIALOG_ACTIONS = new Set<string>();
+const unwired = allSpecs.filter(
+  (spec) => spec.dialog && !wiredActions.has(spec.action) && !DORMANT_DIALOG_ACTIONS.has(spec.action),
+);
 assert(
   unwired.length === 0,
   unwired.length === 0
-    ? `all ${allSpecs.filter((spec) => spec.dialog).length} dialog specs have a call site`
+    ? `all active dialog specs have a call site (dormant: ${[...DORMANT_DIALOG_ACTIONS].join(", ")})`
     : `dialog specs without a call site: ${unwired.map((s) => s.action).join(", ")}`,
+);
+assert(
+  wiredActions.has("request_verification"),
+  "request_verification has a live UI call site",
 );
 
 /* ------------------------------------------------------------------ */
@@ -745,11 +753,11 @@ assert(
 );
 assert(
   stepBody(GATE_REGISTRY.request_verification) ===
-    "{agency} will be submitted for verification review." &&
+    "Verification is granted by an admin. Your request will be added to the admin review queue and admins will be notified." &&
     GATE_REGISTRY.request_verification.confirmLabel === "Request verification" &&
     GATE_REGISTRY.request_verification.endpoint ===
       "POST /api/v1/agencies/{agencyId}/request-verification/",
-  "copy: request verification body+primary verbatim",
+  "copy: request verification body+primary names the queue and notifications",
 );
 // Nudge surface: the button renders on dormant roster rows with budget
 // (hidden at terminal), the Inactive tab lists the dormant union
@@ -971,7 +979,7 @@ assert(GATE_REGISTRY.apply.dialog === false, "apply: form owns UI, no dialog");
   );
 }
 /* Verification-request migration (verification gate, was direct-fire):
-   Profile A confirm-only, owner dashboard button runs through the gate. */
+   Profile A confirm-only spec mirrors the live queue and notification flow. */
 {
   const spec = GATE_REGISTRY.request_verification;
   assert(
@@ -982,23 +990,30 @@ assert(GATE_REGISTRY.apply.dialog === false, "apply: form owns UI, no dialog");
       spec.steps.length === 1 &&
       spec.steps[0]?.id === "confirm" &&
       spec.steps[0]?.fields.length === 0 &&
-      spec.steps[0]?.bodyTemplate === "{agency} will be submitted for verification review.",
-    "request_verification: Profile A confirm-only shape",
+      spec.steps[0]?.bodyTemplate ===
+        "Verification is granted by an admin. Your request will be added to the admin review queue and admins will be notified.",
+    "request_verification: Profile A confirm-only shape with live queue copy",
   );
   const dashboardSource = readFileSync(
     join(process.cwd(), "src", "features", "agencies", "components", "AgencyOwnerDashboardClient.tsx"),
     "utf8",
   );
   assert(
-    dashboardSource.includes('useGatedAction<number>("request_verification"') &&
-      dashboardSource.includes("requestVerificationGate.attempt(agency.agency_id)") &&
-      dashboardSource.includes("{...requestVerificationGate.dialogProps}"),
-    "request verification button fires through the registry gate and shared dialog",
+    dashboardSource.includes("request_verification") &&
+      dashboardSource.includes("Request verification") &&
+      dashboardSource.includes("requestVerification") &&
+      dashboardSource.includes("useRequestVerification") &&
+      dashboardSource.includes("VERIFICATION_REQUESTED_TOAST") &&
+      dashboardSource.includes("VERIFICATION_REQUEST_FAILED_TOAST") &&
+      dashboardSource.includes('agency.verification_status === "unverified"') &&
+      dashboardSource.includes('agency.verification_status === "action_needed"') &&
+      dashboardSource.includes('agency.verification_status === "needs_review"'),
+    "owner dashboard offers verification only for requestable statuses and explains needs_review",
   );
   assert(
-    !dashboardSource.includes("handleRequestVerification") &&
-      !dashboardSource.includes("requestVerification.mutateAsync(agencyId)"),
-    "verification request bespoke handler deleted",
+    wiredActions.has("request_verification") &&
+      dashboardSource.includes("requestVerification.mutateAsync(targetAgencyId)"),
+    "request verification is wired through the shared gate",
   );
 }
 
@@ -1469,14 +1484,14 @@ assert(
     applyFormSource.includes("actorRole: user?.user_role"),
   "apply form runs the registry Gate-1 with live membership standing and the viewer role",
 );
-/* Agency-application Gate-1 role check: the public intake refuses
-   logged-in admins and owners pre-submit; seekers, agents, and
-   logged-out submitters pass and the server decides (including the
-   owner_email arm). Profile A: Gate-1 first, then one shared-dialog
-   confirm naming the drafted agency. */
+/* Agency-application Gate-1 eligibility (item 3): the public intake refuses
+   admins and agency owners first, then blocks active and suspended agency
+   memberships (comma-delimited agency names); blocked/revoked/left/none
+   pass. Profile A two-step: disclosure intent step, then confirm naming the
+   drafted agency. */
 {
   const spec = GATE_REGISTRY.agency_application;
-  const base: Gate1Context = {
+  const seeker: Gate1Context = {
     joinRequests: [],
     invitations: [],
     reviewRequests: [],
@@ -1484,32 +1499,110 @@ assert(
     viewerIsApplicant: true,
     counterpartyName: "",
     includeCooldownCheck: false,
+    actorRole: "seeker",
   };
   assert(
-    runGate1Checks(spec, { ...base, actorRole: "admin" }) ===
+    runGate1Checks(spec, { ...seeker, actorRole: "admin" }) ===
       "Admins cannot apply for an agency." &&
-      runGate1Checks(spec, { ...base, actorRole: "agency_owner" }) ===
-        "Agency owners cannot apply for another agency.",
+      runGate1Checks(spec, { ...seeker, actorRole: "agency_owner" }) ===
+        "Current agency ownership is active on the platform",
     "Gate 1: agency_application refuses admin/owner roles with gate-naming copy",
   );
   assert(
-    runGate1Checks(spec, { ...base, actorRole: "seeker" }) === null &&
-      runGate1Checks(spec, { ...base, actorRole: "agent" }) === null &&
-      runGate1Checks(spec, { ...base, actorRole: null }) === null &&
-      runGate1Checks(spec, base) === null,
+    runGate1Checks(spec, { ...seeker, actorRole: "agent" }) === null &&
+      runGate1Checks(spec, { ...seeker, actorRole: null }) === null &&
+      runGate1Checks(spec, { ...seeker, actorRole: undefined }) === null &&
+      runGate1Checks(spec, seeker) === null,
     "Gate 1: agency_application passes seekers, agents, and unknown roles",
+  );
+  assert(
+    runGate1Checks(spec, {
+      ...seeker,
+      agencyMemberships: [{ agency_id: 1, agency_name: "Alpha Realty", status: "active" }],
+    }) === "Resolve your active membership with Alpha Realty before applying." &&
+      runGate1Checks(spec, {
+        ...seeker,
+        agencyMemberships: [
+          { agency_id: 1, agency_name: "Alpha Realty", status: "active" },
+          { agency_id: 2, agency_name: "Beta Homes", status: "active" },
+        ],
+      }) === "Resolve your active membership with Alpha Realty, Beta Homes before applying.",
+    "Gate 1: agency_application blocks active memberships with comma-delimited agency names",
+  );
+  assert(
+    runGate1Checks(spec, {
+      ...seeker,
+      agencyMemberships: [{ agency_id: 1, agency_name: "Alpha Realty", status: "suspended" }],
+    }) === "Resolve your suspended membership with Alpha Realty before applying." &&
+      runGate1Checks(spec, {
+        ...seeker,
+        agencyMemberships: [
+          { agency_id: 1, agency_name: "Alpha Realty", status: "suspended" },
+          { agency_id: 2, agency_name: "Beta Homes", status: "suspended" },
+        ],
+      }) === "Resolve your suspended membership with Alpha Realty, Beta Homes before applying.",
+    "Gate 1: agency_application blocks suspended memberships with comma-delimited agency names",
+  );
+  assert(
+    runGate1Checks(spec, {
+      ...seeker,
+      agencyMemberships: [{ agency_id: 1, agency_name: "Alpha Realty", status: "active" }],
+    })?.startsWith("Resolve your active membership with") === true &&
+      runGate1Checks(spec, {
+        ...seeker,
+        agencyMemberships: [
+          { agency_id: 1, agency_name: "Alpha Realty", status: "active" },
+          { agency_id: 2, agency_name: "Beta Homes", status: "suspended" },
+        ],
+      }) === "Resolve your active membership with Alpha Realty before applying.",
+    "Gate 1: agency_application active membership takes precedence over suspended",
+  );
+  assert(
+    runGate1Checks(spec, {
+      ...seeker,
+      agencyMemberships: [
+        { agency_id: 1, agency_name: "Alpha Realty", status: "blocked" },
+        { agency_id: 2, agency_name: "Beta Homes", status: "revoked" },
+        { agency_id: 3, agency_name: "Gamma Estates", status: "left" },
+      ],
+    }) === null &&
+      runGate1Checks(spec, { ...seeker, agencyMemberships: [] }) === null &&
+      runGate1Checks(spec, { ...seeker, agencyMemberships: undefined }) === null,
+    "Gate 1: agency_application passes blocked/revoked/left/none memberships",
+  );
+  assert(
+    runGate1Checks(spec, {
+      ...seeker,
+      actorRole: "agency_owner",
+      agencyMemberships: [{ agency_id: 1, agency_name: "Alpha Realty", status: "active" }],
+    }) === "Current agency ownership is active on the platform" &&
+      runGate1Checks(spec, {
+        ...seeker,
+        actorRole: "admin",
+        agencyMemberships: [{ agency_id: 1, agency_name: "Alpha Realty", status: "active" }],
+      }) === "Admins cannot apply for an agency.",
+    "Gate 1: agency_application role checks run before membership eligibility",
   );
   assert(
     spec.migrated === true &&
       spec.dialog === true &&
       spec.profile === "A" &&
-      spec.gate1.map((c) => c.id).join(",") === "agency-application-role" &&
+      spec.gate1.map((c) => c.id).join(",") ===
+        "agency-application-role,agency-application-membership" &&
       spec.hooks.includes("useApplyForAgency") &&
-      spec.steps.length === 1 &&
-      spec.steps[0]?.id === "confirm" &&
+      spec.steps.length === 2 &&
+      spec.steps[0]?.id === "intent" &&
       spec.steps[0]?.fields.length === 0 &&
-      spec.steps[0]?.bodyTemplate === "Application for {agency} will be submitted for review.",
-    "agency_application runs role-only Gate-1 then a single registry confirm (Profile A)",
+      spec.steps[0]?.echo === undefined &&
+      spec.steps[0]?.titleTemplate === "Before you apply" &&
+      spec.steps[0]?.bodyTemplate ===
+        "Application will be reviewed by an admin and if approved, owner account will be promoted to agency owner for managing the agency." &&
+      spec.steps[1]?.id === "confirm" &&
+      spec.steps[1]?.fields.length === 0 &&
+      spec.steps[1]?.bodyTemplate ===
+        "Application for {agency} will be submitted for review." &&
+      spec.confirmLabel === "Submit application",
+    "agency_application runs role+eligibility Gate-1 then intent disclosure + submission confirm (Profile A two-step)",
   );
 }
 // Structural: the registration form actually runs the spec pre-submit.
@@ -1522,8 +1615,19 @@ assert(
     agencyApplicationFormSource.includes("useGatedAction<AgencyApplicationFormValues>") &&
     agencyApplicationFormSource.includes("ConfirmDestructiveDialog") &&
     agencyApplicationFormSource.includes("tokens={{ agency:") &&
-    agencyApplicationFormSource.includes("actorRole: user?.user_role"),
-  "agency-application form confirms Submit through the registry dialog with the viewer role",
+    agencyApplicationFormSource.includes("actorRole: user?.user_role") &&
+    agencyApplicationFormSource.includes("agencyMemberships:"),
+  "agency-application form confirms Submit through the registry dialog with the viewer role and memberships",
+);
+assert(
+  agencyApplicationFormSource.includes("useMyAgencyMemberships") &&
+    agencyApplicationFormSource.includes("blockingMemberships") &&
+    agencyApplicationFormSource.includes("membership.agency_name") &&
+    !agencyApplicationFormSource.includes("agreeToTerms") &&
+    !agencyApplicationFormSource.includes('type="checkbox"') &&
+    !agencyApplicationFormSource.includes("You already have an agency") &&
+    !agencyApplicationFormSource.includes("user.agency_id"),
+  "agency-application form removes the checkbox and generic agency card; lists blocking memberships by actual agency name",
 );
 // Structural: the homepage entry runs the same spec at click time (fail
 // fast for logged-in admins/owners; anonymous navigates untouched).

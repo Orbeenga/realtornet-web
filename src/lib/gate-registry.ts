@@ -63,6 +63,12 @@ export interface GateReviewRequest {
   status?: string | null;
 }
 
+export interface GateAgencyMembership {
+  agency_id?: number | null;
+  agency_name?: string | null;
+  status?: string | null;
+}
+
 export interface Gate1Context {
   joinRequests: GateJoinRequest[];
   invitations: GateInvitation[];
@@ -80,6 +86,9 @@ export interface Gate1Context {
      applicant specs pass the viewer's own role, agency specs the target's
      roster role. Null/unknown passes — the server decides. */
   actorRole?: string | null;
+  /* The viewer's own agency memberships for agency-application eligibility
+     (active and suspended memberships block; blocked/revoked/left/none pass). */
+  agencyMemberships?: GateAgencyMembership[];
 }
 
 /* Empty context for actions without Gate-1 checks (profiles A/B/D).
@@ -428,7 +437,38 @@ const agencyApplicationRoleCheck: Gate1Check = {
   id: "agency-application-role",
   run: (ctx) => {
     if (ctx.actorRole === "admin") return "Admins cannot apply for an agency.";
-    if (ctx.actorRole === "agency_owner") return "Agency owners cannot apply for another agency.";
+    if (ctx.actorRole === "agency_owner") {
+      return "Current agency ownership is active on the platform";
+    }
+    return null;
+  },
+};
+
+/* Agency-application membership eligibility check (item 3): the applicant's
+   active and suspended agency memberships block a fresh agency application.
+   Blocked/revoked/left/none pass — blocked still cannot self-initiate
+   anything with the blocking agency through the per-agency checks. Active
+   takes precedence over suspended; multiple names are comma-delimited. */
+const agencyApplicationMembershipCheck: Gate1Check = {
+  id: "agency-application-membership",
+  run: (ctx) => {
+    const memberships = ctx.agencyMemberships ?? [];
+    const active = memberships.filter((membership) => membership.status === "active");
+    if (active.length > 0) {
+      const names = active
+        .map((membership) => membership.agency_name?.trim() ?? "")
+        .filter(Boolean)
+        .join(", ");
+      return `Resolve your active membership with ${names || "the agency"} before applying.`;
+    }
+    const suspended = memberships.filter((membership) => membership.status === "suspended");
+    if (suspended.length > 0) {
+      const names = suspended
+        .map((membership) => membership.agency_name?.trim() ?? "")
+        .filter(Boolean)
+        .join(", ");
+      return `Resolve your suspended membership with ${names || "the agency"} before applying.`;
+    }
     return null;
   },
 };
@@ -906,12 +946,18 @@ export const GATE_REGISTRY: Record<GateActionKind, ActionGateSpec> = {
     profile: "A",
     hooks: ["useApplyForAgency"],
     endpoint: "POST /api/v1/agencies/apply",
-    gate1: [agencyApplicationRoleCheck],
-    steps: [confirmStep("Submit application", [], "Application for {agency} will be submitted for review.")],
+    gate1: [agencyApplicationRoleCheck, agencyApplicationMembershipCheck],
+    steps: [
+      intentStep(
+        "Before you apply",
+        "Application will be reviewed by an admin and if approved, owner account will be promoted to agency owner for managing the agency.",
+      ),
+      confirmStep("Submit application", [], "Application for {agency} will be submitted for review."),
+    ],
     dialog: true,
     confirmLabel: "Submit application",
     migrated: true,
-    note: "Single confirm via the shared dialog: Gate-1 refuses admins/owners pre-submit, then the caller names the drafted agency and confirms. Role only — owner_email eligibility stays server-side (the client cannot resolve account roles).",
+    note: "Two-step Profile A: Gate-1 refuses admins, agency owners, and active/suspended agency memberships pre-submit (blocked/revoked/left/none pass); step 1 discloses admin review and promotion to agency owner, step 2 confirms the drafted agency submission.",
   },
   reconsideration_request: {
     action: "reconsideration_request",
@@ -1149,11 +1195,17 @@ export const GATE_REGISTRY: Record<GateActionKind, ActionGateSpec> = {
     hooks: ["useRequestVerification"],
     endpoint: "POST /api/v1/agencies/{agencyId}/request-verification/",
     gate1: [],
-    steps: [confirmStep("Request verification", [], "{agency} will be submitted for verification review.")],
+    steps: [
+      confirmStep(
+        "Request verification",
+        [],
+        "Verification is granted by an admin. Your request will be added to the admin review queue and admins will be notified.",
+      ),
+    ],
     dialog: true,
     confirmLabel: "Request verification",
     migrated: true,
-    note: "No note field: endpoint takes no body. Owner-only confirmation before moving the agency to the admin verification queue (needs_review); does not grant verification.",
+    note: "Available when verification_status is unverified or action_needed. The endpoint moves the agency to needs_review, records one event, and notifies admins; repeats are server-authoritative no-ops.",
   },
 };
 

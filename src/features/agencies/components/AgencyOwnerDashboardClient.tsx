@@ -38,7 +38,7 @@ import {
   SheetTitle,
 } from "@/components/ui/sheet";
 import { useAuth } from "@/features/auth/AuthContext";
-import { useAgentRoleGate } from "@/hooks/useAgentRoleGate";
+import { useAgencyOwnerGate } from "@/hooks/useAgencyOwnerGate";
 import { notify } from "@/lib/toast";
 import {
   AGENCY_PROFILE_UPDATE_FAILED_TOAST,
@@ -57,7 +57,6 @@ import {
 } from "@/lib/toast-vocabulary";
 import { ApiError } from "@/lib/api/client";
 import {
-  useAgencies,
   useAgencyAgents,
   useAgencyStats,
   useAgencyProfile,
@@ -110,7 +109,7 @@ type RejectDialogState = {
 };
 
 export function AgencyOwnerDashboardClient() {
-  const gate = useAgentRoleGate();
+  const gate = useAgencyOwnerGate();
   const { user } = useAuth();
   const [isEditingAgencyProfile, setIsEditingAgencyProfile] = useState(false);
   const [rejectDialog, setRejectDialog] = useState<RejectDialogState | null>(null);
@@ -120,29 +119,14 @@ export function AgencyOwnerDashboardClient() {
   const [transferReason, setTransferReason] = useState("");
   const [transferDemoteChoice, setTransferDemoteChoice] = useState<"agent" | "seeker" | null>(null);
   const [transferConfirmStep, setTransferConfirmStep] = useState(false);
-  const userAgencyId = user?.agency_id;
-  const userEmail = user?.email;
-  const shouldLoadAgencyDirectory = gate.isAllowed && typeof userAgencyId !== "number";
+  const userAgencyId = gate.agencyId;
   const agencyProfileQuery = useAgencyProfile(userAgencyId ?? "");
-  const agenciesQuery = useAgencies(shouldLoadAgencyDirectory);
   const transferOwnership = useTransferOwnership();
   const requestVerification = useRequestVerification();
 
-  const agency = useMemo(() => {
-    if (typeof userAgencyId === "number") {
-      return agencyProfileQuery.data;
-    }
-
-    const email = userEmail?.toLowerCase();
-
-    if (!email) {
-      return undefined;
-    }
-
-    return (agenciesQuery.data ?? []).find(
-      (candidate) => candidate.owner_email?.toLowerCase() === email,
-    );
-  }, [agenciesQuery.data, agencyProfileQuery.data, userAgencyId, userEmail]);
+  // Owner dashboard loads only the owner's own agency (no directory fallback
+  // by email): the owner gate requires agency_owner + a linked agency id.
+  const agency = agencyProfileQuery.data;
 
   const agencyId = agency?.agency_id;
   const agencyAgentsQuery = useAgencyAgents(agencyId ?? "", "all", Boolean(agencyId));
@@ -214,7 +198,6 @@ export function AgencyOwnerDashboardClient() {
     successToast: LISTING_RECALLED_TOAST,
     errorFallback: LISTING_RECALL_FAILED_TOAST,
   });
-
   const requestVerificationGate = useGatedAction<number>("request_verification", {
     buildContext: () => emptyGate1Context(user?.user_id ?? null),
     invoke: (targetAgencyId) => requestVerification.mutateAsync(targetAgencyId),
@@ -289,14 +272,8 @@ export function AgencyOwnerDashboardClient() {
     }
   };
 
-  const isAgencyLoading =
-    typeof userAgencyId === "number"
-      ? agencyProfileQuery.isLoading
-      : agenciesQuery.isLoading;
-  const isAgencyError =
-    typeof userAgencyId === "number"
-      ? agencyProfileQuery.isError
-      : agenciesQuery.isError;
+  const isAgencyLoading = agencyProfileQuery.isLoading;
+  const isAgencyError = agencyProfileQuery.isError;
 
   if (gate.isChecking || !gate.isAllowed || isAgencyLoading) {
     return <AgencyOwnerDashboardSkeleton />;
@@ -308,12 +285,7 @@ export function AgencyOwnerDashboardClient() {
         title="Could not load agency dashboard"
         message="There was a problem loading the agency profile."
         onRetry={() => {
-          if (typeof userAgencyId === "number") {
-            void agencyProfileQuery.refetch();
-            return;
-          }
-
-          void agenciesQuery.refetch();
+          void agencyProfileQuery.refetch();
         }}
       />
     );
@@ -323,7 +295,7 @@ export function AgencyOwnerDashboardClient() {
     return (
       <EmptyState
         title="No agency profile found"
-        description="Agency owner account is active, but no approved agency profile was matched to the account email."
+        description="Agency owner account is active, but no agency profile was found for its agency."
       />
     );
   }
@@ -331,6 +303,10 @@ export function AgencyOwnerDashboardClient() {
   const statsData = statsQuery.data;
   const statsListingCount = agency.property_count;
   const statsAgentCount = agency.agent_count;
+  const canRequestVerification =
+    agency.verification_status === "unverified" ||
+    agency.verification_status === "action_needed";
+  const verificationAwaitingReview = agency.verification_status === "needs_review";
 
   return (
     <div className="mx-auto max-w-[1440px] space-y-10 px-6">
@@ -418,16 +394,23 @@ export function AgencyOwnerDashboardClient() {
               </p>
             </div>
           </div>
-          <div className="mt-4 flex items-center gap-2">
-            <Button
-              type="button"
-              variant="primary"
-              loading={requestVerification.isPending}
-              onClick={() => requestVerificationGate.attempt(agency.agency_id)}
-            >
-              Request verification
-            </Button>
-          </div>
+          {canRequestVerification ? (
+            <div className="mt-4 flex items-center gap-2">
+              <Button
+                type="button"
+                variant="primary"
+                loading={requestVerification.isPending}
+                onClick={() => requestVerificationGate.attempt(agency.agency_id)}
+              >
+                Request verification
+              </Button>
+            </div>
+          ) : null}
+          {verificationAwaitingReview ? (
+            <p className="mt-4 text-sm text-amber-800 dark:text-amber-200">
+              Your verification request is awaiting admin review. Admins have been notified.
+            </p>
+          ) : null}
         </section>
       )}
 

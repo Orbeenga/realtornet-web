@@ -5,9 +5,9 @@ import Link from "next/link";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
-import { Button, Card, CardBody, FormError, Input } from "@/components";
+import { Button, Card, CardBody, FormError, Input, LoadingState } from "@/components";
 import { ConfirmDestructiveDialog } from "@/components/ui/ConfirmDestructiveDialog";
-import { useApplyForAgency } from "@/features/agencies/hooks";
+import { useApplyForAgency, useMyAgencyMemberships } from "@/features/agencies/hooks";
 import { useAuth } from "@/features/auth/AuthContext";
 import { useGatedAction } from "@/hooks/useGatedAction";
 import { ApiError } from "@/lib/api/client";
@@ -24,10 +24,6 @@ const agencyApplicationSchema = z.object({
   owner_phone_number: z.string().trim().optional().or(z.literal("")),
   email: z.email("Use a valid agency email").optional().or(z.literal("")),
   phone_number: z.string().trim().optional().or(z.literal("")),
-  /** Explicit consent before submission. */
-  agreeToTerms: z
-    .boolean()
-    .refine((val) => val === true, "You must agree to the terms to apply."),
 });
 
 type AgencyApplicationFormValues = z.infer<typeof agencyApplicationSchema>;
@@ -94,13 +90,12 @@ export function AgencyApplyForm() {
   const [submitted, setSubmitted] = useState(false);
   const { user } = useAuth();
   const applyForAgency = useApplyForAgency();
+  const myAgencyMemberships = useMyAgencyMemberships(Boolean(user));
 
   const {
     register,
     handleSubmit,
     setError,
-    setValue,
-    watch,
     formState: { errors },
   } = useForm<AgencyApplicationFormValues>({
     resolver: zodResolver(agencyApplicationSchema),
@@ -114,19 +109,19 @@ export function AgencyApplyForm() {
       owner_phone_number: "",
       email: "",
       phone_number: "",
-      agreeToTerms: false,
     },
   });
 
-  // Registry confirm (agency_application, Profile A): validated
-  // values seed the gate — Gate-1 refuses logged-in admins and
-  // owners pre-submit with gate-naming copy, then the shared dialog
-  // confirms the drafted agency name before the POST. Server errors
-  // keep the form's field highlighting via mapError (plus the toast).
+  // Registry dialog (agency_application, Profile A two-step): Gate-1
+  // refuses admins, agency owners, and active/suspended agency memberships
+  // pre-submit; step 1 discloses admin review + promotion, step 2 confirms
+  // the drafted agency submission. Server errors keep the form's field
+  // highlighting via mapError (plus the toast).
   const applicationGate = useGatedAction<AgencyApplicationFormValues>("agency_application", {
     buildContext: () => ({
       ...emptyGate1Context(user?.user_id ?? null, true),
       actorRole: user?.user_role ?? null,
+      agencyMemberships: myAgencyMemberships.data ?? [],
     }),
     invoke: (seed) =>
       applyForAgency.mutateAsync({
@@ -197,24 +192,48 @@ export function AgencyApplyForm() {
     );
   }
 
-  // Prior application: if the user already owns an agency, show it instead
-  // of the application form.
-  if (user.agency_id) {
+  // Active or suspended agency memberships block a fresh agency application
+  // (item 2/3): list each blocking agency by its actual name — never a
+  // generic "you already have an agency" message.
+  const blockingMemberships = (myAgencyMemberships.data ?? []).filter(
+    (membership) => membership.status === "active" || membership.status === "suspended",
+  );
+
+  if (myAgencyMemberships.isLoading) {
+    return <LoadingState />;
+  }
+
+  if (blockingMemberships.length > 0) {
     return (
       <Card>
         <CardBody className="space-y-5 p-8">
           <h1 className="text-2xl font-semibold text-gray-900 dark:text-white">
-            You already have an agency
+            Resolve your agency membership before applying
           </h1>
           <p className="text-sm leading-6 text-gray-600 dark:text-gray-300">
-            Your account is already associated with an agency. Manage it from
-            your agency dashboard.
+            Your account holds an active or suspended membership. Resolve each
+            membership below before submitting a new agency application.
           </p>
+          <ul className="space-y-2">
+            {blockingMemberships.map((membership) => (
+              <li
+                key={membership.membership_id}
+                className="flex items-center justify-between gap-4 rounded-lg border border-gray-200 px-4 py-3 text-sm dark:border-gray-800"
+              >
+                <span className="font-medium text-gray-900 dark:text-white">
+                  {membership.agency_name}
+                </span>
+                <span className="text-gray-500 dark:text-gray-400">
+                  {membership.status === "active" ? "Active membership" : "Suspended membership"}
+                </span>
+              </li>
+            ))}
+          </ul>
           <Link
-            href="/account/agency"
+            href="/account/join-requests"
             className="inline-flex items-center justify-center rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary/80"
           >
-            Go to Agency Dashboard
+            Go to My Agencies
           </Link>
         </CardBody>
       </Card>
@@ -324,29 +343,7 @@ export function AgencyApplyForm() {
 
           <FormError error={errors.root?.message} size="sm" />
 
-          <div className="space-y-2">
-            <label className="flex items-start gap-2 text-sm text-gray-600 dark:text-gray-300 cursor-pointer">
-              <input
-                type="checkbox"
-                checked={watch("agreeToTerms") === true}
-                onChange={() =>
-                  setValue("agreeToTerms", watch("agreeToTerms") !== true)
-                }
-                className="rounded border-gray-300 text-primary focus:ring-primary"
-              />
-              <span>
-                I understand this agency application will be reviewed by admin
-                before appearing publicly.
-              </span>
-            </label>
-            <FormError error={errors.agreeToTerms?.message} />
-          </div>
-
-          <Button
-            type="submit"
-            loading={applyForAgency.isPending}
-            disabled={watch("agreeToTerms") !== true}
-          >
+          <Button type="submit" loading={applyForAgency.isPending}>
             Submit application
           </Button>
         </form>
