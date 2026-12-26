@@ -28,7 +28,7 @@ import {
 } from "@/components/ui/dialog";
 import { useAuth } from "@/features/auth/AuthContext";
 import { parseDeepLinkTabs } from "@/features/auth/navigation";
-import { useAgentRoleGate } from "@/hooks/useAgentRoleGate";
+import { useAgencyOwnerGate } from "@/hooks/useAgencyOwnerGate";
 import { isAgencyOperative, agencyInoperativeReason } from "@/features/agencies/lib/verification";
 import { notify } from "@/lib/toast";
 import { ApiError } from "@/lib/api/client";
@@ -512,7 +512,7 @@ function AgencyMemberHistoryGroup({
 
 
 export function AgencyMembersClient() {
-  const gate = useAgentRoleGate();
+  const gate = useAgencyOwnerGate();
   const { user } = useAuth();
   const [activeTab, setActiveTab] = useState<AgencyOwnerTab>("joinRequests");
   const [invitationSubTab, setInvitationSubTab] = useState<"pending" | "accepted" | "rejected" | "expired" | "withdrawn">("pending");
@@ -1178,8 +1178,8 @@ export function AgencyMembersClient() {
         <Card>
           <CardBody>
             <EmptyState
-              title="Membership management is not available"
-              description="Use an agent, agency owner, or admin account to manage agency membership."
+              title="Agency owner access required"
+              description="Only the agency owner for this agency can manage its membership."
             />
           </CardBody>
         </Card>
@@ -1195,11 +1195,7 @@ export function AgencyMembersClient() {
           <CardBody>
             <EmptyState
               title="No agency profile found"
-              description={
-                gate.isAgencyOwner
-                  ? "Agency owner account is active, but no agency could be resolved."
-                  : "No agency is linked to this account, so there is no membership roster to manage."
-              }
+              description="Agency owner account is active, but no agency could be resolved."
             />
           </CardBody>
         </Card>
@@ -1475,7 +1471,6 @@ export function AgencyMembersClient() {
                               status={member?.status}
                               lastSeen={member?.lastSeen}
                               qualifiers={member?.qualifiers}
-                              verified={request.is_verified}
                               applicationStatus="pending"
                               href={resolvePersonProfileHref(member?.profileId)}
                             />
@@ -1684,7 +1679,6 @@ export function AgencyMembersClient() {
                           status={member?.status}
                           lastSeen={member?.lastSeen}
                           qualifiers={member?.qualifiers}
-                          verified={group.requests[0]?.is_verified}
                           applicationStatus="rejected"
                           eventCount={cumulative.entries.length + appealRows.length + decisionRows.length}
                           href={resolvePersonProfileHref(member?.profileId)}
@@ -1954,7 +1948,6 @@ export function AgencyMembersClient() {
                           status={member?.status}
                           lastSeen={member?.lastSeen}
                           qualifiers={member?.qualifiers}
-                          verified={group.requests[0]?.is_verified}
                           applicationStatus="cancelled"
                           eventCount={cumulative.entries.length}
                           href={resolvePersonProfileHref(member?.profileId)}

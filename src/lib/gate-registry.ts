@@ -1149,11 +1149,17 @@ export const GATE_REGISTRY: Record<GateActionKind, ActionGateSpec> = {
     hooks: ["useRequestVerification"],
     endpoint: "POST /api/v1/agencies/{agencyId}/request-verification/",
     gate1: [],
-    steps: [confirmStep("Request verification", [], "{agency} will be submitted for verification review.")],
+    steps: [
+      confirmStep(
+        "Request verification",
+        [],
+        "Verification is granted by an admin. Your request will be added to the admin review queue and admins will be notified.",
+      ),
+    ],
     dialog: true,
     confirmLabel: "Request verification",
     migrated: true,
-    note: "No note field: endpoint takes no body. Owner-only confirmation before moving the agency to the admin verification queue (needs_review); does not grant verification.",
+    note: "Available when verification_status is unverified or action_needed. The endpoint moves the agency to needs_review, records one event, and notifies admins; repeats are server-authoritative no-ops.",
   },
 };
 

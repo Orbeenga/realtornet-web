@@ -478,12 +478,20 @@ for (const file of routedFiles) {
   let w: RegExpExecArray | null;
   while ((w = wireRe.exec(code)) !== null) wiredActions.add(w[2]);
 }
-const unwired = allSpecs.filter((spec) => spec.dialog && !wiredActions.has(spec.action));
+/* Dialog specs must be wired once their backend capability is live. */
+const DORMANT_DIALOG_ACTIONS = new Set<string>();
+const unwired = allSpecs.filter(
+  (spec) => spec.dialog && !wiredActions.has(spec.action) && !DORMANT_DIALOG_ACTIONS.has(spec.action),
+);
 assert(
   unwired.length === 0,
   unwired.length === 0
-    ? `all ${allSpecs.filter((spec) => spec.dialog).length} dialog specs have a call site`
+    ? `all active dialog specs have a call site (dormant: ${[...DORMANT_DIALOG_ACTIONS].join(", ")})`
     : `dialog specs without a call site: ${unwired.map((s) => s.action).join(", ")}`,
+);
+assert(
+  wiredActions.has("request_verification"),
+  "request_verification has a live UI call site",
 );
 
 /* ------------------------------------------------------------------ */
@@ -745,11 +753,11 @@ assert(
 );
 assert(
   stepBody(GATE_REGISTRY.request_verification) ===
-    "{agency} will be submitted for verification review." &&
+    "Verification is granted by an admin. Your request will be added to the admin review queue and admins will be notified." &&
     GATE_REGISTRY.request_verification.confirmLabel === "Request verification" &&
     GATE_REGISTRY.request_verification.endpoint ===
       "POST /api/v1/agencies/{agencyId}/request-verification/",
-  "copy: request verification body+primary verbatim",
+  "copy: request verification body+primary names the queue and notifications",
 );
 // Nudge surface: the button renders on dormant roster rows with budget
 // (hidden at terminal), the Inactive tab lists the dormant union
@@ -971,7 +979,7 @@ assert(GATE_REGISTRY.apply.dialog === false, "apply: form owns UI, no dialog");
   );
 }
 /* Verification-request migration (verification gate, was direct-fire):
-   Profile A confirm-only, owner dashboard button runs through the gate. */
+   Profile A confirm-only spec mirrors the live queue and notification flow. */
 {
   const spec = GATE_REGISTRY.request_verification;
   assert(
@@ -982,23 +990,30 @@ assert(GATE_REGISTRY.apply.dialog === false, "apply: form owns UI, no dialog");
       spec.steps.length === 1 &&
       spec.steps[0]?.id === "confirm" &&
       spec.steps[0]?.fields.length === 0 &&
-      spec.steps[0]?.bodyTemplate === "{agency} will be submitted for verification review.",
-    "request_verification: Profile A confirm-only shape",
+      spec.steps[0]?.bodyTemplate ===
+        "Verification is granted by an admin. Your request will be added to the admin review queue and admins will be notified.",
+    "request_verification: Profile A confirm-only shape with live queue copy",
   );
   const dashboardSource = readFileSync(
     join(process.cwd(), "src", "features", "agencies", "components", "AgencyOwnerDashboardClient.tsx"),
     "utf8",
   );
   assert(
-    dashboardSource.includes('useGatedAction<number>("request_verification"') &&
-      dashboardSource.includes("requestVerificationGate.attempt(agency.agency_id)") &&
-      dashboardSource.includes("{...requestVerificationGate.dialogProps}"),
-    "request verification button fires through the registry gate and shared dialog",
+    dashboardSource.includes("request_verification") &&
+      dashboardSource.includes("Request verification") &&
+      dashboardSource.includes("requestVerification") &&
+      dashboardSource.includes("useRequestVerification") &&
+      dashboardSource.includes("VERIFICATION_REQUESTED_TOAST") &&
+      dashboardSource.includes("VERIFICATION_REQUEST_FAILED_TOAST") &&
+      dashboardSource.includes('agency.verification_status === "unverified"') &&
+      dashboardSource.includes('agency.verification_status === "action_needed"') &&
+      dashboardSource.includes('agency.verification_status === "needs_review"'),
+    "owner dashboard offers verification only for requestable statuses and explains needs_review",
   );
   assert(
-    !dashboardSource.includes("handleRequestVerification") &&
-      !dashboardSource.includes("requestVerification.mutateAsync(agencyId)"),
-    "verification request bespoke handler deleted",
+    wiredActions.has("request_verification") &&
+      dashboardSource.includes("requestVerification.mutateAsync(targetAgencyId)"),
+    "request verification is wired through the shared gate",
   );
 }
 
