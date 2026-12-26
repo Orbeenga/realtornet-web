@@ -614,9 +614,9 @@ export function TimelineHeader({
               <span className="text-xs lowercase text-primary ">{formatRoleLabel(role)}</span>
             ) : null}
             {entity === "agency" && verified !== undefined ? (
-              <span className={`text-xs ${verified ? "text-green-700 dark:text-green-300" : "text-red-700 dark:text-red-300"}`}>
+              <Badge variant={verified ? "success" : "warning"}>
                 {verified ? "Verified" : "Unverified"}
-              </span>
+              </Badge>
             ) : null}
           </div>
         </div>

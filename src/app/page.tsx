@@ -1,6 +1,7 @@
 import Link from "next/link";
 import type { Metadata } from "next";
 import { Navbar } from "@/components/Navbar";
+import { isVerifiedAgency } from "@/features/agencies/lib/verification";
 import { DeferredToaster } from "@/components/DeferredToaster";
 import { AgencyApplyEntryLink, AgencyDirectoryClient } from "@/features/agencies/components";
 import { HomeSearchProvider } from "@/features/home/components/HomeSearchContext";
@@ -45,7 +46,7 @@ export default async function Home() {
     featuredProperties.status === "fulfilled" ? featuredProperties.value : null;
   const agencies =
     featuredAgencies.status === "fulfilled" ? featuredAgencies.value : null;
-  const approvedAgencies = (agencies ?? []).filter((agency) => agency.is_verified);
+  const approvedAgencies = (agencies ?? []).filter((agency) => isVerifiedAgency(agency));
   const showFeaturedListings = (properties?.length ?? 0) > 0;
   const showFeaturedAgencies = approvedAgencies.length > 0;
 

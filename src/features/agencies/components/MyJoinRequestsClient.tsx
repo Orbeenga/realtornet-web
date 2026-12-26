@@ -10,6 +10,7 @@ import { useAuth } from "@/features/auth/AuthContext";
 import { AgencyDirectoryClient } from "@/features/agencies/components/AgencyDirectoryClient";
 import { MembershipTimeline, PairAmbientSkeleton, PairAmbientText, resolveAgencyHref, TimelineHeader } from "@/features/agencies/components/MembershipHistoryList";
 import { ConfirmDestructiveDialog } from "@/components/ui/ConfirmDestructiveDialog";
+import { isVerifiedAgency } from "@/features/agencies/lib/verification";
 import {
   annotateCloseWording,
   annotateReactivationAcceptedJoins,
@@ -32,7 +33,6 @@ import {
   isPairActive,
   pairHasUnresolvedMembershipAppeal,
   resolveAcceptedInvitationTimeline,
-  resolveAgencyIsVerified,
   resolveActivePairAmbient,
   resolveApplicationMessage,
   resolveCardTerminalAnchor,
@@ -65,6 +65,7 @@ import {
 import type { AgencyInvitationResponse } from "@/types";
 import {
   useAcceptAgencyInvitation,
+  useAgencies,
   useAcceptInvitationReactivation,
   useAcceptJoinRequestReactivation,
   useCancelAgencyJoinRequest,
@@ -136,7 +137,7 @@ function SeekerAgencyHistoryGroup({
   originRows,
   invitations,
 }: {
-  agency: { agency_id: number; agency_name: string; status?: string; is_verified?: boolean };
+  agency: { agency_id: number; agency_name: string; status?: string; verified?: boolean };
   enabled: boolean;
   originRows?: ApprovalOriginRow[];
   invitations?: ReactivationInvitationRef[];
@@ -154,7 +155,7 @@ function SeekerAgencyHistoryGroup({
       <MembershipTimeline
         tier="rich"
         entity="agency"
-        verified={agency.is_verified}
+        verified={agency.verified}
         history={dedupeReapplyTwins(annotateCloseWording(annotateReactivationAcceptedJoins(feed.data ?? [], invitations ?? []), { memberStatus: agency.status }))}
         originRows={originRows}
         invitations={invitations}
@@ -281,6 +282,18 @@ export function MyJoinRequestsClient() {
   const membershipsQuery = useMyAgencyMemberships(canViewAgencyMemberships);
   const historyQuery = useMembershipHistory(canViewAgencyMemberships);
   const invitationsQuery = useMyAgencyInvitations(canViewAgencyInvitations);
+  // Canonical verification source: agency payloads carry verification_status;
+  // membership/join/invitation payloads only carry a legacy verification
+  // boolean, so every agency header resolves through this public directory.
+  const agenciesQuery = useAgencies(Boolean(token));
+  const agenciesById = new Map(
+    (agenciesQuery.data ?? []).map((agency) => [agency.agency_id, agency] as const),
+  );
+  const verifiedForAgency = (agencyId: number | null | undefined): boolean | undefined => {
+    if (agencyId == null) return undefined;
+    const agency = agenciesById.get(agencyId);
+    return agency ? isVerifiedAgency(agency) : undefined;
+  };
   const createReviewRequest = useCreateAgencyMembershipReviewRequest();
   const acceptInvitation = useAcceptAgencyInvitation();
   const rejectInvitation = useRejectAgencyInvitation();
@@ -753,7 +766,12 @@ export function MyJoinRequestsClient() {
     );
   }
 
-  if (requestsQuery.isLoading || membershipsQuery.isLoading || invitationsQuery.isLoading) {
+  if (
+    requestsQuery.isLoading ||
+    membershipsQuery.isLoading ||
+    invitationsQuery.isLoading ||
+    agenciesQuery.isLoading
+  ) {
     return <LoadingState />;
   }
 
@@ -850,7 +868,7 @@ export function MyJoinRequestsClient() {
     agency_id: invitation.agency_id,
     agency_name: invitation.agency_name ?? "Agency",
     status: undefined as string | undefined,
-    is_verified: undefined as boolean | undefined,
+    verified: undefined as boolean | undefined,
   }));
   const historyAgencies = [...membershipAgencies.values(), ...invitationAgencyExtras];
   // Broad badges count distinct agencies (U-054 counters): invitees may
@@ -948,7 +966,7 @@ export function MyJoinRequestsClient() {
                   return (
                   <Card key={group.agencyId}>
                     <CardBody className="space-y-4">
-                      <TimelineHeader entity="agency" name={group.agencyName} verified={resolveAgencyIsVerified(memberships, group.agencyId)} href={resolveAgencyHref(group.agencyId)} />
+                      <TimelineHeader entity="agency" name={group.agencyName} verified={verifiedForAgency(group.agencyId)} href={resolveAgencyHref(group.agencyId)} />
                       {visibleRows.map((invitation) =>
                         invitation.status === "expired" ? (
                           <div key={invitation.invitation_id} className="mt-3 space-y-2">
@@ -1089,7 +1107,7 @@ export function MyJoinRequestsClient() {
                   return (
                   <Card key={group.agencyId}>
                     <CardBody className="space-y-4">
-                      <TimelineHeader entity="agency" name={group.agencyName} verified={resolveAgencyIsVerified(memberships, group.agencyId)} eventCount={rowTotal} applicationStatus="accepted" href={resolveAgencyHref(group.agencyId)} />
+                      <TimelineHeader entity="agency" name={group.agencyName} verified={verifiedForAgency(group.agencyId)} eventCount={rowTotal} applicationStatus="accepted" href={resolveAgencyHref(group.agencyId)} />
                       {ambientHistoryPending ? (
                       <PairAmbientSkeleton size="sm" />
                       ) : ambient != null ? (
@@ -1208,7 +1226,7 @@ export function MyJoinRequestsClient() {
                   return (
                     <Card key={group.agencyId}>
                       <CardBody className="space-y-4">
-                        <TimelineHeader entity="agency" name={group.agencyName} verified={resolveAgencyIsVerified(memberships, group.agencyId)} eventCount={rowTotal} applicationStatus="rejected" href={resolveAgencyHref(group.agencyId)} />
+                        <TimelineHeader entity="agency" name={group.agencyName} verified={verifiedForAgency(group.agencyId)} eventCount={rowTotal} applicationStatus="rejected" href={resolveAgencyHref(group.agencyId)} />
                         {ambientHistoryPending ? (
                         <PairAmbientSkeleton size="sm" />
                         ) : ambient != null ? (
@@ -1339,7 +1357,7 @@ export function MyJoinRequestsClient() {
                   return (
                   <Card key={group.agencyId}>
                     <CardBody className="space-y-4">
-                      <TimelineHeader entity="agency" name={group.agencyName} verified={resolveAgencyIsVerified(memberships, group.agencyId)} eventCount={rowTotal} applicationStatus="expired" href={resolveAgencyHref(group.agencyId)} />
+                      <TimelineHeader entity="agency" name={group.agencyName} verified={verifiedForAgency(group.agencyId)} eventCount={rowTotal} applicationStatus="expired" href={resolveAgencyHref(group.agencyId)} />
                       {ambientHistoryPending ||
                       group.invitations.some((invitation) => expiredInvitationLoadingById.get(invitation.invitation_id) ?? false) ? (
                       <PairAmbientSkeleton size="sm" />
@@ -1489,7 +1507,7 @@ export function MyJoinRequestsClient() {
                   return (
                   <Card key={group.agencyId}>
                     <CardBody className="space-y-4">
-                      <TimelineHeader entity="agency" name={group.agencyName} verified={resolveAgencyIsVerified(memberships, group.agencyId)} eventCount={rowTotal} applicationStatus="withdrawn" href={resolveAgencyHref(group.agencyId)} />
+                      <TimelineHeader entity="agency" name={group.agencyName} verified={verifiedForAgency(group.agencyId)} eventCount={rowTotal} applicationStatus="withdrawn" href={resolveAgencyHref(group.agencyId)} />
                       {ambientHistoryPending ? (
                       <PairAmbientSkeleton size="sm" />
                       ) : ambient != null ? (
@@ -1577,7 +1595,7 @@ export function MyJoinRequestsClient() {
                 activeMemberships.map((membership) => (
                   <Card key={membership.membership_id}>
                     <CardBody className="space-y-4">
-                      <TimelineHeader entity="agency" name={membership.agency_name} verified={membership.is_verified} applicationStatus={membership.status} href={resolveAgencyHref(membership.agency_id)} />
+                      <TimelineHeader entity="agency" name={membership.agency_name} verified={verifiedForAgency(membership.agency_id)} applicationStatus={membership.status} href={resolveAgencyHref(membership.agency_id)} />
                       <p className="text-sm text-gray-500 dark:text-gray-400">
                         {membership.listing_count} active listing{membership.listing_count !== 1 ? "s" : ""} under {membership.agency_name || "the agency"}.
                       </p>
@@ -1618,7 +1636,7 @@ export function MyJoinRequestsClient() {
                             emptyDescription=""
                             entity="agency"
                             defaultUserDisplayName={membership.agency_name}
-                            verified={membership.is_verified}
+                            verified={verifiedForAgency(membership.agency_id)}
                             href={resolveAgencyHref(membership.agency_id)}
                             headerAmbient={resolveMembershipStandingAmbient({
                               standing: resolveLiveStanding({
@@ -1704,7 +1722,7 @@ export function MyJoinRequestsClient() {
                             emptyDescription=""
                             entity="agency"
                             defaultUserDisplayName={membership.agency_name}
-                            verified={membership.is_verified}
+                            verified={verifiedForAgency(membership.agency_id)}
                             href={resolveAgencyHref(membership.agency_id)}
                             headerAmbient={resolveMembershipStandingAmbient({
                               standing: resolveLiveStanding({
@@ -1796,7 +1814,7 @@ export function MyJoinRequestsClient() {
                             history={annotateCloseWording(revokedTimeline, { memberStatus: membership.status })}
                             entity="agency"
                             defaultUserDisplayName={membership.agency_name}
-                            verified={membership.is_verified}
+                            verified={verifiedForAgency(membership.agency_id)}
                             href={resolveAgencyHref(membership.agency_id)}
                             headerAmbient={resolveMembershipStandingAmbient({
                               standing: resolveLiveStanding({
@@ -1882,7 +1900,7 @@ export function MyJoinRequestsClient() {
                             emptyDescription=""
                             entity="agency"
                             defaultUserDisplayName={membership.agency_name}
-                            verified={membership.is_verified}
+                            verified={verifiedForAgency(membership.agency_id)}
                             href={resolveAgencyHref(membership.agency_id)}
                           />
                         );
@@ -1921,7 +1939,7 @@ export function MyJoinRequestsClient() {
                       <TimelineHeader
                         entity="agency"
                         name={membership.agency_name}
-                        verified={membership.is_verified}
+                        verified={verifiedForAgency(membership.agency_id)}
                         href={resolveAgencyHref(membership.agency_id)}
                       />
                       {(() => {
@@ -1993,7 +2011,7 @@ export function MyJoinRequestsClient() {
                       agency_id: membership.agency_id,
                       agency_name: membership.agency_name,
                       status: membership.status,
-                      is_verified: membership.is_verified,
+                      verified: verifiedForAgency(membership.agency_id),
                     }}
                     enabled={canViewAgencyMemberships}
                     originRows={requests}
@@ -2050,7 +2068,7 @@ export function MyJoinRequestsClient() {
                 return (
                 <Card key={request.join_request_id}>
                   <CardBody className="space-y-4">
-                    <TimelineHeader entity="agency" name={request.agency_name} verified={request.is_verified} applicationStatus="pending" href={resolveAgencyHref(request.agency_id)} />
+                    <TimelineHeader entity="agency" name={request.agency_name} verified={verifiedForAgency(request.agency_id)} applicationStatus="pending" href={resolveAgencyHref(request.agency_id)} />
                     {/* DEF-U-REAPPLY-BADGE-001: surface reapplication lineage on pending cards (qualifier vocabulary) */}
                     {request.reapplied_from_request_id != null ? (
                       <Badge variant="outline">{qualifierFor("cancelled")}</Badge>
@@ -2113,7 +2131,7 @@ export function MyJoinRequestsClient() {
                         <TimelineHeader
                           entity="agency"
                           name={group.agencyName}
-                          verified={group.requests[0]?.is_verified}
+                          verified={verifiedForAgency(group.agencyId)}
                           applicationStatus="approved"
                           eventCount={rowTotal}
                           href={resolveAgencyHref(group.agencyId)}
@@ -2260,7 +2278,7 @@ export function MyJoinRequestsClient() {
                     <TimelineHeader
                       entity="agency"
                       name={group.agencyName}
-                      verified={latestRequest?.is_verified ?? groupRequests[0]?.is_verified}
+                      verified={verifiedForAgency(group.agencyId)}
                       applicationStatus="rejected"
                       eventCount={cumulative.entries.length + appealRows.length + decisionRows.length}
                       href={resolveAgencyHref(group.agencyId)}
@@ -2452,7 +2470,7 @@ export function MyJoinRequestsClient() {
                       <TimelineHeader
                         entity="agency"
                         name={group.agencyName}
-                        verified={group.requests[0]?.is_verified}
+                        verified={verifiedForAgency(group.agencyId)}
                         applicationStatus={resolveExpiredPairBadgeStatus()}
                         eventCount={rowTotal}
                         href={resolveAgencyHref(group.agencyId)}
@@ -2537,7 +2555,7 @@ export function MyJoinRequestsClient() {
                     <TimelineHeader
                       entity="agency"
                       name={group.agencyName}
-                      verified={group.requests[0]?.is_verified}
+                      verified={verifiedForAgency(group.agencyId)}
                       eventCount={cumulative.entries.length}
                       applicationStatus="cancelled"
                       href={resolveAgencyHref(group.agencyId)}
