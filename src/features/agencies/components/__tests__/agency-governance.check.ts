@@ -1,15 +1,16 @@
 /**
- * Agency-governance frontend checks (owner-only slice):
+ * Agency-governance frontend checks (items 1, 2, 3, 4/7, 8, 9):
  * - owner-only route gate for /account/agency and /account/agency/members
  * - canonical verification joins in MyJoinRequestsClient
- * - truthful verification-request control and needs_review state
+ * - apply page lists active/suspended agencies by actual name
+ * - two-step application disclosure + eligibility copy (registry)
+ * - request verification button hidden with no misleading copy
  *
- * Apply-page eligibility and consent checks are added with the apply-page unit.
  * Run: pnpm exec tsx src/features/agencies/components/__tests__/agency-governance.check.ts
  */
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { GATE_REGISTRY } from "@/lib/gate-registry";
+import { GATE_REGISTRY, runGate1Checks } from "@/lib/gate-registry";
 
 let failures = 0;
 function assert(condition: boolean, message: string) {
@@ -100,7 +101,87 @@ assert(
   "directory and home featured-agency filters use the shared verification predicate",
 );
 
-// 3. Request verification mirrors the live admin queue and notification flow.
+// 3. Apply page lists active/suspended agencies by actual name (item 2) and
+//    removes the checkbox in favor of a two-step dialog disclosure (item 9).
+const applyFormSource = read("features", "agencies", "components", "AgencyApplyForm.tsx");
+assert(
+  applyFormSource.includes("useMyAgencyMemberships(Boolean(user))") &&
+    applyFormSource.includes("blockingMemberships") &&
+    applyFormSource.includes('membership.status === "active" || membership.status === "suspended"') &&
+    applyFormSource.includes("{membership.agency_name}") &&
+    !applyFormSource.includes("You already have an agency") &&
+    !applyFormSource.includes("user.agency_id"),
+  "apply page lists each active or suspended agency by actual name and drops the generic agency card",
+);
+assert(
+  !applyFormSource.includes("agreeToTerms") &&
+    !applyFormSource.includes('type="checkbox"') &&
+    !applyFormSource.includes("disabled={watch(") &&
+    applyFormSource.includes("agencyMemberships: myAgencyMemberships.data ?? []") &&
+    applyFormSource.includes("The application is now awaiting admin review.") &&
+    applyFormSource.includes("tokens={{ agency:"),
+  "apply form removes the consent checkbox, passes memberships to Gate-1, and keeps the submitted note",
+);
+
+const applicationSpec = GATE_REGISTRY.agency_application;
+assert(
+  applicationSpec.steps.length === 2 &&
+    applicationSpec.steps[0]?.id === "intent" &&
+    applicationSpec.steps[0]?.bodyTemplate ===
+      "Application will be reviewed by an admin and if approved, owner account will be promoted to agency owner for managing the agency." &&
+    applicationSpec.steps[1]?.id === "confirm" &&
+    applicationSpec.steps[1]?.bodyTemplate ===
+      "Application for {agency} will be submitted for review." &&
+    applicationSpec.steps[0]?.fields.length === 0 &&
+    applicationSpec.steps[1]?.fields.length === 0,
+  "agency_application is a two-step disclosure + confirmation dialog (still submit-for-review only)",
+);
+
+// 4. Eligibility matrix copy (item 3).
+const base = {
+  joinRequests: [],
+  invitations: [],
+  reviewRequests: [],
+  viewerUserId: 1,
+  viewerIsApplicant: true,
+  counterpartyName: "",
+  includeCooldownCheck: false,
+  actorRole: "seeker",
+};
+assert(
+  runGate1Checks(applicationSpec, {
+    ...base,
+    agencyMemberships: [
+      { agency_id: 1, agency_name: "Alpha Realty", status: "active" },
+      { agency_id: 2, agency_name: "Beta Homes", status: "active" },
+    ],
+  }) === "Resolve your active membership with Alpha Realty, Beta Homes before applying." &&
+    runGate1Checks(applicationSpec, {
+      ...base,
+      agencyMemberships: [
+        { agency_id: 1, agency_name: "Alpha Realty", status: "suspended" },
+        { agency_id: 2, agency_name: "Beta Homes", status: "suspended" },
+      ],
+    }) === "Resolve your suspended membership with Alpha Realty, Beta Homes before applying." &&
+    runGate1Checks(applicationSpec, {
+      ...base,
+      agencyMemberships: [
+        { agency_id: 1, agency_name: "Alpha Realty", status: "blocked" },
+        { agency_id: 2, agency_name: "Beta Homes", status: "revoked" },
+        { agency_id: 3, agency_name: "Gamma Estates", status: "left" },
+      ],
+    }) === null,
+  "eligibility matrix: active/suspended block with comma-delimited names; blocked/revoked/left pass",
+);
+assert(
+  runGate1Checks(applicationSpec, { ...base, actorRole: "agency_owner" }) ===
+    "Current agency ownership is active on the platform" &&
+    runGate1Checks(applicationSpec, { ...base, actorRole: "admin" }) ===
+      "Admins cannot apply for an agency.",
+  "agency application role copy is pronoun-neutral for owners and unchanged for admins",
+);
+
+// 5. Request verification mirrors the live admin queue and notification flow.
 const verificationSpec = GATE_REGISTRY.request_verification;
 assert(
   verificationSpec.steps[0]?.bodyTemplate ===

@@ -1484,14 +1484,14 @@ assert(
     applyFormSource.includes("actorRole: user?.user_role"),
   "apply form runs the registry Gate-1 with live membership standing and the viewer role",
 );
-/* Agency-application Gate-1 role check: the public intake refuses
-   logged-in admins and owners pre-submit; seekers, agents, and
-   logged-out submitters pass and the server decides (including the
-   owner_email arm). Profile A: Gate-1 first, then one shared-dialog
-   confirm naming the drafted agency. */
+/* Agency-application Gate-1 eligibility (item 3): the public intake refuses
+   admins and agency owners first, then blocks active and suspended agency
+   memberships (comma-delimited agency names); blocked/revoked/left/none
+   pass. Profile A two-step: disclosure intent step, then confirm naming the
+   drafted agency. */
 {
   const spec = GATE_REGISTRY.agency_application;
-  const base: Gate1Context = {
+  const seeker: Gate1Context = {
     joinRequests: [],
     invitations: [],
     reviewRequests: [],
@@ -1499,32 +1499,110 @@ assert(
     viewerIsApplicant: true,
     counterpartyName: "",
     includeCooldownCheck: false,
+    actorRole: "seeker",
   };
   assert(
-    runGate1Checks(spec, { ...base, actorRole: "admin" }) ===
+    runGate1Checks(spec, { ...seeker, actorRole: "admin" }) ===
       "Admins cannot apply for an agency." &&
-      runGate1Checks(spec, { ...base, actorRole: "agency_owner" }) ===
-        "Agency owners cannot apply for another agency.",
+      runGate1Checks(spec, { ...seeker, actorRole: "agency_owner" }) ===
+        "Current agency ownership is active on the platform",
     "Gate 1: agency_application refuses admin/owner roles with gate-naming copy",
   );
   assert(
-    runGate1Checks(spec, { ...base, actorRole: "seeker" }) === null &&
-      runGate1Checks(spec, { ...base, actorRole: "agent" }) === null &&
-      runGate1Checks(spec, { ...base, actorRole: null }) === null &&
-      runGate1Checks(spec, base) === null,
+    runGate1Checks(spec, { ...seeker, actorRole: "agent" }) === null &&
+      runGate1Checks(spec, { ...seeker, actorRole: null }) === null &&
+      runGate1Checks(spec, { ...seeker, actorRole: undefined }) === null &&
+      runGate1Checks(spec, seeker) === null,
     "Gate 1: agency_application passes seekers, agents, and unknown roles",
+  );
+  assert(
+    runGate1Checks(spec, {
+      ...seeker,
+      agencyMemberships: [{ agency_id: 1, agency_name: "Alpha Realty", status: "active" }],
+    }) === "Resolve your active membership with Alpha Realty before applying." &&
+      runGate1Checks(spec, {
+        ...seeker,
+        agencyMemberships: [
+          { agency_id: 1, agency_name: "Alpha Realty", status: "active" },
+          { agency_id: 2, agency_name: "Beta Homes", status: "active" },
+        ],
+      }) === "Resolve your active membership with Alpha Realty, Beta Homes before applying.",
+    "Gate 1: agency_application blocks active memberships with comma-delimited agency names",
+  );
+  assert(
+    runGate1Checks(spec, {
+      ...seeker,
+      agencyMemberships: [{ agency_id: 1, agency_name: "Alpha Realty", status: "suspended" }],
+    }) === "Resolve your suspended membership with Alpha Realty before applying." &&
+      runGate1Checks(spec, {
+        ...seeker,
+        agencyMemberships: [
+          { agency_id: 1, agency_name: "Alpha Realty", status: "suspended" },
+          { agency_id: 2, agency_name: "Beta Homes", status: "suspended" },
+        ],
+      }) === "Resolve your suspended membership with Alpha Realty, Beta Homes before applying.",
+    "Gate 1: agency_application blocks suspended memberships with comma-delimited agency names",
+  );
+  assert(
+    runGate1Checks(spec, {
+      ...seeker,
+      agencyMemberships: [{ agency_id: 1, agency_name: "Alpha Realty", status: "active" }],
+    })?.startsWith("Resolve your active membership with") === true &&
+      runGate1Checks(spec, {
+        ...seeker,
+        agencyMemberships: [
+          { agency_id: 1, agency_name: "Alpha Realty", status: "active" },
+          { agency_id: 2, agency_name: "Beta Homes", status: "suspended" },
+        ],
+      }) === "Resolve your active membership with Alpha Realty before applying.",
+    "Gate 1: agency_application active membership takes precedence over suspended",
+  );
+  assert(
+    runGate1Checks(spec, {
+      ...seeker,
+      agencyMemberships: [
+        { agency_id: 1, agency_name: "Alpha Realty", status: "blocked" },
+        { agency_id: 2, agency_name: "Beta Homes", status: "revoked" },
+        { agency_id: 3, agency_name: "Gamma Estates", status: "left" },
+      ],
+    }) === null &&
+      runGate1Checks(spec, { ...seeker, agencyMemberships: [] }) === null &&
+      runGate1Checks(spec, { ...seeker, agencyMemberships: undefined }) === null,
+    "Gate 1: agency_application passes blocked/revoked/left/none memberships",
+  );
+  assert(
+    runGate1Checks(spec, {
+      ...seeker,
+      actorRole: "agency_owner",
+      agencyMemberships: [{ agency_id: 1, agency_name: "Alpha Realty", status: "active" }],
+    }) === "Current agency ownership is active on the platform" &&
+      runGate1Checks(spec, {
+        ...seeker,
+        actorRole: "admin",
+        agencyMemberships: [{ agency_id: 1, agency_name: "Alpha Realty", status: "active" }],
+      }) === "Admins cannot apply for an agency.",
+    "Gate 1: agency_application role checks run before membership eligibility",
   );
   assert(
     spec.migrated === true &&
       spec.dialog === true &&
       spec.profile === "A" &&
-      spec.gate1.map((c) => c.id).join(",") === "agency-application-role" &&
+      spec.gate1.map((c) => c.id).join(",") ===
+        "agency-application-role,agency-application-membership" &&
       spec.hooks.includes("useApplyForAgency") &&
-      spec.steps.length === 1 &&
-      spec.steps[0]?.id === "confirm" &&
+      spec.steps.length === 2 &&
+      spec.steps[0]?.id === "intent" &&
       spec.steps[0]?.fields.length === 0 &&
-      spec.steps[0]?.bodyTemplate === "Application for {agency} will be submitted for review.",
-    "agency_application runs role-only Gate-1 then a single registry confirm (Profile A)",
+      spec.steps[0]?.echo === undefined &&
+      spec.steps[0]?.titleTemplate === "Before you apply" &&
+      spec.steps[0]?.bodyTemplate ===
+        "Application will be reviewed by an admin and if approved, owner account will be promoted to agency owner for managing the agency." &&
+      spec.steps[1]?.id === "confirm" &&
+      spec.steps[1]?.fields.length === 0 &&
+      spec.steps[1]?.bodyTemplate ===
+        "Application for {agency} will be submitted for review." &&
+      spec.confirmLabel === "Submit application",
+    "agency_application runs role+eligibility Gate-1 then intent disclosure + submission confirm (Profile A two-step)",
   );
 }
 // Structural: the registration form actually runs the spec pre-submit.
@@ -1537,8 +1615,19 @@ assert(
     agencyApplicationFormSource.includes("useGatedAction<AgencyApplicationFormValues>") &&
     agencyApplicationFormSource.includes("ConfirmDestructiveDialog") &&
     agencyApplicationFormSource.includes("tokens={{ agency:") &&
-    agencyApplicationFormSource.includes("actorRole: user?.user_role"),
-  "agency-application form confirms Submit through the registry dialog with the viewer role",
+    agencyApplicationFormSource.includes("actorRole: user?.user_role") &&
+    agencyApplicationFormSource.includes("agencyMemberships:"),
+  "agency-application form confirms Submit through the registry dialog with the viewer role and memberships",
+);
+assert(
+  agencyApplicationFormSource.includes("useMyAgencyMemberships") &&
+    agencyApplicationFormSource.includes("blockingMemberships") &&
+    agencyApplicationFormSource.includes("membership.agency_name") &&
+    !agencyApplicationFormSource.includes("agreeToTerms") &&
+    !agencyApplicationFormSource.includes('type="checkbox"') &&
+    !agencyApplicationFormSource.includes("You already have an agency") &&
+    !agencyApplicationFormSource.includes("user.agency_id"),
+  "agency-application form removes the checkbox and generic agency card; lists blocking memberships by actual agency name",
 );
 // Structural: the homepage entry runs the same spec at click time (fail
 // fast for logged-in admins/owners; anonymous navigates untouched).
