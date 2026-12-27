@@ -6,6 +6,7 @@ import { Badge, Button, Card, CardBody, EmptyState, ErrorState, LoadingState } f
 import { normalizeAppRole, parseDeepLinkTabs } from "@/features/auth/navigation";
 import { useGatedAction } from "@/hooks/useGatedAction";
 import { emptyGate1Context, pendingExistsMessage, type GateFieldValues } from "@/lib/gate-registry";
+import { ApiError } from "@/lib/api/client";
 import { useAuth } from "@/features/auth/AuthContext";
 import { AgencyDirectoryClient } from "@/features/agencies/components/AgencyDirectoryClient";
 import { MembershipTimeline, PairAmbientSkeleton, PairAmbientText, resolveAgencyHref, TimelineHeader } from "@/features/agencies/components/MembershipHistoryList";
@@ -62,7 +63,7 @@ import {
   type ApprovalOriginRow,
   type ReactivationInvitationRef,
 } from "./membershipHistory";
-import type { AgencyInvitationResponse } from "@/types";
+import type { AgencyInvitationResponse, MyAgencyMembershipResponse } from "@/types";
 import {
   useAcceptAgencyInvitation,
   useAgencies,
@@ -72,6 +73,7 @@ import {
   useCreateAgencyMembershipReviewRequest,
   useCreateAgencyReviewRequest,
   useInvitationEventsBatch,
+  useLeaveAgencyMembership,
   useMembershipHistory,
   useMyAgencyInvitations,
   useMyAgencyJoinRequests,
@@ -92,6 +94,10 @@ import {
   splitRecordScan,
 } from "@/lib/membership-lifecycle-messages";
 import { declinedReviewSuggestionFor, membershipReviewBodyFor, pendingReviewSuggestionFor, qualifierFor, requesterCtaFor, resolveLiveStanding, resolveReviewDecisionToast, resolveSeekerReactivationRejectToast, standingSentenceFor, REACTIVATION_REQUESTED_TOAST, REQUEST_SUBMITTED_TOAST } from "@/lib/request-qualifier-vocabulary";
+import {
+  AGENCY_LEAVE_ACTIVE_LISTINGS_TOAST,
+  AGENCY_LEAVE_FAILED_TOAST,
+} from "@/lib/toast-vocabulary";
 
 type MyAgenciesTab = "agencies" | "requests" | "invitations" | "memberships";
 
@@ -303,6 +309,44 @@ export function MyJoinRequestsClient() {
   const cancelJoinRequest = useCancelAgencyJoinRequest();
   const acceptReactivation = useAcceptJoinRequestReactivation();
   const reapplyJoinRequest = useReapplyAgencyJoinRequest();
+  const leaveMembership = useLeaveAgencyMembership();
+
+  // Registry Profile B (reason, then confirm). Leave is not gated by
+  // standing or pending-review state: any owned membership row can leave
+  // (the server accepts active/suspended/blocked/revoked/inactive/pending).
+  const leaveGate = useGatedAction<number>("leave_membership", {
+    buildContext: () => emptyGate1Context(user?.user_id ?? null, false),
+    invoke: (membershipId, values) =>
+      leaveMembership.mutateAsync({ membershipId, reason: values.reason }),
+    title: "Leave agency",
+    description:
+      "Are you sure you want to leave this agency? If you have active listings through this agency, you'll need to transfer or remove them first.",
+    successToast: (membershipId) => {
+      const agencyName =
+        membershipsQuery.data?.find((membership) => membership.membership_id === membershipId)
+          ?.agency_name ?? "the agency";
+      return `You have left ${agencyName}.`;
+    },
+    errorFallback: AGENCY_LEAVE_FAILED_TOAST,
+    onSuccess: (_seed, result) => {
+      const response = result as MyAgencyMembershipResponse;
+      if (response.role_changed && response.new_role === "seeker") {
+        window.location.assign("/");
+      }
+    },
+    mapError: (error) => {
+      const detail = error instanceof ApiError ? error.detail : null;
+      const text = typeof detail === "string" ? detail.toLowerCase() : "";
+      if (
+        error instanceof ApiError &&
+        error.status === 409 &&
+        (text.includes("active") || text.includes("listings"))
+      ) {
+        return AGENCY_LEAVE_ACTIVE_LISTINGS_TOAST;
+      }
+      return null;
+    },
+  });
 
   // Registry Profile B (U-052): optional reason, then confirm. No Gate 1.
   // Blank sends no body (self-directed withdrawal needs no justification).
@@ -861,6 +905,19 @@ export function MyJoinRequestsClient() {
   );
   const blockedMemberships = memberships.filter(m => m.status === "blocked");
   const inactiveMemberships = memberships.filter(m => m.status === "inactive");
+  // Any owned membership row except an already-left one can leave,
+  // regardless of standing or pending review request.
+  const leaveActionButton = (membership: MyAgencyMembershipResponse) =>
+    membership.status === "left" ? null : (
+      <Button
+        type="button"
+        size="sm"
+        variant="destructive"
+        onClick={() => leaveGate.attempt(membership.membership_id)}
+      >
+        Leave
+      </Button>
+    );
   // History renders one group per agency (the feed is agency-scoped), so
   // the tab dedupes membership rows by agency first — last row wins, the
   // same Map convention as the agency lifecycle lists. Invitation-only
@@ -1608,6 +1665,9 @@ export function MyJoinRequestsClient() {
                       <p className="text-sm text-gray-500 dark:text-gray-400">
                         {membership.listing_count} active listing{membership.listing_count !== 1 ? "s" : ""} under {membership.agency_name || "the agency"}.
                       </p>
+                      <div className="flex flex-wrap gap-2">
+                        {leaveActionButton(membership)}
+                      </div>
                     </CardBody>
                   </Card>
                 ))
@@ -1679,20 +1739,23 @@ export function MyJoinRequestsClient() {
                           />
                         );
                       })()}
-                      <Button
-                        type="button"
-                        size="sm"
-                        onClick={() =>
-                          appealGate.attempt({
-                            agencyId: membership.agency_id,
-                            membershipId: membership.membership_id,
-                            pendingReviewRequestId: membership.pending_review_request_id,
-                            expectedStatus: "suspended",
-                          })
-                        }
-                      >
-                        {requesterCtaFor("suspended")}
-                      </Button>
+                      <div className="flex flex-wrap gap-2">
+                        <Button
+                          type="button"
+                          size="sm"
+                          onClick={() =>
+                            appealGate.attempt({
+                              agencyId: membership.agency_id,
+                              membershipId: membership.membership_id,
+                              pendingReviewRequestId: membership.pending_review_request_id,
+                              expectedStatus: "suspended",
+                            })
+                          }
+                        >
+                          {requesterCtaFor("suspended")}
+                        </Button>
+                        {leaveActionButton(membership)}
+                      </div>
                     </CardBody>
                   </Card>
                 ))
@@ -1856,22 +1919,25 @@ export function MyJoinRequestsClient() {
                             })}
                           />
                         ) : null}
-                        {!reinstatementEvent ? (
-                          <Button
-                            type="button"
-                            size="sm"
-                            onClick={() =>
-                              membershipReviewGate.attempt({
-                                agencyId: membership.agency_id,
-                                membershipId: membership.membership_id,
-                                pendingReviewRequestId: membership.pending_review_request_id,
-                                expectedStatus: "revoked",
-                              })
-                            }
-                          >
-                            {requesterCtaFor("revoked")}
-                          </Button>
-                        ) : null}
+                        <div className="flex flex-wrap gap-2">
+                          {!reinstatementEvent ? (
+                            <Button
+                              type="button"
+                              size="sm"
+                              onClick={() =>
+                                membershipReviewGate.attempt({
+                                  agencyId: membership.agency_id,
+                                  membershipId: membership.membership_id,
+                                  pendingReviewRequestId: membership.pending_review_request_id,
+                                  expectedStatus: "revoked",
+                                })
+                              }
+                            >
+                              {requesterCtaFor("revoked")}
+                            </Button>
+                          ) : null}
+                          {leaveActionButton(membership)}
+                        </div>
                       </CardBody>
                     </Card>
                   );
@@ -1919,6 +1985,9 @@ export function MyJoinRequestsClient() {
                         tone="danger"
                         size="xs"
                       />
+                      <div className="flex flex-wrap gap-2">
+                        {leaveActionButton(membership)}
+                      </div>
                     </CardBody>
                   </Card>
                 ))
@@ -1980,20 +2049,23 @@ export function MyJoinRequestsClient() {
                           <PairAmbientText text={text} tone="neutral" size="sm" />
                         ) : null;
                       })()}
-                      <Button
-                        type="button"
-                        size="sm"
-                        onClick={() =>
-                          inactiveReviewGate.attempt({
-                            agencyId: membership.agency_id,
-                            membershipId: membership.membership_id,
-                            pendingReviewRequestId: membership.pending_review_request_id,
-                            expectedStatus: "inactive",
-                          })
-                        }
-                      >
-                        {requesterCtaFor("inactive")}
-                      </Button>
+                      <div className="flex flex-wrap gap-2">
+                        <Button
+                          type="button"
+                          size="sm"
+                          onClick={() =>
+                            inactiveReviewGate.attempt({
+                              agencyId: membership.agency_id,
+                              membershipId: membership.membership_id,
+                              pendingReviewRequestId: membership.pending_review_request_id,
+                              expectedStatus: "inactive",
+                            })
+                          }
+                        >
+                          {requesterCtaFor("inactive")}
+                        </Button>
+                        {leaveActionButton(membership)}
+                      </div>
                     </CardBody>
                   </Card>
                 ))
@@ -2654,6 +2726,20 @@ export function MyJoinRequestsClient() {
           descriptions and copy tokens compute here (data exists) from
           gate.seed and spread-override dialogProps (TDZ note in
           useGatedAction — never as opts closures). */}
+      <ConfirmDestructiveDialog
+        {...leaveGate.dialogProps}
+        tokens={{}}
+        title={`Leave ${
+          memberships.find((membership) => membership.membership_id === leaveGate.seed)
+            ?.agency_name ?? "agency"
+        }`}
+        description={(() => {
+          const agency =
+            memberships.find((membership) => membership.membership_id === leaveGate.seed)
+              ?.agency_name ?? "the agency";
+          return `Are you sure you want to leave ${agency}? If you have active listings through ${agency}, you'll need to transfer or remove them first.`;
+        })()}
+      />
       <ConfirmDestructiveDialog
         {...reactivationGate.dialogProps}
         tokens={{}}

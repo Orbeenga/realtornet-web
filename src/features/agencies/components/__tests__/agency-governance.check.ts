@@ -236,6 +236,32 @@ assert(
   "AgencyProfileHeader renders standing-aware state for suspended members",
 );
 
+// 8. Leave stays available for any owned membership standing (not active-only)
+//    and from pending-review/pending-request states on both member surfaces.
+const leaveSpec = GATE_REGISTRY.leave_membership;
+assert(
+  leaveSpec.gate1.length === 0 &&
+    leaveSpec.dialog === true &&
+    leaveSpec.steps.length === 2,
+  "leave_membership remains a dialog-only Profile B action with no standing/pending Gate-1 block",
+);
+assert(
+  profileHeaderSource.includes("const leaveControl") &&
+    profileHeaderSource.includes('matchingMembership.status !== "left"') &&
+    profileHeaderSource.includes("leaveGate.attempt(matchingMembership.membership_id)") &&
+    !profileHeaderSource.includes("if (matchingMembership) leaveGate.attempt"),
+  "AgencyProfileHeader exposes Leave for any non-left owned membership regardless of standing or pending state",
+);
+assert(
+  joinRequestsSource.includes("useLeaveAgencyMembership") &&
+    joinRequestsSource.includes('useGatedAction<number>("leave_membership"') &&
+    joinRequestsSource.includes("const leaveActionButton") &&
+    joinRequestsSource.includes("{leaveActionButton(membership)}") &&
+    joinRequestsSource.includes("{...leaveGate.dialogProps}") &&
+    joinRequestsSource.includes("emptyGate1Context(user?.user_id ?? null, false)"),
+  "MyJoinRequestsClient wires Leave across membership standing cards with the registry dialog",
+);
+
 if (failures > 0) {
   console.error(`${failures} agency governance check(s) failed.`);
   process.exit(1);
