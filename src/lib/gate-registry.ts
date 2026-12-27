@@ -35,6 +35,11 @@ import {
   standingSuggestionFor,
   type LiveStanding,
 } from "@/lib/request-qualifier-vocabulary";
+import {
+  agencyInoperativeReason,
+  isAgencyOperative,
+} from "@/features/agencies/lib/verification";
+import type { Agency } from "@/types";
 
 export type GateProfile = "A" | "B" | "C" | "D";
 export type GateFieldKind = "message" | "reason" | "typename" | "note";
@@ -94,6 +99,7 @@ export interface Gate1Context {
   /* The viewer's own agency memberships for agency-application eligibility
      (active and suspended memberships block; blocked/revoked/left/none pass). */
   agencyMemberships?: GateAgencyMembership[];
+  agency?: Agency | null;
 }
 
 /* Empty context for actions without Gate-1 checks (profiles A/B/D).
@@ -343,6 +349,26 @@ const resolveStandingCheck: Gate1Check = {
     return [sentence, standingSuggestionFor(live, ctx.viewerIsApplicant)]
       .filter((part): part is string => part != null)
       .join(" ");
+  },
+};
+
+/* Agency Operative Gate-1: the predicate is canonical in verification.ts.
+   Missing standing fields defer to the server rather than guessing. */
+const agencyOperativeCheck: Gate1Check = {
+  id: "agency-operative",
+  run: (ctx) => {
+    const agency = ctx.agency;
+    if (
+      agency == null ||
+      !("status" in agency) ||
+      !("verification_status" in agency) ||
+      !("verification_expires_at" in agency)
+    ) {
+      return null;
+    }
+    return isAgencyOperative(agency)
+      ? null
+      : agencyInoperativeReason(agency);
   },
 };
 
@@ -611,7 +637,7 @@ export const GATE_REGISTRY: Record<GateActionKind, ActionGateSpec> = {
     profile: "A",
     hooks: ["useAcceptJoinRequestReactivation"],
     endpoint: "PATCH /api/v1/join-requests/{requestId}/accept-reactivation/",
-    gate1: [],
+    gate1: [agencyOperativeCheck],
     steps: [confirmStep("Accept", [], "Confirm reactivation for {name}. Your application will be pending again.")],
     dialog: true,
     confirmLabel: "Accept",
@@ -623,7 +649,7 @@ export const GATE_REGISTRY: Record<GateActionKind, ActionGateSpec> = {
     profile: "A",
     hooks: ["useApproveAgencyJoinRequest"],
     endpoint: "PATCH /api/v1/agencies/{agencyId}/join-requests/{requestId}/approve",
-    gate1: [resolveStandingCheck],
+    gate1: [agencyOperativeCheck, resolveStandingCheck],
     steps: [confirmStep("Approve", [noteField], "Confirm membership for {name}.")],
     dialog: true,
     confirmLabel: "Approve",
@@ -635,7 +661,7 @@ export const GATE_REGISTRY: Record<GateActionKind, ActionGateSpec> = {
     profile: "A",
     hooks: ["useAcceptAgencyReviewRequest"],
     endpoint: "PATCH /api/v1/agencies/{agencyId}/review-requests/{requestId}/accept",
-    gate1: [inviteRoleCheck, resolveStandingCheck],
+    gate1: [agencyOperativeCheck, inviteRoleCheck, resolveStandingCheck],
     steps: [
       {
         id: "confirm",
@@ -670,7 +696,7 @@ export const GATE_REGISTRY: Record<GateActionKind, ActionGateSpec> = {
     profile: "A",
     hooks: ["useAcceptAgencyInvitation"],
     endpoint: "PATCH /api/v1/agency-invitations/{invitationId}/accept/",
-    gate1: [inviteRoleCheck, resolveStandingCheck],
+    gate1: [agencyOperativeCheck, inviteRoleCheck, resolveStandingCheck],
     steps: [confirmStep("Accept", [noteField], "Accept the invitation from {agency}?")],
     dialog: true,
     confirmLabel: "Accept",
@@ -734,7 +760,7 @@ export const GATE_REGISTRY: Record<GateActionKind, ActionGateSpec> = {
     profile: "A",
     hooks: ["useAcceptInvitationReactivation"],
     endpoint: "PATCH /api/v1/agency-invitations/{invitationId}/accept-reactivation/",
-    gate1: [inviteRoleCheck, resolveStandingCheck],
+    gate1: [agencyOperativeCheck, inviteRoleCheck, resolveStandingCheck],
     steps: [confirmStep("Accept", [noteField], "Accept the reactivation offer from {agency}?")],
     dialog: true,
     confirmLabel: "Accept",
@@ -901,7 +927,13 @@ export const GATE_REGISTRY: Record<GateActionKind, ActionGateSpec> = {
     profile: "C",
     hooks: ["useCreateAgencyJoinRequest"],
     endpoint: "POST /api/v1/agencies/{agencyId}/join-request",
-    gate1: [applyRoleCheck, applyCoolerCheck, applyStandingCheck, applyCancelledRequestCheck],
+    gate1: [
+      applyRoleCheck,
+      agencyOperativeCheck,
+      applyCoolerCheck,
+      applyStandingCheck,
+      applyCancelledRequestCheck,
+    ],
     steps: [],
     dialog: false,
     confirmLabel: "Submit application",
@@ -913,7 +945,7 @@ export const GATE_REGISTRY: Record<GateActionKind, ActionGateSpec> = {
     profile: "C",
     hooks: ["useReapplyAgencyJoinRequest"],
     endpoint: "POST /api/v1/agencies/{agencyId}/join-requests/reapply/",
-    gate1: [reapplyRoleCheck, reapplyStandingCheck],
+    gate1: [reapplyRoleCheck, agencyOperativeCheck, reapplyStandingCheck],
     steps: [
       fieldsStep([messageField("Message", "Reapplication message (optional)", false)]),
       reviewStep("Submit application", ["message"]),
@@ -1067,7 +1099,7 @@ export const GATE_REGISTRY: Record<GateActionKind, ActionGateSpec> = {
     profile: "A",
     hooks: ["useSubmitPropertyForReview"],
     endpoint: "PATCH /api/v1/properties/{propertyId}/submit-for-review",
-    gate1: [],
+    gate1: [agencyOperativeCheck],
     steps: [confirmStep("Submit", [], "{name} will be submitted for agency review.")],
     dialog: true,
     confirmLabel: "Submit",
@@ -1079,7 +1111,7 @@ export const GATE_REGISTRY: Record<GateActionKind, ActionGateSpec> = {
     profile: "A",
     hooks: ["useSubmitPropertyToAdmin"],
     endpoint: "PATCH /api/v1/properties/{propertyId}/submit-to-admin",
-    gate1: [],
+    gate1: [agencyOperativeCheck],
     steps: [confirmStep("Submit", [], "{name} will be submitted to admin review.")],
     dialog: true,
     confirmLabel: "Submit",
@@ -1103,7 +1135,7 @@ export const GATE_REGISTRY: Record<GateActionKind, ActionGateSpec> = {
     profile: "A",
     hooks: ["useResubmitProperty"],
     endpoint: "PATCH /api/v1/properties/{propertyId}/resubmit",
-    gate1: [],
+    gate1: [agencyOperativeCheck],
     steps: [confirmStep("Resubmit", [], "{name} will be resubmitted for agency review.")],
     dialog: true,
     confirmLabel: "Resubmit",
@@ -1127,7 +1159,7 @@ export const GATE_REGISTRY: Record<GateActionKind, ActionGateSpec> = {
     profile: "A",
     hooks: ["useAgencyApproveProperty"],
     endpoint: "PATCH /api/v1/properties/{propertyId}/agency-approve",
-    gate1: [],
+    gate1: [agencyOperativeCheck],
     steps: [confirmStep("Approve", [], "{name} will be approved and sent to admin.")],
     dialog: true,
     confirmLabel: "Approve",

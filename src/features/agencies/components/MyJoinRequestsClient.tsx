@@ -334,6 +334,7 @@ export function MyJoinRequestsClient() {
         includeCooldownCheck: true,
         membershipStatus: memberships.find((m) => m.agency_id === agencyId)?.status ?? null,
         actorRole: user?.user_role ?? null,
+        agency: agenciesById.get(agencyId),
       };
     },
     invoke: (agencyId, values) =>
@@ -364,6 +365,7 @@ export function MyJoinRequestsClient() {
             : (memberships.find((m) => m.agency_id === agencyId)?.status ?? null),
         counterpartyName: target?.agency_name ?? "the agency",
         actorRole: user?.user_role ?? null,
+        agency: agencyId == null ? null : agenciesById.get(agencyId),
       };
     },
     invoke: (invitationId, values) => {
@@ -408,6 +410,7 @@ export function MyJoinRequestsClient() {
             : (memberships.find((m) => m.agency_id === agencyId)?.status ?? null),
         counterpartyName: target?.agency_name ?? "the agency",
         actorRole: user?.user_role ?? null,
+        agency: agencyId == null ? null : agenciesById.get(agencyId),
       };
     },
     invoke: (invitationId, values) => {
@@ -472,7 +475,13 @@ export function MyJoinRequestsClient() {
   // Registry Profile A (U-052 step 2, ruling 3): applicant consent accept
   // gains a confirm-only dialog (was direct-fire).
   const acceptReactivationGate = useGatedAction<number>("accept_reactivation", {
-    buildContext: () => emptyGate1Context(user?.user_id ?? null, true),
+    buildContext: (requestId) => {
+      const agencyId = requests.find((r) => r.join_request_id === requestId)?.agency_id;
+      return {
+        ...emptyGate1Context(user?.user_id ?? null, true),
+        agency: agencyId == null ? null : agenciesById.get(agencyId),
+      };
+    },
     invoke: (requestId) => acceptReactivation.mutateAsync(requestId),
     title: "Accept reactivation",
     successToast: (requestId) =>

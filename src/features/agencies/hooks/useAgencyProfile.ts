@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { apiClient } from "@/lib/api/client";
 import type { Agency, AgencyUpdate } from "@/types";
 
@@ -9,6 +9,18 @@ export function useAgencyProfile(id: string | number) {
       apiClient<Agency>(`/api/v1/agencies/${id}`, { authMode: "omit" }),
     staleTime: 60_000,
     enabled: Boolean(id),
+  });
+}
+
+export function useAgencyProfiles(ids: number[]) {
+  const uniqueIds = Array.from(new Set(ids));
+  return useQueries({
+    queries: uniqueIds.map((id) => ({
+      queryKey: ["agency", id],
+      queryFn: () =>
+        apiClient<Agency>(`/api/v1/agencies/${id}`, { authMode: "omit" }),
+      staleTime: 60_000,
+    })),
   });
 }
 

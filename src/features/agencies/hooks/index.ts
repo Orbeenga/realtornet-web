@@ -1,4 +1,4 @@
-export { useAgencyProfile, useUpdateAgencyProfile } from "./useAgencyProfile";
+export { useAgencyProfile, useAgencyProfiles, useUpdateAgencyProfile } from "./useAgencyProfile";
 export { useAgencyAgents } from "./useAgencyAgents";
 export { useAgencyListings } from "./useAgencyListings";
 export { useAgencyMembershipHistory, useAgencyMembershipHistories, useInvitationEvents, useInvitationEventsBatch } from "./useAgencyMembershipHistory";

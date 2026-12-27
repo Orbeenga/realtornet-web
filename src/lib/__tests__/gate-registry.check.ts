@@ -23,6 +23,7 @@ import {
 } from "@/lib/membership-lifecycle-messages";
 import { membershipReviewBodyFor } from "@/lib/request-qualifier-vocabulary";
 import { formatMembershipDate } from "@/lib/membership-dates";
+import type { Agency } from "@/types";
 import {
   declineRequestKind,
   extractPendingExists,
@@ -60,6 +61,22 @@ function assert(condition: boolean, message: string) {
   } else {
     console.log(`ok: ${message}`);
   }
+}
+
+function agencyForGate(overrides: Partial<Agency> = {}): Agency {
+  return {
+    agency_id: 1,
+    name: "Acme",
+    status: "approved",
+    verification_status: "verified",
+    verification_expires_at: null,
+    is_verified: true,
+    created_at: "2026-01-01T00:00:00Z",
+    updated_at: "2026-01-01T00:00:00Z",
+    agent_count: 0,
+    property_count: 0,
+    ...overrides,
+  } as Agency;
 }
 
 /* ------------------------------------------------------------------ */
@@ -1286,8 +1303,9 @@ assert(
     includeCooldownCheck: false,
   };
   assert(
-    spec.gate1.map((c) => c.id).join(",") === "reapply-role,reapply-standing,nudge-ordered:reapplication",
-    "Gate 1: reapply role runs before standing before the nudge unit",
+    spec.gate1.map((c) => c.id).join(",") ===
+      "reapply-role,agency-operative,reapply-standing,nudge-ordered:reapplication",
+    "Gate 1: reapply role runs before operative standing before the nudge unit",
   );
   assert(
     runGate1Checks(spec, { ...base, membershipStatus: "active" }) ===
@@ -1469,8 +1487,8 @@ assert(
   assert(
     GATE_REGISTRY.apply.migrated === true &&
       GATE_REGISTRY.apply.gate1.map((c) => c.id).join(",") ===
-        "apply-role,apply-cooler,apply-standing,apply-cancelled-request",
-    "apply runs role-then-cooler-then-standing-then-cancelled pre-submit (server order; form-owned UI, no dialog)",
+      "apply-role,agency-operative,apply-cooler,apply-standing,apply-cancelled-request",
+    "apply runs role-then-operative-then-cooler-then-standing-then-cancelled pre-submit (server order; form-owned UI, no dialog)",
   );
 }
 // Structural: the form actually runs the apply spec pre-submit.
@@ -1686,8 +1704,9 @@ assert(
   };
   for (const action of ["approve_join"] as GateActionKind[]) {
     assert(
-      GATE_REGISTRY[action].gate1.map((c) => c.id).join(",") === "resolve-standing",
-      `${action} runs the resolve-standing Gate-1`,
+      GATE_REGISTRY[action].gate1.map((c) => c.id).join(",") ===
+        "agency-operative,resolve-standing",
+      `${action} runs operative before resolve-standing`,
     );
   }
   for (const action of [
@@ -1696,10 +1715,77 @@ assert(
     "invitation_reactivation_accept",
   ] as GateActionKind[]) {
     assert(
-      GATE_REGISTRY[action].gate1.map((c) => c.id).join(",") === "invite-role,resolve-standing",
-      `${action} runs invite-role before resolve-standing (server order: identity outranks pair state)`,
+      GATE_REGISTRY[action].gate1.map((c) => c.id).join(",") ===
+        "agency-operative,invite-role,resolve-standing",
+      `${action} runs operative before invite-role and resolve-standing`,
     );
   }
+  assert(
+    GATE_REGISTRY.accept_reactivation.gate1.map((c) => c.id).join(",") ===
+      "agency-operative",
+    "application reactivation accept runs the operative Gate-1",
+  );
+  for (const action of [
+    "property_submit_for_review",
+    "property_submit_to_admin",
+    "property_resubmit",
+    "property_agency_approve",
+  ] as GateActionKind[]) {
+    assert(
+      GATE_REGISTRY[action].gate1.map((c) => c.id).join(",") === "agency-operative",
+      `${action} runs the operative Gate-1`,
+    );
+  }
+  const operativeSpec = GATE_REGISTRY.apply;
+  assert(
+    runGate1Checks(operativeSpec, {
+      ...seekerBase,
+      agency: agencyForGate({ status: "pending" }),
+    }) === "Acme is not yet approved." &&
+      runGate1Checks(operativeSpec, {
+        ...seekerBase,
+        agency: agencyForGate({ verification_status: "needs_review" }),
+      }) === "Acme is not verified." &&
+      runGate1Checks(operativeSpec, {
+        ...seekerBase,
+        agency: agencyForGate({ verification_expires_at: "2000-01-01T00:00:00Z" }),
+      }) === "Acme's verification has expired.",
+    "Gate 1: operative predicate explains pending, unverified, and expired standing",
+  );
+  assert(
+    runGate1Checks(operativeSpec, {
+      ...seekerBase,
+      agency: agencyForGate(),
+    }) === null,
+    "Gate 1: operative agency passes",
+  );
+  const incompleteAgency = agencyForGate();
+  delete incompleteAgency.verification_status;
+  assert(
+    runGate1Checks(operativeSpec, {
+      ...seekerBase,
+      agency: incompleteAgency,
+    }) === null,
+    "Gate 1: missing verification_status defers to the server",
+  );
+  const incompleteStatusAgency = agencyForGate();
+  delete (incompleteStatusAgency as Partial<Agency>).status;
+  assert(
+    runGate1Checks(operativeSpec, {
+      ...seekerBase,
+      agency: incompleteStatusAgency,
+    }) === null,
+    "Gate 1: missing status defers to the server",
+  );
+  const incompleteExpiryAgency = agencyForGate();
+  delete incompleteExpiryAgency.verification_expires_at;
+  assert(
+    runGate1Checks(operativeSpec, {
+      ...seekerBase,
+      agency: incompleteExpiryAgency,
+    }) === null,
+    "Gate 1: missing verification_expires_at defers to the server",
+  );
   assert(
     runGate1Checks(GATE_REGISTRY.invitation_accept, { ...seekerBase, actorRole: "admin" }) ===
       "Administrators cannot accept agency invitations." &&
@@ -1747,8 +1833,7 @@ assert(
     "Gate 1: resolve passes active/left/inactive/none/unknown (return path open)",
   );
 }
-// Structural: the four resolve gates wire live pair standing; the queue
-// accept passes membership-review rows (the return path itself).
+// Structural: operative payloads reach every required Gate-1 surface.
 {
   const agencySource = readFileSync(
     join(process.cwd(), "src", "features", "agencies", "components", "AgencyMembersClient.tsx"),
@@ -1758,18 +1843,43 @@ assert(
     join(process.cwd(), "src", "features", "agencies", "components", "MyJoinRequestsClient.tsx"),
     "utf8",
   );
+  const applyFormSource = readFileSync(
+    join(process.cwd(), "src", "features", "agencies", "components", "AgencyJoinRequestForm.tsx"),
+    "utf8",
+  );
+  const profileHeaderSource = readFileSync(
+    join(process.cwd(), "src", "features", "agencies", "components", "AgencyProfileHeader.tsx"),
+    "utf8",
+  );
+  const propertySource = readFileSync(
+    join(process.cwd(), "src", "features", "properties", "components", "AgentListingsManagerClient.tsx"),
+    "utf8",
+  );
+  assert(
+    applyFormSource.includes("agency: agencyQuery.data"),
+    "authenticated apply passes the live agency payload to the operative Gate-1",
+  );
   const approveStart = agencySource.indexOf('("approve_join", {');
   const approveEnd = agencySource.indexOf('("reject_join", {', approveStart);
   assert(
     approveStart !== -1 &&
       approveEnd > approveStart &&
-      agencySource.slice(approveStart, approveEnd).includes("membershipStatus:"),
-    "approve gate builds context with live roster standing",
+      agencySource.slice(approveStart, approveEnd).includes("membershipStatus:") &&
+      agencySource.slice(approveStart, approveEnd).includes("agency: agencyProfileQuery.data"),
+    "approve gate builds context with live roster standing and agency operative payload",
   );
   assert(
     agencySource.includes("agents.find((a) => a.user_id === seed.userId)?.membership_status") &&
-      agencySource.includes('seed.sourceType === "membership_review_request"'),
-    "queue accept resolves standing per row and passes membership-review rows",
+      agencySource.includes('seed.sourceType === "membership_review_request"') &&
+      agencySource.includes("agency: agencyProfileQuery.data"),
+    "queue accept resolves standing per row, passes membership-review rows, and supplies agency standing",
+  );
+  const reapplyStart = seekerSource.indexOf('("reapply", {');
+  const reapplyEnd = seekerSource.indexOf('("invitation_accept", {', reapplyStart);
+  const applicationReactivationStart = seekerSource.indexOf('("accept_reactivation", {');
+  const applicationReactivationEnd = seekerSource.indexOf(
+    '("join_reactivation_reject", {',
+    applicationReactivationStart,
   );
   const inviteAcceptStart = seekerSource.indexOf('("invitation_accept", {');
   const inviteAcceptEnd = seekerSource.indexOf('("invitation_reject", {', inviteAcceptStart);
@@ -1779,13 +1889,44 @@ assert(
     inviteReactivationStart,
   );
   assert(
-    inviteAcceptStart !== -1 &&
+    reapplyStart !== -1 &&
+      reapplyEnd > reapplyStart &&
+      seekerSource.slice(reapplyStart, reapplyEnd).includes("agency: agenciesById.get(agencyId)") &&
+      inviteAcceptStart !== -1 &&
       inviteAcceptEnd > inviteAcceptStart &&
-      seekerSource.slice(inviteAcceptStart, inviteAcceptEnd).includes("membershipStatus:") &&
+      seekerSource.slice(inviteAcceptStart, inviteAcceptEnd).includes(
+        "agency: agencyId == null ? null : agenciesById.get(agencyId)",
+      ) &&
       inviteReactivationStart !== -1 &&
       inviteReactivationEnd > inviteReactivationStart &&
-      seekerSource.slice(inviteReactivationStart, inviteReactivationEnd).includes("membershipStatus:"),
-    "both invitation-accept gates resolve standing from own memberships",
+      seekerSource.slice(inviteReactivationStart, inviteReactivationEnd).includes(
+        "agency: agencyId == null ? null : agenciesById.get(agencyId)",
+      ) &&
+      applicationReactivationStart !== -1 &&
+      applicationReactivationEnd > applicationReactivationStart &&
+      seekerSource.slice(applicationReactivationStart, applicationReactivationEnd).includes(
+        "agency: agencyId == null ? null : agenciesById.get(agencyId)",
+      ),
+    "reapply and applicant accept surfaces pass their agency operative payload",
+  );
+  assert(
+    propertySource.includes("useAgencyProfiles(agencyIds)") &&
+      propertySource.includes("buildContext: agencyForProperty") &&
+      propertySource.includes(
+        "agency: agencyId == null ? null : agencyProfilesById.get(agencyId)",
+      ),
+    "property gates resolve the listing's own agency payload",
+  );
+  assert(
+    !profileHeaderSource.includes("disabled={!operative}") &&
+      !profileHeaderSource.includes("disabled"),
+    "profile Apply and rejoin controls stay clickable",
+  );
+  assert(
+    !agencySource.includes("disabled={!operative}") &&
+      agencySource.includes("event.preventDefault()") &&
+      agencySource.includes("notify.error(inoperativeReason"),
+    "Send invite and join approve no longer hard-disable operative standing",
   );
   assert(
     !seekerSource.includes('text.includes("pending")') &&
