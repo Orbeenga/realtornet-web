@@ -228,6 +228,14 @@ assert(
   "AdminAgenciesClient exposes the Verification queue tab wired to verify and action-needed hooks",
 );
 
+// 7. AgencyProfileHeader shows standing-aware suspended CTA instead of Apply to Join.
+const profileHeaderSource = read("features", "agencies", "components", "AgencyProfileHeader.tsx");
+assert(
+  profileHeaderSource.includes("isSuspendedMember") &&
+    profileHeaderSource.includes("/account/join-requests?tab=memberships&sub=suspended"),
+  "AgencyProfileHeader renders standing-aware state for suspended members",
+);
+
 if (failures > 0) {
   console.error(`${failures} agency governance check(s) failed.`);
   process.exit(1);
