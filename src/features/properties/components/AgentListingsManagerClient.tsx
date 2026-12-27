@@ -26,6 +26,7 @@ import { useGatedAction } from "@/hooks/useGatedAction";
 import { emptyGate1Context } from "@/lib/gate-registry";
 import { ConfirmDestructiveDialog } from "@/components/ui/ConfirmDestructiveDialog";
 import { useUserProfile } from "@/hooks/useUserProfile";
+import { useAgencyProfiles } from "@/features/agencies/hooks";
 import {
   useAgencyInventory,
   useAgencyOwnerListings,
@@ -199,11 +200,11 @@ export function AgentListingsManagerClient() {
 
   // Listing lifecycle transitions run through registry Profile-A gates
   // (item 5 migration, was direct-fire): confirm-only dialog, then POST.
-  // No Gate-1 checks apply (status preconditions render the buttons; the
-  // server stays authoritative with verbatim errors). Declared with the
-  // other hooks, above the loading/error early returns.
+  // Submit/resubmit/agency-approve/add-to-admin run the operative Gate-1;
+  // withdraw/recall stay ungated. Declared with the other hooks, above the
+  // loading/error early returns.
   const submitForReviewGate = useGatedAction<number>("property_submit_for_review", {
-    buildContext: () => emptyGate1Context(user?.user_id ?? null),
+    buildContext: agencyForProperty,
     invoke: (propertyId) => submitForReview.mutateAsync(propertyId),
     title: "Submit for review",
     successToast: LISTING_SUBMITTED_FOR_REVIEW_TOAST,
@@ -211,7 +212,7 @@ export function AgentListingsManagerClient() {
   });
 
   const submitToAdminGate = useGatedAction<number>("property_submit_to_admin", {
-    buildContext: () => emptyGate1Context(user?.user_id ?? null),
+    buildContext: agencyForProperty,
     invoke: (propertyId) => submitToAdmin.mutateAsync(propertyId),
     title: "Submit to admin",
     successToast: LISTING_SUBMITTED_TO_ADMIN_TOAST,
@@ -227,7 +228,7 @@ export function AgentListingsManagerClient() {
   });
 
   const resubmitPropertyGate = useGatedAction<number>("property_resubmit", {
-    buildContext: () => emptyGate1Context(user?.user_id ?? null),
+    buildContext: agencyForProperty,
     invoke: (propertyId) => resubmitProperty.mutateAsync(propertyId),
     title: "Resubmit listing",
     successToast: LISTING_RESUBMITTED_TOAST,
@@ -243,7 +244,7 @@ export function AgentListingsManagerClient() {
   });
 
   const agencyApproveGate = useGatedAction<number>("property_agency_approve", {
-    buildContext: () => emptyGate1Context(user?.user_id ?? null),
+    buildContext: agencyForProperty,
     invoke: (propertyId) => agencyApproveProperty.mutateAsync(propertyId),
     title: "Approve listing",
     successToast: LISTING_APPROVED_TO_ADMIN_TOAST,
@@ -288,6 +289,31 @@ export function AgentListingsManagerClient() {
     : isAgencyOwner
       ? agencyOwnerListingsQuery
       : agentListingsQuery;
+  const agencyIds = Array.from(
+    new Set(
+      (listingsQuery.data ?? [])
+        .map((property) => property.agency_id)
+        .filter((agencyId): agencyId is number => typeof agencyId === "number"),
+    ),
+  );
+  const agencyProfilesQuery = useAgencyProfiles(agencyIds);
+  const agencyProfilesById = new Map(
+    agencyIds.map((agencyId, index) => [
+      agencyId,
+      agencyProfilesQuery[index]?.data,
+    ]),
+  );
+
+  function agencyForProperty(propertyId: number) {
+    const property = listingsQuery.data?.find(
+      (listing) => listing.property_id === propertyId,
+    );
+    const agencyId = property?.agency_id;
+    return {
+      ...emptyGate1Context(user?.user_id ?? null),
+      agency: agencyId == null ? null : agencyProfilesById.get(agencyId),
+    };
+  }
   const hasAgentProfileError = needsAgentProfile && agentProfileQuery.isError;
   const hasUserProfileError = needsAgentProfile && profileQuery.isError;
 

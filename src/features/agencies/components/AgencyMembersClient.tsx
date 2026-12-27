@@ -916,6 +916,7 @@ export function AgencyMembersClient() {
           : (agents.find((a) => a.user_id === seed.userId)?.membership_status ?? null),
       counterpartyName: seed.requesterName,
       actorRole: agents.find((a) => a.user_id === seed.userId)?.user_role ?? null,
+      agency: agencyProfileQuery.data,
     }),
     invoke: (seed, values) =>
       acceptReview.mutateAsync({
@@ -1003,6 +1004,7 @@ export function AgencyMembersClient() {
             ? null
             : (agents.find((a) => a.user_id === request.user_id)?.membership_status ?? null),
         counterpartyName: request?.seeker_name ?? "the applicant",
+        agency: agencyProfileQuery.data,
       };
     },
     invoke: (requestId, values) =>
@@ -1393,7 +1395,7 @@ export function AgencyMembersClient() {
             {agency.name} is not operative
           </p>
           <p className="mt-1 text-sm text-amber-800 dark:text-amber-200">
-            {inoperativeReason}. Invitations, join approvals, and reapplications are disabled.
+            {inoperativeReason}. Invitations, join approvals, and reapplications are blocked by operative standing.
           </p>
         </section>
       )}
@@ -1502,7 +1504,6 @@ export function AgencyMembersClient() {
                           <div className="flex flex-wrap gap-2">
                             <Button
                               type="button" size="sm"
-                              disabled={!operative}
                               loading={approveJoinRequest.isPending && approveJoinRequest.variables?.requestId === request.join_request_id}
                               onClick={() => approveGate.attempt(request.join_request_id)}
                             >
@@ -2484,10 +2485,15 @@ export function AgencyMembersClient() {
                 email entry lives in the dialog, never inline-preset on the tab. */}
             <Dialog open={inviteDialogOpen} onOpenChange={setInviteDialogOpen}>
               <DialogTrigger
+                onClick={(event) => {
+                  if (!operative) {
+                    event.preventDefault();
+                    notify.error(inoperativeReason ?? "Agency is not operative.");
+                  }
+                }}
                 render={
                   <Button
                     type="button"
-                    disabled={!operative}
                   >
                     Send invite
                   </Button>

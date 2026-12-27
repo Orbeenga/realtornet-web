@@ -179,6 +179,7 @@ export function AgencyJoinRequestForm({ agencyId }: AgencyJoinRequestFormProps) 
       includeCooldownCheck: false,
       membershipStatus,
       actorRole: user?.user_role ?? null,
+      agency: agencyQuery.data,
     });
     if (block !== null) {
       notify.error(block);

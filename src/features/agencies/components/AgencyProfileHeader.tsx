@@ -23,6 +23,7 @@ import {
 import { getStoredJwtRole } from "@/lib/jwt";
 import { ApiError } from "@/lib/api/client";
 import { emptyGate1Context } from "@/lib/gate-registry";
+import { notify } from "@/lib/toast";
 import { REQUEST_SUBMITTED_TOAST } from "@/lib/request-qualifier-vocabulary";
 import {
   AGENCY_LEAVE_ACTIVE_LISTINGS_TOAST,
@@ -159,8 +160,10 @@ export function AgencyProfileHeader({ agency }: AgencyProfileHeaderProps) {
           ) : (
             <Button
               type="button"
-              disabled
-              className="inline-flex items-center justify-center rounded-lg bg-gray-300 px-4 py-2 text-sm font-semibold text-gray-600 cursor-not-allowed"
+              onClick={() =>
+                notify.error(inoperativeReason ?? "Agency is not operative.")
+              }
+              className="inline-flex items-center justify-center rounded-lg bg-gray-300 px-4 py-2 text-sm font-semibold text-gray-600"
             >
               Apply to Join
             </Button>
@@ -248,9 +251,14 @@ export function AgencyProfileHeader({ agency }: AgencyProfileHeaderProps) {
           <Button
             type="button"
             size="sm"
-            disabled={!operative}
             loading={createReviewRequest.isPending}
-            onClick={() => reviewGate.attempt(agency.agency_id)}
+            onClick={() => {
+              if (!operative) {
+                notify.error(inoperativeReason ?? "Agency is not operative.");
+                return;
+              }
+              reviewGate.attempt(agency.agency_id);
+            }}
           >
             Request to Rejoin
           </Button>

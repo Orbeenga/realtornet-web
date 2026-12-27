@@ -25,8 +25,8 @@ export function isUnverifiedAgency(
 
 /**
  * Agency is operative: approved AND verified (or legacy_manual) AND not past
- * the verification grace period. When false, invite send/accept, join apply,
- * reapply, and join approve are blocked by the backend.
+ * the verification grace period. The frontend uses this predicate for
+ * Gate-1; the server remains authoritative.
  */
 export function isAgencyOperative(agency: Agency): boolean {
   if (agency.status !== "approved") return false;
