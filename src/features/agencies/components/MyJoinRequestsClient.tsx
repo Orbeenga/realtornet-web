@@ -743,7 +743,7 @@ export function MyJoinRequestsClient() {
     return (
       <Card>
         <CardBody className="space-y-4 p-8">
-          <h1 className="text-2xl font-semibold text-gray-900 dark:text-white">
+          <h1 className="text-2xl font-semibold text-heading">
             Sign in to view requests
           </h1>
           <Link
@@ -897,7 +897,7 @@ export function MyJoinRequestsClient() {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-3xl font-bold tracking-tight text-gray-900 dark:text-white">
+        <h1 className="text-3xl font-bold tracking-tight text-heading">
           My Agencies
         </h1>
         <p className="mt-2 text-sm text-gray-500 dark:text-gray-400">
@@ -921,7 +921,7 @@ export function MyJoinRequestsClient() {
 
       {activeTab === "agencies" ? (
         <section className="space-y-4">
-          <h2 className="text-xl font-semibold text-gray-900 dark:text-white">
+          <h2 className="text-xl font-semibold text-heading">
             Find an Agency
           </h2>
           <p className="text-sm text-gray-500 dark:text-gray-400">
@@ -933,7 +933,7 @@ export function MyJoinRequestsClient() {
 
       {canViewAgencyInvitations && activeTab === "invitations" ? (
         <section className="space-y-4">
-          <h2 className="text-xl font-semibold text-gray-900 dark:text-white">
+          <h2 className="text-xl font-semibold text-heading">
             Agency invitations
           </h2>
 
@@ -1554,7 +1554,7 @@ export function MyJoinRequestsClient() {
 
       {canViewAgencyMemberships && activeTab === "memberships" ? (
         <section className="space-y-4">
-          <h2 className="text-xl font-semibold text-gray-900 dark:text-white">
+          <h2 className="text-xl font-semibold text-heading">
             Agency memberships
             {/* DEF-U-DEMOTED-SEEKER-DISC-001: persistent indicator for seekers
                 who formerly held agent membership (membership ROWS — an
@@ -2026,7 +2026,7 @@ export function MyJoinRequestsClient() {
 
       {activeTab === "requests" ? (
       <section className="space-y-4">
-        <h2 className="text-xl font-semibold text-gray-900 dark:text-white">
+        <h2 className="text-xl font-semibold text-heading">
           Agency requests
         </h2>
 

@@ -19,7 +19,7 @@ export function PropertyStaticMap({ location }: PropertyStaticMapProps) {
 
   return (
     <section className="space-y-4">
-      <h2 className="text-lg font-semibold text-gray-900 dark:text-white">
+      <h2 className="text-lg font-semibold text-heading">
         Map
       </h2>
       {hasCoordinates && mapUrl ? (

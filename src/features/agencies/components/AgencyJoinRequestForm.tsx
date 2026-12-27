@@ -233,7 +233,7 @@ export function AgencyJoinRequestForm({ agencyId }: AgencyJoinRequestFormProps) 
     return (
       <Card>
         <CardBody className="space-y-4 p-8">
-          <h1 className="text-2xl font-semibold text-gray-900 dark:text-white">
+          <h1 className="text-2xl font-semibold text-heading">
             Sign in to request access
           </h1>
           <p className="text-sm leading-6 text-gray-600 dark:text-gray-300">
@@ -285,7 +285,7 @@ export function AgencyJoinRequestForm({ agencyId }: AgencyJoinRequestFormProps) 
     return (
       <Card>
         <CardBody className="space-y-5 p-8">
-          <h1 className="text-2xl font-semibold text-gray-900 dark:text-white">
+          <h1 className="text-2xl font-semibold text-heading">
             Review request submitted
           </h1>
           <p className="text-sm leading-6 text-gray-600 dark:text-gray-300">
@@ -306,7 +306,7 @@ export function AgencyJoinRequestForm({ agencyId }: AgencyJoinRequestFormProps) 
     return (
       <Card>
         <CardBody className="space-y-5 p-8">
-          <h1 className="text-2xl font-semibold text-gray-900 dark:text-white">
+          <h1 className="text-2xl font-semibold text-heading">
             You have already joined {agencyQuery.data.name}
           </h1>
           <p className="text-sm leading-6 text-gray-600 dark:text-gray-300">
@@ -336,7 +336,7 @@ export function AgencyJoinRequestForm({ agencyId }: AgencyJoinRequestFormProps) 
     return (
       <Card>
         <CardBody className="space-y-5 p-8">
-          <h1 className="text-2xl font-semibold text-gray-900 dark:text-white">
+          <h1 className="text-2xl font-semibold text-heading">
             Your request is pending
           </h1>
           <p className="text-sm leading-6 text-gray-600 dark:text-gray-300">
@@ -371,7 +371,7 @@ export function AgencyJoinRequestForm({ agencyId }: AgencyJoinRequestFormProps) 
               <p className="text-sm font-semibold uppercase tracking-wide text-amber-700 dark:text-amber-300">
                 Returning applicant
               </p>
-              <h1 className="mt-2 text-2xl font-semibold text-gray-900 dark:text-white">
+              <h1 className="mt-2 text-2xl font-semibold text-heading">
                 Request to rejoin {agencyQuery.data.name}
               </h1>
             </div>
@@ -404,7 +404,7 @@ export function AgencyJoinRequestForm({ agencyId }: AgencyJoinRequestFormProps) 
     return (
       <Card>
         <CardBody className="space-y-5 p-8">
-          <h1 className="text-2xl font-semibold text-gray-900 dark:text-white">
+          <h1 className="text-2xl font-semibold text-heading">
             Request submitted
           </h1>
           <p className="text-sm leading-6 text-gray-600 dark:text-gray-300">
@@ -430,7 +430,7 @@ export function AgencyJoinRequestForm({ agencyId }: AgencyJoinRequestFormProps) 
           <p className="text-sm font-semibold uppercase tracking-wide text-primary ">
             {agencyQuery.data.name}
           </p>
-          <h1 className="mt-2 text-3xl font-bold tracking-tight text-gray-900 dark:text-white">
+          <h1 className="mt-2 text-3xl font-bold tracking-tight text-heading">
             Request to Join as Agent
           </h1>
         </div>

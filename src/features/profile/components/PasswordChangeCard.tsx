@@ -42,7 +42,7 @@ export function PasswordChangeCard() {
       <form onSubmit={form.handleSubmit(onSubmit)} noValidate>
         <CardBody className="space-y-5">
           <div className="space-y-1">
-            <h2 className="text-lg font-semibold text-gray-900 dark:text-white">
+            <h2 className="text-lg font-semibold text-heading">
               Reset Password
             </h2>
             <p className="text-sm text-gray-500 dark:text-gray-400">

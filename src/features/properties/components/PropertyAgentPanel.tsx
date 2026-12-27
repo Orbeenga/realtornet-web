@@ -19,14 +19,14 @@ export function PropertyAgentPanel({
 
   return (
     <section className="space-y-5">
-      <h2 className="text-lg font-semibold text-gray-900 dark:text-white">
+      <h2 className="text-lg font-semibold text-heading">
         Agent information
       </h2>
 
       <div className="flex items-center gap-4">
         <PersonAvatar name={displayName || "Agent"} size="lg" />
         <div>
-          <p className="text-base font-semibold text-gray-900 dark:text-white">
+          <p className="text-base font-semibold text-heading">
             {displayName}
           </p>
           <p className="text-sm text-gray-500 dark:text-gray-400">{subtitle}</p>

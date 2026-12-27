@@ -119,7 +119,7 @@ function MetricCard({
         </div>
       )}
       <div>
-        <p className="text-3xl font-bold text-gray-900 dark:text-white">{formatNumber(value)}</p>
+        <p className="text-3xl font-bold text-heading">{formatNumber(value)}</p>
         <p className="text-sm font-medium text-gray-500">{label}</p>
       </div>
     </div>
@@ -172,7 +172,7 @@ function InlineMetric({
         <Icon className="h-5 w-5" />
       </div>
       <div>
-        <p className="text-lg font-semibold text-gray-900 dark:text-white">{formatNumber(value)}</p>
+        <p className="text-lg font-semibold text-heading">{formatNumber(value)}</p>
         <p className="text-xs text-gray-500 dark:text-gray-400">{label}</p>
       </div>
     </Link>
@@ -217,7 +217,7 @@ export function AdminAnalyticsClient() {
     <div className="mx-auto max-w-5xl space-y-8 px-4 py-8">
       {/* Page header */}
       <div className="space-y-1">
-        <h1 className="text-3xl font-bold tracking-tight text-gray-900 dark:text-white">
+        <h1 className="text-3xl font-bold tracking-tight text-heading">
           Admin analytics
         </h1>
         <p className="text-sm text-gray-500 dark:text-gray-400">
@@ -269,7 +269,7 @@ export function AdminAnalyticsClient() {
       {/* ---- Listing state breakdown ---- */}
       {systemStats?.properties?.by_status && (
         <section>
-          <h2 className="mb-5 text-lg font-semibold text-gray-900 dark:text-white">
+          <h2 className="mb-5 text-lg font-semibold text-heading">
             Listings by status
           </h2>
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
@@ -288,7 +288,7 @@ export function AdminAnalyticsClient() {
       {/* ---- Health Score Card ---- */}
       {integrity && (
         <section>
-          <h2 className="mb-5 text-lg font-semibold text-gray-900 dark:text-white">
+          <h2 className="mb-5 text-lg font-semibold text-heading">
             System health
           </h2>
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
@@ -297,7 +297,7 @@ export function AdminAnalyticsClient() {
                 <Activity className="h-6 w-6 text-emerald-600 dark:text-emerald-400" />
               </div>
               <div>
-                <p className="text-3xl font-bold text-gray-900 dark:text-white">
+                <p className="text-3xl font-bold text-heading">
                   {integrity.health_score ?? "—"}
                 </p>
                 <p className="text-sm font-medium text-gray-500">Health score</p>
@@ -308,7 +308,7 @@ export function AdminAnalyticsClient() {
                 <AlertCircle className="h-6 w-6 text-red-600 dark:text-red-400" />
               </div>
               <div>
-                <p className="text-3xl font-bold text-gray-900 dark:text-white">
+                <p className="text-3xl font-bold text-heading">
                   {formatNumber(integrity.high_severity_count)}
                 </p>
                 <p className="text-sm font-medium text-gray-500">High severity</p>
@@ -319,7 +319,7 @@ export function AdminAnalyticsClient() {
                 <FileText className="h-6 w-6 text-primary " />
               </div>
               <div>
-                <p className="text-3xl font-bold text-gray-900 dark:text-white">
+                <p className="text-3xl font-bold text-heading">
                   {formatNumber(integrity.total_issues)}
                 </p>
                 <p className="text-sm font-medium text-gray-500">Total issues</p>
@@ -331,7 +331,7 @@ export function AdminAnalyticsClient() {
 
       {/* ---- Audit activity ---- */}
       <section>
-        <h2 className="mb-5 text-lg font-semibold text-gray-900 dark:text-white">
+        <h2 className="mb-5 text-lg font-semibold text-heading">
           Audit activity
         </h2>
         {auditQuery.isLoading ? <LoadingState /> : null}

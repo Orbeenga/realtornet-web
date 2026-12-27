@@ -62,7 +62,7 @@ export default function LoginForm() {
     <main className="relative flex min-h-screen items-center justify-center bg-gray-50 px-4">
       <Link
         href="/"
-        className="absolute left-6 top-6 text-lg font-bold text-gray-950 transition-colors hover:text-primary"
+        className="absolute left-6 top-6 text-lg font-bold text-heading transition-colors hover:text-primary"
       >
         RealtorNet
       </Link>
@@ -71,7 +71,7 @@ export default function LoginForm() {
         <p className="mb-3 text-sm font-semibold uppercase tracking-[0.18em] text-primary">
           Welcome Back
         </p>
-        <h1 className="mb-2 text-4xl font-bold tracking-tight text-gray-900">
+        <h1 className="mb-2 text-4xl font-bold tracking-tight text-heading">
           Sign in to manage your search
         </h1>
         <p className="mb-8 text-sm text-gray-500">

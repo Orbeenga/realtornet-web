@@ -248,7 +248,7 @@ export default function AccountProfilePage() {
   return (
     <div className="mx-auto max-w-[800px] space-y-8">
       <div className="space-y-2">
-        <h1 className="text-3xl font-bold tracking-tight text-gray-900 dark:text-white">
+        <h1 className="text-3xl font-bold tracking-tight text-heading">
           Account profile
         </h1>
         <p className="text-sm text-gray-500 dark:text-gray-400">
@@ -308,7 +308,7 @@ export default function AccountProfilePage() {
         <form onSubmit={handleSave} noValidate>
           <CardBody className="space-y-8">
             <section aria-label="Profile picture" className="space-y-1">
-              <h2 className="text-lg font-semibold text-gray-900 dark:text-white">
+              <h2 className="text-lg font-semibold text-heading">
                 Profile picture
               </h2>
               <p className="text-sm text-gray-500 dark:text-gray-400">
@@ -358,7 +358,7 @@ export default function AccountProfilePage() {
 
             <section aria-label="Personal details" className="space-y-5">
               <div className="space-y-1">
-                <h2 className="text-lg font-semibold text-gray-900 dark:text-white">
+                <h2 className="text-lg font-semibold text-heading">
                   Personal details
                 </h2>
                 <p className="text-sm text-gray-500 dark:text-gray-400">

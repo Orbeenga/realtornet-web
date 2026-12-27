@@ -84,7 +84,7 @@ function PopoverContent({ onDismiss }: { onDismiss: () => void }) {
           <X className="h-3.5 w-3.5" />
         </button>
       </div>
-      <h2 className="mt-3 text-xl font-bold leading-tight text-gray-950 dark:text-white">
+      <h2 className="mt-3 text-xl font-bold leading-tight text-heading">
         Agencies to listings to agents
       </h2>
       <p className="mt-2 text-sm leading-6 text-gray-600 dark:text-gray-300">

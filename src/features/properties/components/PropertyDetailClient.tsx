@@ -272,7 +272,7 @@ export function PropertyDetailClient({ id }: PropertyDetailClientProps) {
       <section className="space-y-4">
         <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
           <div className="space-y-3">
-            <h1 className="text-3xl font-bold tracking-tight text-gray-900 dark:text-white">
+            <h1 className="text-3xl font-bold tracking-tight text-heading">
               {property.title}
             </h1>
             <div className="flex flex-wrap gap-2">

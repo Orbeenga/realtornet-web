@@ -19,7 +19,7 @@ export function Footer() {
       <div className="mx-auto max-w-7xl px-4 py-10 sm:px-6 lg:px-8">
         <div className="grid grid-cols-2 gap-6 sm:grid-cols-2 lg:grid-cols-4">
           <div className="space-y-4">
-            <Link href="/" className="inline-block text-xl font-bold text-gray-900 dark:text-white">
+            <Link href="/" className="inline-block text-xl font-bold text-heading">
               RealtorNet
             </Link>
             <p className="text-sm leading-6 text-gray-600 dark:text-gray-300">
@@ -29,7 +29,7 @@ export function Footer() {
           </div>
 
           <div>
-            <h3 className="text-sm font-semibold text-gray-900 dark:text-white">
+            <h3 className="text-sm font-semibold text-heading">
               Explore
             </h3>
             <ul className="mt-4 space-y-3">
@@ -47,7 +47,7 @@ export function Footer() {
           </div>
 
           <div>
-            <h3 className="text-sm font-semibold text-gray-900 dark:text-white">
+            <h3 className="text-sm font-semibold text-heading">
               Legal
             </h3>
             <ul className="mt-4 space-y-3">
@@ -65,7 +65,7 @@ export function Footer() {
           </div>
 
           <div>
-            <h3 className="text-sm font-semibold text-gray-900 dark:text-white">
+            <h3 className="text-sm font-semibold text-heading">
               Contact
             </h3>
             <ul className="mt-4 space-y-3 text-sm text-gray-600 dark:text-gray-300">

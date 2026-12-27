@@ -280,7 +280,7 @@ export function AgencyProfileHeader({ agency }: AgencyProfileHeaderProps) {
           <div className="min-w-0 flex-1 space-y-4">
             <div className="flex flex-col justify-between gap-3 lg:flex-row lg:items-start">
               <div className="flex flex-wrap items-center gap-2">
-                <h1 className="text-3xl font-bold tracking-tight text-gray-900 dark:text-white">
+                <h1 className="text-3xl font-bold tracking-tight text-heading">
                   {agency.name}
                 </h1>
                 {isVerifiedAgency(agency) ? (

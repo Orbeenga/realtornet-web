@@ -77,7 +77,7 @@ export function EmailChangeCard({ currentEmail }: { currentEmail: string }) {
     <Card>
       <CardBody className="space-y-5">
         <div className="space-y-1">
-          <h2 className="text-lg font-semibold text-gray-900 dark:text-white">
+          <h2 className="text-lg font-semibold text-heading">
             Change email
           </h2>
           <p className="text-sm text-gray-500 dark:text-gray-400">

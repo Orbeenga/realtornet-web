@@ -43,7 +43,7 @@ export function PropertySpecsPanel({
     <section className="space-y-6">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h2 className="text-lg font-semibold text-gray-900 dark:text-white">
+          <h2 className="text-lg font-semibold text-heading">
             Property details
           </h2>
           <p className="text-sm text-gray-500 dark:text-gray-400">
@@ -78,7 +78,7 @@ export function PropertySpecsPanel({
             <p className="text-xs font-medium uppercase tracking-wide text-gray-500 dark:text-gray-400">
               {spec.label}
             </p>
-            <p className="mt-1 text-sm font-semibold text-gray-900 dark:text-white">
+            <p className="mt-1 text-sm font-semibold text-heading">
               {spec.value}
             </p>
           </div>

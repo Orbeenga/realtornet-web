@@ -328,7 +328,7 @@ export function AdminAgenciesClient() {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-3xl font-bold tracking-tight text-gray-900 dark:text-white">
+        <h1 className="text-3xl font-bold tracking-tight text-heading">
           Agency applications
         </h1>
         <p className="mt-2 text-sm text-gray-600 dark:text-gray-300">
@@ -351,7 +351,7 @@ export function AdminAgenciesClient() {
       </div>
 
       <section className="space-y-4">
-        <h2 className="text-xl font-semibold text-gray-900 dark:text-white">
+        <h2 className="text-xl font-semibold text-heading">
           {activeTab === "verification" ? "Verification queue" : `${activeTabLabel} agencies`}
         </h2>
         {activeTab === "verification" ? (
@@ -375,7 +375,7 @@ export function AdminAgenciesClient() {
                       <div className="flex flex-col justify-between gap-4 md:flex-row md:items-start">
                         <div className="space-y-2">
                           <div className="flex flex-wrap items-center gap-2">
-                            <h3 className="text-lg font-semibold text-gray-900 dark:text-white">
+                            <h3 className="text-lg font-semibold text-heading">
                               {item.agency_name}
                             </h3>
                             <Badge variant={getStatusBadgeVariant(item.status)}>
@@ -509,7 +509,7 @@ export function AdminAgenciesClient() {
                 <div className="flex flex-col justify-between gap-4 md:flex-row md:items-start">
                   <div className="space-y-2">
                     <div className="flex flex-wrap items-center gap-2">
-                      <h2 className="text-lg font-semibold text-gray-900 dark:text-white">
+                      <h2 className="text-lg font-semibold text-heading">
                         {agency.name}
                       </h2>
                       <Badge variant={getStatusBadgeVariant(agency.status)}>

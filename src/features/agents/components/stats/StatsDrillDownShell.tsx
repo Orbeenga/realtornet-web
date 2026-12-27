@@ -25,7 +25,7 @@ export function StatsDrillDownShell({
           Back to My Stats
         </Link>
         <div>
-          <h1 className="text-3xl font-bold tracking-tight text-gray-900 dark:text-white">
+          <h1 className="text-3xl font-bold tracking-tight text-heading">
             {title}
             {countLabel ? (
               <span className="ml-2 text-2xl font-semibold text-gray-500 dark:text-gray-400">

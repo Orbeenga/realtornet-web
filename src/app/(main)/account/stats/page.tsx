@@ -138,7 +138,7 @@ export default function AgentStatsPage() {
           </svg>
           Back to properties
         </Link>
-        <h1 className="text-3xl font-bold tracking-tight text-gray-900 dark:text-white">
+        <h1 className="text-3xl font-bold tracking-tight text-heading">
           My Stats
         </h1>
         <p className="text-sm text-gray-500 dark:text-gray-400">
@@ -169,7 +169,7 @@ export default function AgentStatsPage() {
                 <Building2 className="h-6 w-6 text-violet-600 dark:text-violet-400" />
               </div>
               <div>
-                <p className="text-3xl font-bold text-gray-900 dark:text-white">{totalListings}</p>
+                <p className="text-3xl font-bold text-heading">{totalListings}</p>
                 <p className="text-sm font-medium text-gray-500">Total listings</p>
               </div>
             </Link>
@@ -181,7 +181,7 @@ export default function AgentStatsPage() {
                 <Activity className="h-6 w-6 text-amber-600 dark:text-amber-400" />
               </div>
               <div>
-                <p className="text-3xl font-bold text-gray-900 dark:text-white">{pendingCount}</p>
+                <p className="text-3xl font-bold text-heading">{pendingCount}</p>
                 <p className="text-sm font-medium text-gray-500">Pending actions</p>
               </div>
             </Link>
@@ -193,7 +193,7 @@ export default function AgentStatsPage() {
                 <Inbox className="h-6 w-6 text-primary " />
               </div>
               <div>
-                <p className="text-3xl font-bold text-gray-900 dark:text-white">
+                <p className="text-3xl font-bold text-heading">
                   {stats.total_inquiries_received}
                 </p>
                 <p className="text-sm font-medium text-gray-500">Inquiries received</p>
@@ -203,7 +203,7 @@ export default function AgentStatsPage() {
 
           {stats.listings_by_status && Object.keys(stats.listings_by_status).length > 0 ? (
             <section>
-              <h2 className="mb-5 text-lg font-semibold text-gray-900 dark:text-white">
+              <h2 className="mb-5 text-lg font-semibold text-heading">
                 Listings by status
               </h2>
               <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
@@ -229,7 +229,7 @@ export default function AgentStatsPage() {
                           <Icon className="h-5 w-5" />
                         </div>
                         <div className="min-w-0">
-                          <p className="text-lg font-bold text-gray-900 dark:text-white">{count}</p>
+                          <p className="text-lg font-bold text-heading">{count}</p>
                           <p className="text-xs font-medium uppercase tracking-wide text-gray-500">
                             {status.replace(/_/g, " ")}
                           </p>
@@ -249,12 +249,12 @@ export default function AgentStatsPage() {
             >
               <div className="flex items-center gap-2">
                 <MessageCircle className="h-5 w-5 text-gray-500" />
-                <h2 className="text-lg font-semibold text-gray-900 dark:text-white">
+                <h2 className="text-lg font-semibold text-heading">
                   Inquiry response rate
                 </h2>
               </div>
               <div className="flex items-baseline gap-2">
-                <p className="text-3xl font-bold text-gray-900 dark:text-white">
+                <p className="text-3xl font-bold text-heading">
                   {respondedRate}%
                   <span className="ml-2 text-base font-medium text-gray-500">
                     ({stats.inquiries_responded} responded of {stats.total_inquiries_received})
@@ -279,7 +279,7 @@ export default function AgentStatsPage() {
             >
               <div className="flex items-center gap-2">
                 <Users className="h-5 w-5 text-gray-500" />
-                <h2 className="text-lg font-semibold text-gray-900 dark:text-white">
+                <h2 className="text-lg font-semibold text-heading">
                   Agency memberships
                 </h2>
               </div>
@@ -309,7 +309,7 @@ export default function AgentStatsPage() {
                             <p className="text-sm font-medium capitalize text-gray-700 dark:text-gray-300">
                               {status}
                             </p>
-                            <p className="text-lg font-bold text-gray-900 dark:text-white">
+                            <p className="text-lg font-bold text-heading">
                               {count}
                             </p>
                           </div>

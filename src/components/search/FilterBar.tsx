@@ -544,7 +544,7 @@ export const FilterBar = forwardRef<FilterBarHandle, FilterBarProps>(function Fi
               {customMinMode ? (
                 <div>
                   <div className="flex items-center justify-between border-b border-gray-100 px-4 py-2 dark:border-gray-800">
-                    <span className="text-sm font-semibold text-gray-900 dark:text-white">Custom Min Price</span>
+                    <span className="text-sm font-semibold text-heading">Custom Min Price</span>
                   </div>
                   <div className="p-4 space-y-3">
                     <div className="relative">
@@ -560,7 +560,7 @@ export const FilterBar = forwardRef<FilterBarHandle, FilterBarProps>(function Fi
               ) : (
                 <div>
                   <div className="flex items-center justify-between border-b border-gray-100 px-4 py-2 dark:border-gray-800">
-                    <span className="text-sm font-semibold text-gray-900 dark:text-white">Min Price</span>
+                    <span className="text-sm font-semibold text-heading">Min Price</span>
                   </div>
                   <ul className="py-1 overflow-y-auto max-h-60">
                     <li>
@@ -607,7 +607,7 @@ export const FilterBar = forwardRef<FilterBarHandle, FilterBarProps>(function Fi
               {customMaxMode ? (
                 <div>
                   <div className="flex items-center justify-between border-b border-gray-100 px-4 py-2 dark:border-gray-800">
-                    <span className="text-sm font-semibold text-gray-900 dark:text-white">Custom Max Price</span>
+                    <span className="text-sm font-semibold text-heading">Custom Max Price</span>
                   </div>
                   <div className="p-4 space-y-3">
                     <div className="relative">
@@ -623,7 +623,7 @@ export const FilterBar = forwardRef<FilterBarHandle, FilterBarProps>(function Fi
               ) : (
                 <div>
                   <div className="flex items-center justify-between border-b border-gray-100 px-4 py-2 dark:border-gray-800">
-                    <span className="text-sm font-semibold text-gray-900 dark:text-white">Max Price</span>
+                    <span className="text-sm font-semibold text-heading">Max Price</span>
                   </div>
                   <ul className="py-1 overflow-y-auto max-h-60">
                     <li>

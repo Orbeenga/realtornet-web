@@ -38,7 +38,7 @@ function PageIntro({
         Back to listings
       </Link>
       <div>
-        <h1 className="text-3xl font-bold tracking-tight text-gray-900 dark:text-white">
+        <h1 className="text-3xl font-bold tracking-tight text-heading">
           {title}
         </h1>
         <p className="text-sm text-gray-500 dark:text-gray-400">{description}</p>

@@ -110,7 +110,7 @@ function ReceivedInquiryCard({
             <p className="text-xs font-medium uppercase tracking-wide text-gray-500 dark:text-gray-400">
               Property
             </p>
-            <h2 className="line-clamp-2 text-lg font-semibold text-gray-900 dark:text-white">
+            <h2 className="line-clamp-2 text-lg font-semibold text-heading">
               {property?.title ?? "Property listing"}
             </h2>
             <p className="text-sm text-gray-500 dark:text-gray-400">

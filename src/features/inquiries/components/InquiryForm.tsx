@@ -76,7 +76,7 @@ export function InquiryForm({ propertyId }: InquiryFormProps) {
   if (!user) {
     return (
       <section className="space-y-3 text-sm text-gray-600 dark:text-gray-300">
-        <h2 className="text-lg font-semibold text-gray-900 dark:text-white">
+        <h2 className="text-lg font-semibold text-heading">
           Send an inquiry
         </h2>
         <p>Log in to contact the listing agent about this property.</p>
@@ -98,7 +98,7 @@ export function InquiryForm({ propertyId }: InquiryFormProps) {
     <section className="space-y-4">
       <div>
         <div>
-          <h2 className="text-lg font-semibold text-gray-900 dark:text-white">
+          <h2 className="text-lg font-semibold text-heading">
             Send an inquiry
           </h2>
           <p className="text-sm text-gray-500 dark:text-gray-400">

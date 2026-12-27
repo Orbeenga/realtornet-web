@@ -203,7 +203,7 @@ export function ReviewSection({ target, targetId }: ReviewSectionProps) {
     <section className="space-y-4">
       <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-end">
         <div>
-          <h2 className="text-xl font-semibold text-gray-900 dark:text-white">
+          <h2 className="text-xl font-semibold text-heading">
             Reviews
           </h2>
           <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">
@@ -293,7 +293,7 @@ export function ReviewSection({ target, targetId }: ReviewSectionProps) {
         <Card>
           <CardBody className="space-y-4">
             <div>
-              <h3 className="text-lg font-semibold text-gray-900 dark:text-white">
+              <h3 className="text-lg font-semibold text-heading">
                 Leave a review
               </h3>
               <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">

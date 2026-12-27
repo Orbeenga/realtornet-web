@@ -133,7 +133,7 @@ export function Navbar() {
             <Link
               href="/"
               prefetch={false}
-              className="text-lg font-bold tracking-tight text-gray-900 dark:text-white"
+              className="text-lg font-bold tracking-tight text-heading"
               style={{
                 alignItems: "center",
                 display: "inline-flex",
@@ -191,7 +191,7 @@ export function Navbar() {
                     className="absolute right-0 top-full z-50 mt-2 w-64 overflow-hidden rounded-xl border border-gray-200 bg-white py-2 shadow-lg dark:border-gray-800 dark:bg-gray-900"
                   >
                     <div className="border-b border-gray-100 px-4 py-3 dark:border-gray-800">
-                      <p className="truncate text-sm font-semibold text-gray-900 dark:text-white">
+                      <p className="truncate text-sm font-semibold text-heading">
                         {displayName}
                       </p>
                       <p className="truncate text-xs text-gray-500 dark:text-gray-400">
@@ -266,7 +266,7 @@ export function Navbar() {
               <Link
                 href="/"
                 prefetch={false}
-                className="text-lg font-bold tracking-tight text-gray-900 dark:text-white"
+                className="text-lg font-bold tracking-tight text-heading"
               >
                 RealtorNet
               </Link>
@@ -321,7 +321,7 @@ export function Navbar() {
                 {user ? (
                   <div className="space-y-2">
                     <div className="px-4 pb-2">
-                      <p className="truncate text-sm font-semibold text-gray-900 dark:text-white">
+                      <p className="truncate text-sm font-semibold text-heading">
                         {displayName}
                       </p>
                       <p className="truncate text-xs text-gray-500 dark:text-gray-400">

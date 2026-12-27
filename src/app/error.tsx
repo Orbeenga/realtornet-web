@@ -4,7 +4,7 @@ import Link from "next/link";
 export default function GlobalError({ error, reset }: { error: Error & { digest?: string }; reset: () => void }) {
   return (
     <main className="mx-auto max-w-2xl px-4 py-16">
-      <h1 className="text-2xl font-semibold text-gray-900 dark:text-white">Something went wrong</h1>
+      <h1 className="text-2xl font-semibold text-heading">Something went wrong</h1>
       <p className="mt-2 text-gray-600 dark:text-gray-300">
         An unexpected error occurred. You can try again or return to the homepage.
       </p>

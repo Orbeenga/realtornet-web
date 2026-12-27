@@ -172,7 +172,7 @@ function PropertyModerationCard({
               <Link
                 href={`/properties/${property.property_id}`}
                 prefetch={false}
-                className="text-lg font-semibold text-gray-900 hover:text-primary dark:text-white "
+                className="text-lg font-semibold text-heading hover:text-primary "
               >
                 {property.title}
               </Link>
@@ -502,7 +502,7 @@ export function AdminPropertiesClient() {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-3xl font-bold tracking-tight text-gray-900 dark:text-white">
+        <h1 className="text-3xl font-bold tracking-tight text-heading">
           Property moderation
         </h1>
         <p className="mt-2 text-sm text-gray-600 dark:text-gray-300">
@@ -525,7 +525,7 @@ export function AdminPropertiesClient() {
       </div>
 
       <section className="space-y-4">
-        <h2 className="text-xl font-semibold text-gray-900 dark:text-white">
+        <h2 className="text-xl font-semibold text-heading">
           {activeTabLabel}
         </h2>
         {activeProperties.length === 0 ? (

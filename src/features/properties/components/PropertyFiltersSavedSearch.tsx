@@ -124,7 +124,7 @@ export function PropertyFiltersSavedSearch({
     <div className="space-y-3 border-t border-gray-200 pt-5 dark:border-gray-800">
       <div className="flex items-center justify-between gap-3">
         <div>
-          <p className="text-sm font-semibold text-gray-900 dark:text-white">
+          <p className="text-sm font-semibold text-heading">
             Save this search
           </p>
           <p className="text-xs text-gray-500 dark:text-gray-400">

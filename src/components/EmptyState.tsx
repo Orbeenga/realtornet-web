@@ -22,7 +22,7 @@ export function EmptyState({
       {icon ? (
         <div className="mb-4 text-gray-300 dark:text-gray-600">{icon}</div>
       ) : null}
-      <h3 className="mb-1 text-base font-semibold text-gray-900 dark:text-gray-100">
+      <h3 className="mb-1 text-base font-semibold text-heading">
         {title}
       </h3>
       {description ? (

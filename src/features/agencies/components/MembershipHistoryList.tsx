@@ -599,7 +599,7 @@ export function TimelineHeader({
         <div className="flex flex-wrap items-start gap-x-2 gap-y-1">
           <div className="flex flex-wrap items-center gap-x-2">
             {layout === "hero" ? (
-              <h1 className="text-3xl font-bold tracking-tight text-gray-900 dark:text-white">
+              <h1 className="text-3xl font-bold tracking-tight text-heading">
                 {name}
               </h1>
             ) : href ? (

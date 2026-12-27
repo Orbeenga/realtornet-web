@@ -173,7 +173,7 @@ export function EditListingClient({ id }: EditListingClientProps) {
   return (
     <div className="mx-auto max-w-[800px] space-y-6">
       <div className="space-y-2">
-        <h1 className="text-3xl font-bold tracking-tight text-gray-900 dark:text-white">
+        <h1 className="text-3xl font-bold tracking-tight text-heading">
           Edit listing
         </h1>
         <p className="text-sm text-gray-500 dark:text-gray-400">
@@ -201,7 +201,7 @@ export function EditListingClient({ id }: EditListingClientProps) {
       <PropertyImageManager propertyId={propertyQuery.data.property_id} variant="plain" />
       <section className="space-y-5">
         <div>
-          <h2 className="text-lg font-semibold text-gray-900 dark:text-white">
+          <h2 className="text-lg font-semibold text-heading">
             Amenities
           </h2>
           <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">
