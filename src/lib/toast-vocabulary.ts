@@ -35,6 +35,11 @@ export const AGENCY_APPROVE_FAILED_TOAST = "Could not approve agency";
 export const AGENCY_REJECT_FAILED_TOAST = "Could not reject agency";
 export const AGENCY_REVOKE_FAILED_TOAST = "Could not revoke agency approval";
 export const AGENCY_SUSPEND_FAILED_TOAST = "Could not suspend agency";
+export const AGENCY_VERIFIED_TOAST = "Agency verified.";
+export const AGENCY_VERIFY_FAILED_TOAST = "Could not verify agency";
+export const AGENCY_ACTION_NEEDED_TOAST = "Verification marked as action needed.";
+export const AGENCY_ACTION_NEEDED_FAILED_TOAST =
+  "Could not mark verification as action needed";
 
 // --- Agency apply / join ---
 export const JOIN_REQUEST_SUBMITTED_TOAST = "Join request submitted";

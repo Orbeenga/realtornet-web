@@ -5,27 +5,34 @@ import Link from "next/link";
 import { Badge, Button, Card, CardBody, EmptyState, ErrorState, Input, LoadingState } from "@/components";
 import {
   useAdminAgencies,
+  useAdminVerificationQueue,
   useApproveAgencyApplication,
+  useMarkAgencyVerificationActionNeeded,
   useRejectAgencyApplication,
   useRevokeAgencyApproval,
   useSuspendAgency,
+  useVerifyAgency,
 } from "@/features/agencies/hooks";
 import { useAdminRoleGate } from "@/hooks/useAdminRoleGate";
 import { PairAmbientText } from "@/features/agencies/components/MembershipHistoryList";
 import { ApiError } from "@/lib/api/client";
 import { notify } from "@/lib/toast";
 import {
+  AGENCY_ACTION_NEEDED_FAILED_TOAST,
+  AGENCY_ACTION_NEEDED_TOAST,
   AGENCY_APPROVE_FAILED_TOAST,
   AGENCY_REJECT_FAILED_TOAST,
   AGENCY_REVOKE_FAILED_TOAST,
   AGENCY_SUSPEND_FAILED_TOAST,
+  AGENCY_VERIFIED_TOAST,
+  AGENCY_VERIFY_FAILED_TOAST,
   resolveAgencyDecisionToast,
   resolveReasonRequiredToast,
 } from "@/lib/toast-vocabulary";
-import type { Agency, AgencyStatus } from "@/types";
+import type { AdminAgencyVerificationQueueItem, Agency, AgencyStatus } from "@/types";
 import { formatMembershipDateTime } from "@/features/agencies/components/membershipHistory";
 
-type AdminAgencyTab = AgencyStatus | "revocation";
+type AdminAgencyTab = AgencyStatus | "revocation" | "verification";
 
 const ADMIN_AGENCY_TABS: Array<{ value: AdminAgencyTab; label: string }> = [
   ...Object.entries({
@@ -38,6 +45,7 @@ const ADMIN_AGENCY_TABS: Array<{ value: AdminAgencyTab; label: string }> = [
     label,
   })),
   { value: "revocation", label: "Revocation review" },
+  { value: "verification", label: "Verification queue" },
 ];
 
 function formatDateTime(value?: string | null) {
@@ -92,11 +100,16 @@ export function AdminAgenciesClient() {
   const approvedAgenciesQuery = useAdminAgencies("approved", gate.isAllowed);
   const rejectedAgenciesQuery = useAdminAgencies("rejected", gate.isAllowed);
   const suspendedAgenciesQuery = useAdminAgencies("suspended", gate.isAllowed);
+  const verificationQueueQuery = useAdminVerificationQueue(gate.isAllowed);
   const approveAgency = useApproveAgencyApplication();
   const rejectAgency = useRejectAgencyApplication();
   const revokeAgency = useRevokeAgencyApproval();
   const suspendAgency = useSuspendAgency();
+  const verifyAgency = useVerifyAgency();
+  const markActionNeeded = useMarkAgencyVerificationActionNeeded();
   const [decisionReasons, setDecisionReasons] = useState<Record<number, string>>({});
+  const [verificationReasons, setVerificationReasons] = useState<Record<number, string>>({});
+  const [verificationExpiries, setVerificationExpiries] = useState<Record<number, string>>({});
   const [emailStatusMessages, setEmailStatusMessages] = useState<Record<number, string>>({});
   const [activeTab, setActiveTab] = useState<AdminAgencyTab>("pending");
 
@@ -203,6 +216,57 @@ export function AdminAgenciesClient() {
     }
   };
 
+  const handleVerify = async (agencyId: number) => {
+    const expiryDate = verificationExpiries[agencyId]?.trim();
+    const expiresAt = expiryDate ? `${expiryDate}T23:59:59Z` : null;
+
+    try {
+      await verifyAgency.mutateAsync({ agencyId, expiresAt });
+      notify.success(AGENCY_VERIFIED_TOAST);
+      setVerificationExpiries((current) => {
+        const next = { ...current };
+        delete next[agencyId];
+        return next;
+      });
+      setVerificationReasons((current) => {
+        const next = { ...current };
+        delete next[agencyId];
+        return next;
+      });
+    } catch (error) {
+      notify.error(
+        error instanceof ApiError && typeof error.detail === "string"
+          ? error.detail
+          : AGENCY_VERIFY_FAILED_TOAST,
+      );
+    }
+  };
+
+  const handleMarkActionNeeded = async (agencyId: number) => {
+    const reason = verificationReasons[agencyId]?.trim();
+
+    if (!reason) {
+      notify.error(resolveReasonRequiredToast("marking action needed for", "the agency"));
+      return;
+    }
+
+    try {
+      await markActionNeeded.mutateAsync({ agencyId, payload: { reason } });
+      notify.success(AGENCY_ACTION_NEEDED_TOAST);
+      setVerificationReasons((current) => {
+        const next = { ...current };
+        delete next[agencyId];
+        return next;
+      });
+    } catch (error) {
+      notify.error(
+        error instanceof ApiError && typeof error.detail === "string"
+          ? error.detail
+          : AGENCY_ACTION_NEEDED_FAILED_TOAST,
+      );
+    }
+  };
+
   if (gate.isChecking || !gate.isAllowed) {
     return <LoadingState />;
   }
@@ -212,6 +276,7 @@ export function AdminAgenciesClient() {
     approvedAgenciesQuery,
     rejectedAgenciesQuery,
     suspendedAgenciesQuery,
+    verificationQueueQuery,
   ];
 
   if (agencyQueries.some((query) => query.isLoading)) {
@@ -228,6 +293,7 @@ export function AdminAgenciesClient() {
           void approvedAgenciesQuery.refetch();
           void rejectedAgenciesQuery.refetch();
           void suspendedAgenciesQuery.refetch();
+          void verificationQueueQuery.refetch();
         }}
       />
     );
@@ -237,15 +303,25 @@ export function AdminAgenciesClient() {
   const approvedAgencies = approvedAgenciesQuery.data ?? [];
   const rejectedAgencies = rejectedAgenciesQuery.data ?? [];
   const suspendedAgencies = suspendedAgenciesQuery.data ?? [];
+  const verificationQueue: AdminAgencyVerificationQueueItem[] =
+    verificationQueueQuery.data ?? [];
   const revocationReviewAgencies = pendingAgencies.filter(isRevocationReviewAgency);
-  const agenciesByStatus: Record<AdminAgencyTab, Agency[]> = {
+  const agenciesByStatus: Record<Exclude<AdminAgencyTab, "verification">, Agency[]> = {
     pending: pendingAgencies,
     approved: approvedAgencies,
     rejected: rejectedAgencies,
     suspended: suspendedAgencies,
     revocation: revocationReviewAgencies,
   };
-  const activeAgencies = agenciesByStatus[activeTab];
+  const tabCounts: Record<AdminAgencyTab, number> = {
+    pending: pendingAgencies.length,
+    approved: approvedAgencies.length,
+    rejected: rejectedAgencies.length,
+    suspended: suspendedAgencies.length,
+    revocation: revocationReviewAgencies.length,
+    verification: verificationQueue.length,
+  };
+  const activeAgencies = activeTab === "verification" ? [] : agenciesByStatus[activeTab];
   const activeTabLabel =
     ADMIN_AGENCY_TABS.find((tab) => tab.value === activeTab)?.label ?? activeTab;
 
@@ -269,16 +345,154 @@ export function AdminAgenciesClient() {
             size="sm"
             onClick={() => setActiveTab(value)}
           >
-            {label} ({agenciesByStatus[value].length})
+            {label} ({tabCounts[value]})
           </Button>
         ))}
       </div>
 
       <section className="space-y-4">
         <h2 className="text-xl font-semibold text-gray-900 dark:text-white">
-          {activeTabLabel} agencies
+          {activeTab === "verification" ? "Verification queue" : `${activeTabLabel} agencies`}
         </h2>
-        {activeAgencies.length === 0 ? (
+        {activeTab === "verification" ? (
+          verificationQueue.length === 0 ? (
+            <EmptyState
+              title="No agencies awaiting verification"
+              description="Agencies whose owners request verification appear here for manual admin review."
+            />
+          ) : (
+            <div className="space-y-4">
+              {verificationQueue.map((item) => {
+                const verifyVariables = verifyAgency.variables;
+                const verifyingThis =
+                  verifyAgency.isPending &&
+                  (typeof verifyVariables === "number"
+                    ? verifyVariables === item.agency_id
+                    : verifyVariables?.agencyId === item.agency_id);
+                return (
+                  <Card key={item.agency_id}>
+                    <CardBody className="space-y-5">
+                      <div className="flex flex-col justify-between gap-4 md:flex-row md:items-start">
+                        <div className="space-y-2">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <h3 className="text-lg font-semibold text-gray-900 dark:text-white">
+                              {item.agency_name}
+                            </h3>
+                            <Badge variant={getStatusBadgeVariant(item.status)}>
+                              {getStatusLabel(item.status)}
+                            </Badge>
+                            <Badge variant="warning">Needs review</Badge>
+                          </div>
+                          <p className="text-xs text-muted-foreground">
+                            Verification is granted manually by an admin. Mark action needed if more information is required.
+                          </p>
+                        </div>
+                        <div className="flex flex-wrap gap-2">
+                          <Button
+                            type="button"
+                            size="sm"
+                            loading={verifyingThis}
+                            onClick={() => void handleVerify(item.agency_id)}
+                          >
+                            Verify
+                          </Button>
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="destructive"
+                            loading={
+                              markActionNeeded.isPending &&
+                              markActionNeeded.variables?.agencyId === item.agency_id
+                            }
+                            onClick={() => void handleMarkActionNeeded(item.agency_id)}
+                          >
+                            Mark action needed
+                          </Button>
+                          <Link
+                            href={`/agencies/${item.agency_id}`}
+                            className="inline-flex h-8 items-center justify-center rounded-lg bg-secondary px-2.5 text-sm font-medium text-secondary-foreground transition-colors hover:bg-secondary/80"
+                          >
+                            View
+                          </Link>
+                        </div>
+                      </div>
+
+                      <div className="grid gap-4 text-sm md:grid-cols-3">
+                        <div>
+                          <p className="text-xs font-medium uppercase tracking-wide text-gray-500 dark:text-gray-400">
+                            Owner
+                          </p>
+                          <p className="mt-1 font-medium text-gray-900 dark:text-white">
+                            {item.owner_name ?? "Not provided"}
+                          </p>
+                          <p className="text-gray-500 dark:text-gray-400">
+                            {item.owner_email ?? "Email unavailable"}
+                          </p>
+                          {item.owner_user_id != null ? (
+                            <p className="text-xs text-muted-foreground">
+                              Owner ID: {item.owner_user_id}
+                            </p>
+                          ) : null}
+                        </div>
+                        <div>
+                          <p className="text-xs font-medium uppercase tracking-wide text-gray-500 dark:text-gray-400">
+                            Application snapshot
+                          </p>
+                          <p className="mt-1 text-gray-700 dark:text-gray-200">
+                            {item.application_id != null
+                              ? `Application #${item.application_id} (${item.application_status ?? "unknown"})`
+                              : "No linked application"}
+                          </p>
+                          <p className="text-gray-500 dark:text-gray-400">
+                            Submitted {formatDateTime(item.application_submitted_at)}
+                          </p>
+                        </div>
+                        <div>
+                          <p className="text-xs font-medium uppercase tracking-wide text-gray-500 dark:text-gray-400">
+                            Request snapshot
+                          </p>
+                          <p className="mt-1 text-gray-700 dark:text-gray-200">
+                            Requested {formatDateTime(item.requested_at)}
+                          </p>
+                          {item.request_event_id != null ? (
+                            <p className="text-xs text-muted-foreground">
+                              Event ID: {item.request_event_id}
+                            </p>
+                          ) : null}
+                        </div>
+                      </div>
+
+                      <div className="grid gap-4 md:grid-cols-2">
+                        <Input
+                          label="Verification expiry (optional)"
+                          type="date"
+                          value={verificationExpiries[item.agency_id] ?? ""}
+                          onChange={(event) =>
+                            setVerificationExpiries((current) => ({
+                              ...current,
+                              [item.agency_id]: event.target.value,
+                            }))
+                          }
+                        />
+                        <Input
+                          label="Action-needed reason"
+                          placeholder="Required when marking action needed"
+                          value={verificationReasons[item.agency_id] ?? ""}
+                          onChange={(event) =>
+                            setVerificationReasons((current) => ({
+                              ...current,
+                              [item.agency_id]: event.target.value,
+                            }))
+                          }
+                        />
+                      </div>
+                    </CardBody>
+                  </Card>
+                );
+              })}
+            </div>
+          )
+        ) : activeAgencies.length === 0 ? (
           <EmptyState
             title={`No ${activeTab} agencies`}
             description={

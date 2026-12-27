@@ -217,6 +217,7 @@ const UNGATED_ALLOWLIST: Record<string, string> = {
   useRestoreProperty: "[operator] operator restore; audited, reversible",
   useVerifyProperty: "[operator] operator moderation flag; audited, reversible",
   useVerifyAgency: "[operator] admin manual verification writer; audited, reversible via revoke",
+  useMarkAgencyVerificationActionNeeded: "[operator] inline-reason decision; audited, reversible",
   useRejectPermanent: "[operator] dedicated permanent-reject dialog verified; audited",
   // Own-confirm tier (verified bespoke confirms, all call sites audited).
   useInviteAgencyAgent: "[own-confirm] invite form with verdict Gate-1 plus native confirm",

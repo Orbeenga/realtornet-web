@@ -216,6 +216,18 @@ assert(
   "request verification mirrors the backend queue, notification, and requestable statuses",
 );
 
+// 6. Admin verification queue UI wires queue, verify, and action-needed hooks.
+const adminAgenciesSource = read("features", "agencies", "components", "AdminAgenciesClient.tsx");
+assert(
+  adminAgenciesSource.includes("useAdminVerificationQueue") &&
+    adminAgenciesSource.includes("useVerifyAgency") &&
+    adminAgenciesSource.includes("useMarkAgencyVerificationActionNeeded") &&
+    adminAgenciesSource.includes("Verification queue") &&
+    adminAgenciesSource.includes("Mark action needed") &&
+    adminAgenciesSource.includes("Verify"),
+  "AdminAgenciesClient exposes the Verification queue tab wired to verify and action-needed hooks",
+);
+
 if (failures > 0) {
   console.error(`${failures} agency governance check(s) failed.`);
   process.exit(1);

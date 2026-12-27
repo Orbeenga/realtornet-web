@@ -58,6 +58,8 @@ export type MyAgencyMembershipResponse = components["schemas"]["MyAgencyMembersh
 export type MyAgencyJoinRequestResponse = components["schemas"]["MyAgencyJoinRequestResponse"];
 export type MyAgentMembershipStatusResponse = components["schemas"]["MyAgentMembershipStatusResponse"];
 export type AgencyRejectRequest = components["schemas"]["AgencyRejectRequest"];
+export type AdminAgencyVerificationQueueItem =
+  components["schemas"]["AdminAgencyVerificationQueueItem"];
 export type UserDeactivateRequest = components["schemas"]["UserDeactivateRequest"];
 export type AgencyReviewCreate = components["schemas"]["AgencyReviewCreate"];
 export type AgencyReviewResponse = components["schemas"]["AgencyReviewResponse"];

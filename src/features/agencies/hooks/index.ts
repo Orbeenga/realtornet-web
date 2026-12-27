@@ -28,8 +28,10 @@ export {
 } from "./useAgencies";
 export {
   useAdminAgencies,
+  useAdminVerificationQueue,
   useApplyForAgency,
   useApproveAgencyApplication,
+  useMarkAgencyVerificationActionNeeded,
   useRejectAgencyApplication,
   useRevokeAgencyApproval,
   useSuspendAgency,
