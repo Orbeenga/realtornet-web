@@ -66,6 +66,7 @@ export function AgencyProfileHeader({ agency }: AgencyProfileHeaderProps) {
   const latestHistoryReasonText =
     latestHistory != null ? resolveHistoryReasonText(latestHistory, historyQuery.data ?? []) : null;
   const isActiveMember = matchingMembership?.status === "active";
+  const isSuspendedMember = matchingMembership?.status === "suspended";
   const isBlockedMember = matchingMembership?.status === "blocked";
   const hasPendingReview =
     Boolean(matchingMembership?.pending_review_request_id) || submittedReviewRequest;
@@ -207,6 +208,20 @@ export function AgencyProfileHeader({ agency }: AgencyProfileHeaderProps) {
           >
             Leave {agency.name}
           </button>
+        </div>
+      );
+    }
+
+    if (isSuspendedMember) {
+      return (
+        <div className="flex flex-col items-end gap-2">
+          <Badge variant="warning">Suspended</Badge>
+          <Link
+            href="/account/join-requests?tab=memberships&sub=suspended"
+            className="text-sm font-medium text-primary hover:underline"
+          >
+            Go to My Agencies →
+          </Link>
         </div>
       );
     }

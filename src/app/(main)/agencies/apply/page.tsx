@@ -26,7 +26,7 @@ export default function AgencyApplyPage() {
       </Link>
 
       <div className="space-y-3">
-        <p className="text-sm font-semibold uppercase tracking-wide text-emerald-700 dark:text-emerald-300">
+        <p className="text-sm font-semibold uppercase tracking-wide text-muted-foreground">
           Agency application
         </p>
         <h1 className="text-4xl font-bold tracking-tight text-gray-900 dark:text-white">
