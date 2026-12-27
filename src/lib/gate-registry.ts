@@ -14,6 +14,11 @@
    caller-supplied values (callers own data; the registry owns words). */
 
 import { ApiError } from "@/lib/api/client";
+import {
+  AGENCY_APPLICATION_ADMIN_REFUSAL,
+  AGENCY_APPLICATION_OWNER_REFUSAL,
+  composeAgencyApplicationMembershipBlock,
+} from "@/lib/agency-application-eligibility";
 import { REVIEW_REQUEST_CONFLICT_TOAST } from "@/lib/toast-vocabulary";
 import {
   pendingDuplicateNounForKind,
@@ -432,45 +437,23 @@ const reapplyRoleCheck: Gate1Check = {
    logged-in admins and owners before anything else — same position
    as the join/reapply submit guards. Unknown/null roles pass (the
    server decides, including the anonymous owner_email arm the client
-   cannot resolve). Copy names the gate in plain words. */
+   cannot resolve). Copy comes from the shared eligibility module. */
 const agencyApplicationRoleCheck: Gate1Check = {
   id: "agency-application-role",
   run: (ctx) => {
-    if (ctx.actorRole === "admin") return "Admins cannot apply for an agency.";
-    if (ctx.actorRole === "agency_owner") {
-      return "Current agency ownership is active on the platform";
-    }
+    if (ctx.actorRole === "admin") return AGENCY_APPLICATION_ADMIN_REFUSAL;
+    if (ctx.actorRole === "agency_owner") return AGENCY_APPLICATION_OWNER_REFUSAL;
     return null;
   },
 };
 
-/* Agency-application membership eligibility check (item 3): the applicant's
-   active and suspended agency memberships block a fresh agency application.
-   Blocked/revoked/left/none pass — blocked still cannot self-initiate
-   anything with the blocking agency through the per-agency checks. Active
-   takes precedence over suspended; multiple names are comma-delimited. */
+/* Agency-application membership eligibility check: the applicant's active
+   and suspended agency memberships block a fresh agency application, grouped
+   as distinct messages per standing (never combined or dropped via active
+   precedence). Blocked/revoked/left/inactive/none pass. */
 const agencyApplicationMembershipCheck: Gate1Check = {
   id: "agency-application-membership",
-  run: (ctx) => {
-    const memberships = ctx.agencyMemberships ?? [];
-    const active = memberships.filter((membership) => membership.status === "active");
-    if (active.length > 0) {
-      const names = active
-        .map((membership) => membership.agency_name?.trim() ?? "")
-        .filter(Boolean)
-        .join(", ");
-      return `Resolve your active membership with ${names || "the agency"} before applying.`;
-    }
-    const suspended = memberships.filter((membership) => membership.status === "suspended");
-    if (suspended.length > 0) {
-      const names = suspended
-        .map((membership) => membership.agency_name?.trim() ?? "")
-        .filter(Boolean)
-        .join(", ");
-      return `Resolve your suspended membership with ${names || "the agency"} before applying.`;
-    }
-    return null;
-  },
+  run: (ctx) => composeAgencyApplicationMembershipBlock(ctx.agencyMemberships),
 };
 
 /* Reapply Gate-1 standing check: the pair's live membership standing

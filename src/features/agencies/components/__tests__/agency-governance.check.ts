@@ -104,14 +104,24 @@ assert(
 // 3. Apply page lists active/suspended agencies by actual name (item 2) and
 //    removes the checkbox in favor of a two-step dialog disclosure (item 9).
 const applyFormSource = read("features", "agencies", "components", "AgencyApplyForm.tsx");
+const applyPageSource = read("app", "(main)", "agencies", "apply", "page.tsx");
 assert(
-  applyFormSource.includes("useMyAgencyMemberships(Boolean(user))") &&
-    applyFormSource.includes("blockingMemberships") &&
-    applyFormSource.includes('membership.status === "active" || membership.status === "suspended"') &&
+  applyFormSource.includes("useMyAgencyMemberships(Boolean(user) && !isRoleBlocked)") &&
+    applyFormSource.includes("groupBlockingAgencyMemberships") &&
+    applyFormSource.includes("roleRefusal !== null") &&
+    applyFormSource.includes("{group.message}") &&
+    applyFormSource.includes("{group.standingLabel}") &&
+    applyFormSource.includes("{group.statusLabel}") &&
     applyFormSource.includes("{membership.agency_name}") &&
+    applyFormSource.includes("/account/join-requests?tab=memberships&sub=${group.subTab}") &&
+    applyFormSource.includes("Go to My Agencies →") &&
+    applyFormSource.includes("text-muted-foreground") &&
+    applyPageSource.includes("text-muted-foreground") &&
+    !applyPageSource.includes("text-emerald-700") &&
+    !applyFormSource.includes("active or suspended membership") &&
     !applyFormSource.includes("You already have an agency") &&
     !applyFormSource.includes("user.agency_id"),
-  "apply page lists each active or suspended agency by actual name and drops the generic agency card",
+  "apply page pre-gates roles, groups active/suspended agencies with deep links, and uses text-muted-foreground",
 );
 assert(
   !applyFormSource.includes("agreeToTerms") &&
@@ -155,30 +165,42 @@ assert(
       { agency_id: 1, agency_name: "Alpha Realty", status: "active" },
       { agency_id: 2, agency_name: "Beta Homes", status: "active" },
     ],
-  }) === "Resolve your active membership with Alpha Realty, Beta Homes before applying." &&
+  }) ===
+    "Your account has active memberships with Alpha Realty and Beta Homes. Resolve your active memberships with these agencies before submitting a new agency application." &&
     runGate1Checks(applicationSpec, {
       ...base,
       agencyMemberships: [
         { agency_id: 1, agency_name: "Alpha Realty", status: "suspended" },
         { agency_id: 2, agency_name: "Beta Homes", status: "suspended" },
+        { agency_id: 3, agency_name: "Gamma Estates", status: "suspended" },
       ],
-    }) === "Resolve your suspended membership with Alpha Realty, Beta Homes before applying." &&
+    }) ===
+      "Your account has suspended memberships with Alpha Realty, Beta Homes and Gamma Estates. Resolve your suspended memberships with these agencies before submitting a new agency application." &&
+    runGate1Checks(applicationSpec, {
+      ...base,
+      agencyMemberships: [
+        { agency_id: 1, agency_name: "Alpha Realty", status: "active" },
+        { agency_id: 2, agency_name: "Beta Homes", status: "suspended" },
+      ],
+    }) ===
+      "Your account has an active membership with Alpha Realty. Resolve your active membership with this agency before submitting a new agency application. Your account has a suspended membership with Beta Homes. Resolve your suspended membership with this agency before submitting a new agency application." &&
     runGate1Checks(applicationSpec, {
       ...base,
       agencyMemberships: [
         { agency_id: 1, agency_name: "Alpha Realty", status: "blocked" },
         { agency_id: 2, agency_name: "Beta Homes", status: "revoked" },
         { agency_id: 3, agency_name: "Gamma Estates", status: "left" },
+        { agency_id: 4, agency_name: "Delta Properties", status: "inactive" },
       ],
     }) === null,
-  "eligibility matrix: active/suspended block with comma-delimited names; blocked/revoked/left pass",
+  "eligibility matrix: active/suspended emit distinct grouped messages with 'and' delimiter; blocked/revoked/left/inactive pass",
 );
 assert(
   runGate1Checks(applicationSpec, { ...base, actorRole: "agency_owner" }) ===
-    "Current agency ownership is active on the platform" &&
+    "Current agency ownership is active on the platform. Resolve your existing agency ownership before applying for another agency." &&
     runGate1Checks(applicationSpec, { ...base, actorRole: "admin" }) ===
       "Admins cannot apply for an agency.",
-  "agency application role copy is pronoun-neutral for owners and unchanged for admins",
+  "agency application role copy uses full canonical owner sentence and unchanged admin sentence",
 );
 
 // 5. Request verification mirrors the live admin queue and notification flow.

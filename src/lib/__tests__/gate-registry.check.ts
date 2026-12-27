@@ -1505,8 +1505,8 @@ assert(
     runGate1Checks(spec, { ...seeker, actorRole: "admin" }) ===
       "Admins cannot apply for an agency." &&
       runGate1Checks(spec, { ...seeker, actorRole: "agency_owner" }) ===
-        "Current agency ownership is active on the platform",
-    "Gate 1: agency_application refuses admin/owner roles with gate-naming copy",
+        "Current agency ownership is active on the platform. Resolve your existing agency ownership before applying for another agency.",
+    "Gate 1: agency_application refuses admin/owner roles with full canonical copy",
   );
   assert(
     runGate1Checks(spec, { ...seeker, actorRole: "agent" }) === null &&
@@ -1519,43 +1519,53 @@ assert(
     runGate1Checks(spec, {
       ...seeker,
       agencyMemberships: [{ agency_id: 1, agency_name: "Alpha Realty", status: "active" }],
-    }) === "Resolve your active membership with Alpha Realty before applying." &&
+    }) ===
+      "Your account has an active membership with Alpha Realty. Resolve your active membership with this agency before submitting a new agency application." &&
       runGate1Checks(spec, {
         ...seeker,
         agencyMemberships: [
           { agency_id: 1, agency_name: "Alpha Realty", status: "active" },
           { agency_id: 2, agency_name: "Beta Homes", status: "active" },
         ],
-      }) === "Resolve your active membership with Alpha Realty, Beta Homes before applying.",
-    "Gate 1: agency_application blocks active memberships with comma-delimited agency names",
+      }) ===
+        "Your account has active memberships with Alpha Realty and Beta Homes. Resolve your active memberships with these agencies before submitting a new agency application." &&
+      runGate1Checks(spec, {
+        ...seeker,
+        agencyMemberships: [
+          { agency_id: 1, agency_name: "Alpha Realty", status: "active" },
+          { agency_id: 2, agency_name: "Beta Homes", status: "active" },
+          { agency_id: 3, agency_name: "Gamma Estates", status: "active" },
+        ],
+      }) ===
+        "Your account has active memberships with Alpha Realty, Beta Homes and Gamma Estates. Resolve your active memberships with these agencies before submitting a new agency application.",
+    "Gate 1: agency_application blocks active memberships with singular/plural grammar and 'and' delimiter",
   );
   assert(
     runGate1Checks(spec, {
       ...seeker,
       agencyMemberships: [{ agency_id: 1, agency_name: "Alpha Realty", status: "suspended" }],
-    }) === "Resolve your suspended membership with Alpha Realty before applying." &&
+    }) ===
+      "Your account has a suspended membership with Alpha Realty. Resolve your suspended membership with this agency before submitting a new agency application." &&
       runGate1Checks(spec, {
         ...seeker,
         agencyMemberships: [
           { agency_id: 1, agency_name: "Alpha Realty", status: "suspended" },
           { agency_id: 2, agency_name: "Beta Homes", status: "suspended" },
         ],
-      }) === "Resolve your suspended membership with Alpha Realty, Beta Homes before applying.",
-    "Gate 1: agency_application blocks suspended memberships with comma-delimited agency names",
+      }) ===
+        "Your account has suspended memberships with Alpha Realty and Beta Homes. Resolve your suspended memberships with these agencies before submitting a new agency application.",
+    "Gate 1: agency_application blocks suspended memberships with singular/plural grammar and 'and' delimiter",
   );
   assert(
     runGate1Checks(spec, {
       ...seeker,
-      agencyMemberships: [{ agency_id: 1, agency_name: "Alpha Realty", status: "active" }],
-    })?.startsWith("Resolve your active membership with") === true &&
-      runGate1Checks(spec, {
-        ...seeker,
-        agencyMemberships: [
-          { agency_id: 1, agency_name: "Alpha Realty", status: "active" },
-          { agency_id: 2, agency_name: "Beta Homes", status: "suspended" },
-        ],
-      }) === "Resolve your active membership with Alpha Realty before applying.",
-    "Gate 1: agency_application active membership takes precedence over suspended",
+      agencyMemberships: [
+        { agency_id: 1, agency_name: "Alpha Realty", status: "active" },
+        { agency_id: 2, agency_name: "Beta Homes", status: "suspended" },
+      ],
+    }) ===
+      "Your account has an active membership with Alpha Realty. Resolve your active membership with this agency before submitting a new agency application. Your account has a suspended membership with Beta Homes. Resolve your suspended membership with this agency before submitting a new agency application.",
+    "Gate 1: agency_application returns two distinct messages when active and suspended both exist",
   );
   assert(
     runGate1Checks(spec, {
@@ -1564,18 +1574,20 @@ assert(
         { agency_id: 1, agency_name: "Alpha Realty", status: "blocked" },
         { agency_id: 2, agency_name: "Beta Homes", status: "revoked" },
         { agency_id: 3, agency_name: "Gamma Estates", status: "left" },
+        { agency_id: 4, agency_name: "Delta Properties", status: "inactive" },
       ],
     }) === null &&
       runGate1Checks(spec, { ...seeker, agencyMemberships: [] }) === null &&
       runGate1Checks(spec, { ...seeker, agencyMemberships: undefined }) === null,
-    "Gate 1: agency_application passes blocked/revoked/left/none memberships",
+    "Gate 1: agency_application passes blocked/revoked/left/inactive/none memberships",
   );
   assert(
     runGate1Checks(spec, {
       ...seeker,
       actorRole: "agency_owner",
       agencyMemberships: [{ agency_id: 1, agency_name: "Alpha Realty", status: "active" }],
-    }) === "Current agency ownership is active on the platform" &&
+    }) ===
+      "Current agency ownership is active on the platform. Resolve your existing agency ownership before applying for another agency." &&
       runGate1Checks(spec, {
         ...seeker,
         actorRole: "admin",
@@ -1621,13 +1633,17 @@ assert(
 );
 assert(
   agencyApplicationFormSource.includes("useMyAgencyMemberships") &&
-    agencyApplicationFormSource.includes("blockingMemberships") &&
+    agencyApplicationFormSource.includes("groupBlockingAgencyMemberships") &&
+    agencyApplicationFormSource.includes("roleRefusal") &&
     agencyApplicationFormSource.includes("membership.agency_name") &&
+    agencyApplicationFormSource.includes("/account/join-requests?tab=memberships&sub=") &&
+    agencyApplicationFormSource.includes("Go to My Agencies →") &&
+    agencyApplicationFormSource.includes("text-muted-foreground") &&
     !agencyApplicationFormSource.includes("agreeToTerms") &&
     !agencyApplicationFormSource.includes('type="checkbox"') &&
     !agencyApplicationFormSource.includes("You already have an agency") &&
     !agencyApplicationFormSource.includes("user.agency_id"),
-  "agency-application form removes the checkbox and generic agency card; lists blocking memberships by actual agency name",
+  "agency-application form pre-gates roles, groups blocking memberships with deep links, and uses muted-foreground",
 );
 // Structural: the homepage entry runs the same spec at click time (fail
 // fast for logged-in admins/owners; anonymous navigates untouched).
