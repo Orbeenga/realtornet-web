@@ -75,7 +75,7 @@ function AgentCard({
           </p>
         ) : null}
         {typeof reviewCount === "number" && reviewCount > 0 && typeof averageRating === "number" ? (
-          <p className="font-semibold text-gray-950 dark:text-white">
+          <p className="font-semibold text-heading">
             {averageRating.toFixed(1)} rating
           </p>
         ) : null}
@@ -150,7 +150,7 @@ export function AgentDirectoryClient({
         <p className="text-sm font-semibold uppercase tracking-wide text-emerald-700 dark:text-emerald-300">
           Verified agents
         </p>
-        <h1 className="text-3xl font-bold tracking-tight text-gray-950 dark:text-white">
+        <h1 className="text-3xl font-bold tracking-tight text-heading">
           Browse verified real estate agents
         </h1>
         <p className="max-w-2xl text-sm text-gray-600 dark:text-gray-300">

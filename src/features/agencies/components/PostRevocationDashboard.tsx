@@ -101,7 +101,7 @@ export function PostRevocationDashboard() {
           <p className="text-sm font-semibold uppercase tracking-wide text-amber-700 dark:text-amber-300">
             Agency membership update
           </p>
-          <h2 className="text-2xl font-semibold text-gray-900 dark:text-white">
+          <h2 className="text-2xl font-semibold text-heading">
             Your membership with{" "}
             {latestRevocation.agency_name ?? `Agency #${latestRevocation.agency_id}`}{" "}
             has been revoked.

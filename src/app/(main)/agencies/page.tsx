@@ -71,7 +71,7 @@ export default async function AgenciesPage() {
           <p className="text-sm font-semibold uppercase tracking-wide text-emerald-700 dark:text-emerald-300">
             Verified agencies
           </p>
-          <h1 className="text-3xl font-bold tracking-tight text-gray-900 sm:text-4xl dark:text-white">
+          <h1 className="text-3xl font-bold tracking-tight text-heading sm:text-4xl">
             Browse trusted real estate agencies
           </h1>
           <p className="text-base leading-7 text-gray-600 dark:text-gray-300">

@@ -23,7 +23,7 @@ export function ErrorState({
           />
         </svg>
       </div>
-      <p className="mb-1 text-base font-semibold text-gray-900 dark:text-gray-100">
+      <p className="mb-1 text-base font-semibold text-heading">
         {title}
       </p>
       <p className="mb-6 max-w-sm text-sm text-gray-500 dark:text-gray-400">

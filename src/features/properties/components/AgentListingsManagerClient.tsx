@@ -493,7 +493,7 @@ export function AgentListingsManagerClient() {
 
         <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
           <div>
-            <h1 className="text-3xl font-bold tracking-tight text-gray-900 dark:text-white">
+            <h1 className="text-3xl font-bold tracking-tight text-heading">
               {gate.isAdmin ? "Property moderation" : "My listings"}
             </h1>
             <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">
@@ -1006,7 +1006,7 @@ function ListingRow({
         <div className="space-y-2">
           <Link
             href={`/properties/${property.property_id}`}
-            className="block text-lg font-semibold text-gray-900 hover:text-primary dark:text-white "
+            className="block text-lg font-semibold text-heading hover:text-primary "
           >
             {property.title}
           </Link>

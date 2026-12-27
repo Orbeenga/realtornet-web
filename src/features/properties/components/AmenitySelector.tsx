@@ -167,7 +167,7 @@ export function AmenityCheckboxGrid({
     <div className="space-y-5">
       {groupedAmenities.map(([category, groupAmenities]) => (
         <section key={category} className="space-y-3">
-          <h3 className="text-sm font-semibold text-gray-900 dark:text-white">
+          <h3 className="text-sm font-semibold text-heading">
             {category}
           </h3>
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">

@@ -315,7 +315,7 @@ export function AgencyOwnerDashboardClient() {
           <p className="text-sm font-semibold uppercase tracking-wide text-primary ">
             Agency dashboard
           </p>
-          <h1 className="mt-1 text-2xl font-bold tracking-tight text-gray-900 dark:text-white">
+          <h1 className="mt-1 text-2xl font-bold tracking-tight text-heading">
             {agency.name}
           </h1>
         </div>
@@ -326,7 +326,7 @@ export function AgencyOwnerDashboardClient() {
           <div className="space-y-3">
             <div className="flex flex-wrap items-center gap-2">
               <Building2 className="h-5 w-5 text-gray-400" />
-              <span className="text-lg font-semibold text-gray-900 dark:text-white">
+              <span className="text-lg font-semibold text-heading">
                 {agency.name}
               </span>
               <Badge>{agency.status}</Badge>
@@ -425,7 +425,7 @@ export function AgencyOwnerDashboardClient() {
               <Home className="h-6 w-6 text-primary " />
             </div>
             <div>
-              <p className="text-3xl font-bold text-gray-900 dark:text-white">{statsListingCount}</p>
+              <p className="text-3xl font-bold text-heading">{statsListingCount}</p>
               <p className="text-sm font-medium text-gray-500">Live listings</p>
             </div>
           </Link>
@@ -438,7 +438,7 @@ export function AgencyOwnerDashboardClient() {
               <Users className="h-6 w-6 text-emerald-600 dark:text-emerald-400" />
             </div>
             <div>
-              <p className="text-3xl font-bold text-gray-900 dark:text-white">{statsAgentCount}</p>
+              <p className="text-3xl font-bold text-heading">{statsAgentCount}</p>
               <p className="text-sm font-medium text-gray-500">Roster agents</p>
             </div>
           </Link>
@@ -452,7 +452,7 @@ export function AgencyOwnerDashboardClient() {
                 <Building2 className="h-6 w-6 text-violet-600 dark:text-violet-400" />
               </div>
               <div>
-                <p className="text-3xl font-bold text-gray-900 dark:text-white">{statsData.property_count}</p>
+                <p className="text-3xl font-bold text-heading">{statsData.property_count}</p>
                 <p className="text-sm font-medium text-gray-500">Total properties</p>
               </div>
             </Link>
@@ -482,7 +482,7 @@ export function AgencyOwnerDashboardClient() {
               <Activity className="h-6 w-6 text-amber-600 dark:text-amber-400" />
             </div>
             <div>
-              <p className="text-3xl font-bold text-gray-900 dark:text-white">
+              <p className="text-3xl font-bold text-heading">
                 {statsData?.listings_by_status
                   ? Object.entries(statsData.listings_by_status)
                       .filter(([s]) => s !== "live")
@@ -497,7 +497,7 @@ export function AgencyOwnerDashboardClient() {
 
       {statsData?.listings_by_status ? (
         <section>
-          <h2 className="mb-5 text-lg font-semibold text-gray-900 dark:text-white">
+          <h2 className="mb-5 text-lg font-semibold text-heading">
             Listings by status
           </h2>
           {Object.entries(statsData.listings_by_status)
@@ -528,7 +528,7 @@ export function AgencyOwnerDashboardClient() {
                         <Icon className="h-5 w-5" />
                       </div>
                       <div className="min-w-0">
-                        <p className="text-lg font-bold text-gray-900 dark:text-white">{count}</p>
+                        <p className="text-lg font-bold text-heading">{count}</p>
                         <p className="text-xs font-medium uppercase tracking-wide text-gray-500">
                           {status.replace(/_/g, " ")}
                         </p>
@@ -552,7 +552,7 @@ export function AgencyOwnerDashboardClient() {
         </section>
       ) : (
         <section>
-          <h2 className="mb-5 text-lg font-semibold text-gray-900 dark:text-white">
+          <h2 className="mb-5 text-lg font-semibold text-heading">
             Listings by status
           </h2>
           <div className="rounded-xl border border-gray-200 bg-gray-50 p-6 text-center dark:border-gray-800 dark:bg-gray-900/50">
@@ -569,7 +569,7 @@ export function AgencyOwnerDashboardClient() {
 
       <section id="agency-queue">
         <div className="mb-4 flex items-center gap-3">
-          <h2 className="text-lg font-semibold text-gray-900 dark:text-white">Agency Queue</h2>
+          <h2 className="text-lg font-semibold text-heading">Agency Queue</h2>
           {agencyQueueQuery.data && agencyQueueQuery.data.length > 0 ? (
             <span className="inline-flex h-6 min-w-6 items-center justify-center rounded-full bg-primary px-2.5 text-xs font-bold text-primary-foreground">
               {agencyQueueQuery.data.length}
@@ -633,7 +633,7 @@ export function AgencyOwnerDashboardClient() {
 
       <section>
         <div className="mb-4 flex items-center gap-3">
-          <h2 className="text-lg font-semibold text-gray-900 dark:text-white">
+          <h2 className="text-lg font-semibold text-heading">
             Pending Admin
           </h2>
           {pendingAdminQuery.data && pendingAdminQuery.data.length > 0 ? (
@@ -691,7 +691,7 @@ export function AgencyOwnerDashboardClient() {
 
       <section>
         <div className="mb-4 flex items-center gap-3">
-          <h2 className="text-lg font-semibold text-gray-900 dark:text-white">
+          <h2 className="text-lg font-semibold text-heading">
             Agency Inventory
           </h2>
           {agencyInventoryQuery.data && agencyInventoryQuery.data.length > 0 ? (

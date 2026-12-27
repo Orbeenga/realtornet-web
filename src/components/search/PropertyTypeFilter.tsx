@@ -108,7 +108,7 @@ const PropertyTypeFilter = forwardRef<PropertyTypeHandle, Props>(
           )}
 
           <div className={cn("flex items-center justify-between px-4", forceSheet ? "pb-2" : "py-2 border-b border-gray-100 dark:border-gray-800") }>
-            <span className={`text-sm font-semibold ${forceSheet ? "text-gray-100" : "text-gray-900 dark:text-white"}`}>Property Type</span>
+            <span className={`text-sm font-semibold ${forceSheet ? "text-gray-100" : "text-heading"}`}>Property Type</span>
             {stagedIds.length > 0 && (
               <button
                 type="button"

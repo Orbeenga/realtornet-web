@@ -45,7 +45,7 @@ function ReviewCard({
     <article className="rounded-lg border border-gray-200 bg-white p-4 dark:border-gray-800 dark:bg-gray-950">
       <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
         <div>
-          <p className="text-sm font-semibold text-gray-950 dark:text-white">
+          <p className="text-sm font-semibold text-heading">
             {label}
           </p>
           <p className="mt-1 text-sm text-gray-600 dark:text-gray-300">
@@ -87,7 +87,7 @@ function SeekerReviewsView() {
         <p className="text-sm font-medium text-primary ">
           Account
         </p>
-        <h1 className="mt-2 text-3xl font-bold tracking-tight text-gray-950 dark:text-white">
+        <h1 className="mt-2 text-3xl font-bold tracking-tight text-heading">
           My Reviews
         </h1>
       </div>
@@ -186,7 +186,7 @@ function AgentReceivedReviewsView() {
         <p className="text-sm font-medium text-primary ">
           Account
         </p>
-        <h1 className="mt-2 text-3xl font-bold tracking-tight text-gray-950 dark:text-white">
+        <h1 className="mt-2 text-3xl font-bold tracking-tight text-heading">
           Received Reviews
         </h1>
       </div>
@@ -301,7 +301,7 @@ function AgencyReputationView() {
         <p className="text-sm font-medium text-primary ">
           Account
         </p>
-        <h1 className="mt-2 text-3xl font-bold tracking-tight text-gray-950 dark:text-white">
+        <h1 className="mt-2 text-3xl font-bold tracking-tight text-heading">
           Agency Reputation
         </h1>
       </div>

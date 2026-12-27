@@ -153,7 +153,7 @@ export default function SavedSearchesPage() {
           Back to listings
         </Link>
         <div>
-          <h1 className="text-3xl font-bold tracking-tight text-gray-900 dark:text-white">
+          <h1 className="text-3xl font-bold tracking-tight text-heading">
             Saved searches
           </h1>
           <p className="text-sm text-gray-500 dark:text-gray-400">
@@ -217,7 +217,7 @@ export default function SavedSearchesPage() {
                     </div>
                   ) : (
                     <>
-                      <h2 className="text-lg font-semibold text-gray-900 dark:text-white">
+                      <h2 className="text-lg font-semibold text-heading">
                         {search.name?.trim() || summarizeSavedSearch(search.search_params)}
                       </h2>
                       <p className="text-sm text-gray-600 dark:text-gray-300">

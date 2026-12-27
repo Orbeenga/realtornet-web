@@ -1382,7 +1382,7 @@ export function AgencyMembersClient() {
         <p className="text-sm font-semibold uppercase tracking-wide text-emerald-700 dark:text-emerald-300">
           Membership management
         </p>
-        <h1 className="mt-2 text-3xl font-bold tracking-tight text-gray-900 dark:text-white">
+        <h1 className="mt-2 text-3xl font-bold tracking-tight text-heading">
           Agency members
         </h1>
       </div>
@@ -1417,7 +1417,7 @@ export function AgencyMembersClient() {
         <Card>
           <CardBody className="space-y-4">
             <div>
-              <h2 className="text-xl font-semibold text-gray-900 dark:text-white">Join requests</h2>
+              <h2 className="text-xl font-semibold text-heading">Join requests</h2>
               <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">
                 Review requests from people asking to join {agencyLabel}&apos;s roster. Resolved requests move to the appropriate tab.
               </p>
@@ -2036,7 +2036,7 @@ export function AgencyMembersClient() {
         <Card>
           <CardBody className="space-y-4">
             <div>
-              <h2 className="text-xl font-semibold text-gray-900 dark:text-white">Review requests</h2>
+              <h2 className="text-xl font-semibold text-heading">Review requests</h2>
               <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">
                 Review returning applications, appeals and reactivation requests.
               </p>
@@ -2199,7 +2199,7 @@ export function AgencyMembersClient() {
         <Card>
           <CardBody className="space-y-4">
             <div>
-              <h2 className="text-xl font-semibold text-gray-900 dark:text-white">Agent roster</h2>
+              <h2 className="text-xl font-semibold text-heading">Agent roster</h2>
               <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">
                 Manage active, suspended, inactive, and blocked agency memberships.
               </p>
@@ -2363,7 +2363,7 @@ export function AgencyMembersClient() {
         <Card>
           <CardBody className="space-y-4">
             <div>
-              <h2 className="text-xl font-semibold text-gray-900 dark:text-white">Inactive agents</h2>
+              <h2 className="text-xl font-semibold text-heading">Inactive agents</h2>
               <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">
                 Active members who are dormant, plus members nudged back recently.
               </p>
@@ -2419,7 +2419,7 @@ export function AgencyMembersClient() {
         <Card>
           <CardBody className="space-y-4">
             <div>
-              <h2 className="text-xl font-semibold text-gray-900 dark:text-white">Unblocked members</h2>
+              <h2 className="text-xl font-semibold text-heading">Unblocked members</h2>
               <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">
                 Members unblocked by {agencyLabel}. Their membership has ended; they can request a review.
               </p>
@@ -2471,7 +2471,7 @@ export function AgencyMembersClient() {
         <Card>
           <CardBody className="space-y-4">
             <div>
-              <h2 className="text-xl font-semibold text-gray-900 dark:text-white">Invite agent</h2>
+              <h2 className="text-xl font-semibold text-heading">Invite agent</h2>
               <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">
                 Create an invite for an agent by email.
               </p>
@@ -2515,7 +2515,7 @@ export function AgencyMembersClient() {
               </DialogContent>
             </Dialog>
         <div className="space-y-3">
-              <h3 className="text-sm font-semibold text-gray-900 dark:text-white">Sent invitations</h3>
+              <h3 className="text-sm font-semibold text-heading">Sent invitations</h3>
               {invitationsQuery.isLoading ? <AgencyOwnerTabListSkeleton /> : null}
               {invitationsQuery.isError ? (
                 <ErrorState
@@ -3089,7 +3089,7 @@ export function AgencyMembersClient() {
         <Card>
           <CardBody className="space-y-4">
             <div>
-              <h2 className="text-xl font-semibold text-gray-900 dark:text-white">Suspended</h2>
+              <h2 className="text-xl font-semibold text-heading">Suspended</h2>
               <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">
                 Agents whose memberships are currently suspended.
               </p>
@@ -3193,7 +3193,7 @@ export function AgencyMembersClient() {
         <Card>
           <CardBody className="space-y-4">
             <div>
-              <h2 className="text-xl font-semibold text-gray-900 dark:text-white">Left/Cancelled</h2>
+              <h2 className="text-xl font-semibold text-heading">Left/Cancelled</h2>
               <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">
                 Agents who have left or had their memberships cancelled.
               </p>
@@ -3298,7 +3298,7 @@ export function AgencyMembersClient() {
         <Card>
           <CardBody className="space-y-4">
             <div>
-              <h2 className="text-xl font-semibold text-gray-900 dark:text-white">Revoked</h2>
+              <h2 className="text-xl font-semibold text-heading">Revoked</h2>
               <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">
                 Agents whose memberships have been revoked.
               </p>
@@ -3391,7 +3391,7 @@ export function AgencyMembersClient() {
         <Card>
           <CardBody className="space-y-4">
             <div>
-              <h2 className="text-xl font-semibold text-gray-900 dark:text-white">Blocked</h2>
+              <h2 className="text-xl font-semibold text-heading">Blocked</h2>
               <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">
                 Users blocked by {agencyLabel}.
               </p>
@@ -3475,7 +3475,7 @@ export function AgencyMembersClient() {
         <Card>
           <CardBody className="space-y-6">
             <div>
-              <h2 className="text-xl font-semibold text-gray-900 dark:text-white">Membership history</h2>
+              <h2 className="text-xl font-semibold text-heading">Membership history</h2>
               <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">
                 Every member and applicant, grouped individually. Each member shows their two most recent
                 events; open a member&apos;s history to see all their activities.

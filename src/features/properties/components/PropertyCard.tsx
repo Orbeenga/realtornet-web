@@ -170,7 +170,7 @@ export const PropertyCard = memo(function PropertyCard({
         </div>
 
         <CardBody className="space-y-2">
-          <p className="line-clamp-1 text-sm font-semibold text-gray-900 dark:text-white">
+          <p className="line-clamp-1 text-sm font-semibold text-heading">
             {property.title}
           </p>
           <p className="text-lg font-bold text-primary ">

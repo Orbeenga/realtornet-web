@@ -91,7 +91,7 @@ export function SentInquiriesList() {
                         ? `/properties/${inquiry.property_id}`
                         : "/properties"
                     }
-                    className="truncate text-lg font-semibold text-gray-900 hover:text-emerald-600 dark:text-white dark:hover:text-emerald-400"
+                    className="truncate text-lg font-semibold text-heading hover:text-emerald-600 dark:hover:text-emerald-400"
                   >
                     {property?.title ?? "Property listing"}
                   </Link>

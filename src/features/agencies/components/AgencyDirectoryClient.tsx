@@ -22,7 +22,7 @@ function AgencyDirectoryCard({ agency }: { agency: Agency }) {
           <AgencyAvatar name={agency.name} logoUrl={agency.logo_url} size="md" />
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-2">
-              <h2 className="line-clamp-1 text-base font-semibold text-gray-900 dark:text-white">
+              <h2 className="line-clamp-1 text-base font-semibold text-heading">
                 {agency.name}
               </h2>
               {isVerifiedAgency(agency) ? (
@@ -50,7 +50,7 @@ function AgencyDirectoryCard({ agency }: { agency: Agency }) {
             {hasPropertyCount ? (
               <div className="rounded-lg border border-gray-200 p-3 dark:border-gray-800">
                 <p className="text-xs text-gray-500 dark:text-gray-300">Listings</p>
-                <p className="mt-1 font-semibold text-gray-900 dark:text-white">
+                <p className="mt-1 font-semibold text-heading">
                   {agency.property_count} listing{agency.property_count === 1 ? "" : "s"}
                 </p>
               </div>
@@ -58,7 +58,7 @@ function AgencyDirectoryCard({ agency }: { agency: Agency }) {
             {hasAgentCount ? (
               <div className="rounded-lg border border-gray-200 p-3 dark:border-gray-800">
                 <p className="text-xs text-gray-500 dark:text-gray-300">Agents</p>
-                <p className="mt-1 font-semibold text-gray-900 dark:text-white">
+                <p className="mt-1 font-semibold text-heading">
                   {agency.agent_count} agent{agency.agent_count === 1 ? "" : "s"}
                 </p>
               </div>

@@ -146,7 +146,7 @@ export function AgentProfileClient({ id }: AgentProfileClientProps) {
           <p className="text-sm font-medium text-gray-600 dark:text-gray-400">
             Total listings
           </p>
-          <p className="mt-2 text-2xl font-semibold text-gray-950 dark:text-white">
+          <p className="mt-2 text-2xl font-semibold text-heading">
             {statsQuery.isLoading
               ? "..."
               : typeof totalListings === "number"
@@ -158,7 +158,7 @@ export function AgentProfileClient({ id }: AgentProfileClientProps) {
           <p className="text-sm font-medium text-gray-600 dark:text-gray-400">
             Average rating
           </p>
-          <p className="mt-2 text-2xl font-semibold text-gray-950 dark:text-white">
+          <p className="mt-2 text-2xl font-semibold text-heading">
             {statsQuery.isLoading
               ? "..."
               : typeof reviewCount === "number" && reviewCount > 0 && typeof averageRating === "number"
@@ -170,7 +170,7 @@ export function AgentProfileClient({ id }: AgentProfileClientProps) {
           <p className="text-sm font-medium text-gray-600 dark:text-gray-400">
             Response rate
           </p>
-          <p className="mt-2 text-2xl font-semibold text-gray-950 dark:text-white">
+          <p className="mt-2 text-2xl font-semibold text-heading">
             {statsQuery.isLoading
               ? "..."
               : typeof responseRate === "number"

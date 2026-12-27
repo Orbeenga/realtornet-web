@@ -486,7 +486,7 @@ export function ListingForm({
     <Card className="mx-auto w-full max-w-[800px]">
       <CardHeader>
         <div>
-          <h1 className="text-2xl font-bold text-gray-900 dark:text-white">
+          <h1 className="text-2xl font-bold text-heading">
             {title}
           </h1>
           {description ? (

@@ -29,7 +29,7 @@ export default function AgencyApplyPage() {
         <p className="text-sm font-semibold uppercase tracking-wide text-muted-foreground">
           Agency application
         </p>
-        <h1 className="text-4xl font-bold tracking-tight text-gray-900 dark:text-white">
+        <h1 className="text-4xl font-bold tracking-tight text-heading">
           Apply to join RealtorNet
         </h1>
         <p className="max-w-2xl text-base leading-7 text-gray-600 dark:text-gray-300">

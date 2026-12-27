@@ -49,7 +49,7 @@ export function AgencyInviteAcceptClient() {
     return (
       <Card>
         <CardBody className="space-y-5 p-8">
-          <h1 className="text-2xl font-semibold text-gray-900 dark:text-white">
+          <h1 className="text-2xl font-semibold text-heading">
             Sign in to accept invite
           </h1>
           <p className="text-sm leading-6 text-gray-600 dark:text-gray-300">
@@ -71,7 +71,7 @@ export function AgencyInviteAcceptClient() {
       <Card>
         <CardBody className="space-y-5 p-8">
           <div>
-            <h1 className="text-2xl font-semibold text-gray-900 dark:text-white">
+            <h1 className="text-2xl font-semibold text-heading">
               Could not accept invite
             </h1>
             <p className="mt-2 text-sm leading-6 text-gray-600 dark:text-gray-300">
@@ -106,7 +106,7 @@ export function AgencyInviteAcceptClient() {
       <Card>
         <CardBody className="space-y-5 p-8">
           <div>
-            <h1 className="text-2xl font-semibold text-gray-900 dark:text-white">
+            <h1 className="text-2xl font-semibold text-heading">
               Could not accept invite
             </h1>
             <p className="mt-2 text-sm leading-6 text-gray-600 dark:text-gray-300">
@@ -143,7 +143,7 @@ export function AgencyInviteAcceptClient() {
     return (
       <Card>
         <CardBody className="space-y-5 p-8">
-          <h1 className="text-2xl font-semibold text-gray-900 dark:text-white">
+          <h1 className="text-2xl font-semibold text-heading">
             Create your account to accept
           </h1>
           <p className="text-sm leading-6 text-gray-600 dark:text-gray-300">
@@ -167,7 +167,7 @@ export function AgencyInviteAcceptClient() {
     return (
       <Card>
         <CardBody className="space-y-5 p-8">
-          <h1 className="text-2xl font-semibold text-gray-900 dark:text-white">
+          <h1 className="text-2xl font-semibold text-heading">
             Invite accepted for a different account
           </h1>
           <p className="text-sm leading-6 text-gray-600 dark:text-gray-300">
@@ -189,7 +189,7 @@ export function AgencyInviteAcceptClient() {
   return (
     <Card>
       <CardBody className="space-y-5 p-8">
-        <h1 className="text-2xl font-semibold text-gray-900 dark:text-white">
+        <h1 className="text-2xl font-semibold text-heading">
           Invite accepted
         </h1>
         <p className="text-sm leading-6 text-gray-600 dark:text-gray-300">

@@ -130,7 +130,7 @@ export function PropertyMap({ properties, filters, locations }: PropertyMapProps
             >
               <Popup>
                 <div className="w-56 space-y-1">
-                  <p className="text-sm font-semibold text-gray-900">
+                  <p className="text-sm font-semibold text-heading">
                     {property.title}
                   </p>
                   <p className="text-sm text-gray-600">
@@ -156,7 +156,7 @@ export function PropertyMap({ properties, filters, locations }: PropertyMapProps
 
       <aside className="rounded-2xl border border-gray-200 bg-white p-4 shadow-sm dark:border-gray-800 dark:bg-gray-900">
         <div className="space-y-1">
-          <p className="text-sm font-semibold text-gray-900 dark:text-white">
+          <p className="text-sm font-semibold text-heading">
             Map results
           </p>
           <p className="text-xs text-gray-500 dark:text-gray-400">

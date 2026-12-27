@@ -189,7 +189,7 @@ export function AgencyApplyForm() {
     return (
       <Card>
         <CardBody className="space-y-5 p-8">
-          <h1 className="text-2xl font-semibold text-gray-900 dark:text-white">
+          <h1 className="text-2xl font-semibold text-heading">
             Sign in to apply
           </h1>
           <p className="text-sm leading-6 text-gray-600 dark:text-gray-300">
@@ -294,7 +294,7 @@ export function AgencyApplyForm() {
     return (
       <Card>
         <CardBody className="space-y-5 p-8">
-          <h1 className="text-2xl font-semibold text-gray-900 dark:text-white">
+          <h1 className="text-2xl font-semibold text-heading">
             Application submitted
           </h1>
           <p className="text-sm leading-6 text-gray-600 dark:text-gray-300">

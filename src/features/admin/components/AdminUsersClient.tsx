@@ -133,7 +133,7 @@ function UsersHeader() {
       </Link>
 
       <div>
-        <h1 className="text-3xl font-bold tracking-tight text-gray-900 dark:text-white">
+        <h1 className="text-3xl font-bold tracking-tight text-heading">
           User management
         </h1>
         <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">
@@ -259,7 +259,7 @@ export function AdminUsersClient() {
                 <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
                   <div className="min-w-0 space-y-2">
                     <div className="flex flex-wrap items-center gap-2">
-                      <h2 className="truncate text-lg font-semibold text-gray-900 dark:text-white">
+                      <h2 className="truncate text-lg font-semibold text-heading">
                         {user.first_name} {user.last_name}
                       </h2>
                       <Badge variant={getRoleBadgeVariant(user.user_role)}>
