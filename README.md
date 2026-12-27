@@ -4,12 +4,10 @@ Frontend for the RealtorNet property marketplace. The app is built with Next.js 
 
 ## Current Phase Status
 
-- Phase E in progress - staging validation and first deploy
-- E.1 closed: Supabase prod live (project `avkhpachzsbgmbnkfnhu`, EU West, 54 RLS policies)
-- E.2 closed: Railway backend live at `https://realtornet-production.up.railway.app`
-- E.3 closed: Vercel frontend deployed at `https://realtornet-web.vercel.app`
-- E.4 closed: GitHub Actions CI green on PRs to `main`
-- E.5 in progress: Lighthouse audit - desktop all green, mobile LCP fix deployed
+- Phase U agency-governance verification lifecycle shipped to production (apply eligibility gating, owner/admin verification surfaces, admin verification queue, operative verification gates)
+- Phase V in progress: owner status/history views, agency review and revoked-status work, CAC/LASERA registry automation (blocked until registry coverage is proven), documents and expiry handling
+- Production services: Vercel frontend at `https://realtornet-web.vercel.app`; Railway backend at `https://realtornet-production.up.railway.app`
+- GitHub Actions CI runs typecheck, lint, and build on pull requests to `main` and on pushes to `main`
 
 ## Setup
 
@@ -34,7 +32,7 @@ Additional environment notes live in [docs/env.md](/c:/Users/Apine/realtornet-we
 - Lint: `pnpm lint`
 - Production build: `pnpm build`
 
-The GitHub Actions workflow already runs the same typecheck, lint, and build commands used locally.
+The GitHub Actions workflow runs the same typecheck, lint, and build commands used locally on pull requests to `main` and on pushes to `main`.
 
 ## Frontend Notes
 
@@ -46,6 +44,7 @@ The GitHub Actions workflow already runs the same typecheck, lint, and build com
 ## Documentation
 
 - [CHANGELOG.md](/c:/Users/Apine/realtornet-web/CHANGELOG.md)
-- [docs/DEFERRED.md](/c:/Users/Apine/realtornet-web/docs/DEFERRED.md)
+- [FRONTEND_DEFERRED.md](/c:/Users/Apine/realtornet-web/FRONTEND_DEFERRED.md)
+- [FRONTEND_CLAUDE.md](/c:/Users/Apine/realtornet-web/FRONTEND_CLAUDE.md)
 - [docs/env.md](/c:/Users/Apine/realtornet-web/docs/env.md)
 - [docs/ui-specs/form-field-standards.md](/c:/Users/Apine/realtornet-web/docs/ui-specs/form-field-standards.md)

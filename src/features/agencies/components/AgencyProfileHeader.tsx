@@ -142,6 +142,20 @@ export function AgencyProfileHeader({ agency }: AgencyProfileHeaderProps) {
     },
   });
 
+  // Leave is available for every current membership row, regardless of
+  // standing or pending-review/application state. A membership already in
+  // `left` has nothing left to sever, so the control hides there.
+  const leaveControl =
+    matchingMembership && matchingMembership.status !== "left" ? (
+      <button
+        type="button"
+        onClick={() => leaveGate.attempt(matchingMembership.membership_id)}
+        className="text-sm text-red-600 underline underline-offset-2 hover:text-red-700 dark:text-red-400 dark:hover:text-red-300"
+      >
+        Leave {agency.name}
+      </button>
+    ) : null;
+
   const cta = (() => {
     if (loading || shouldResolveAuthenticatedCta) {
       return null;
@@ -192,7 +206,10 @@ export function AgencyProfileHeader({ agency }: AgencyProfileHeaderProps) {
 
     if (isBlockedMember) {
       return (
-        <PairAmbientText text={`You cannot apply to ${agency.name}.`} tone="danger" size="sm" />
+        <div className="flex flex-col items-end gap-2">
+          <PairAmbientText text={`You cannot apply to ${agency.name}.`} tone="danger" size="sm" />
+          {leaveControl}
+        </div>
       );
     }
 
@@ -202,15 +219,7 @@ export function AgencyProfileHeader({ agency }: AgencyProfileHeaderProps) {
           <span className="inline-flex items-center justify-center rounded-lg bg-emerald-50 px-4 py-2 text-sm font-semibold text-emerald-700 ring-1 ring-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-200 dark:ring-emerald-900">
             Active Member
           </span>
-          <button
-            type="button"
-            onClick={() => {
-              if (matchingMembership) leaveGate.attempt(matchingMembership.membership_id);
-            }}
-            className="text-sm text-red-600 underline underline-offset-2 hover:text-red-700 dark:text-red-400 dark:hover:text-red-300"
-          >
-            Leave {agency.name}
-          </button>
+          {leaveControl}
         </div>
       );
     }
@@ -225,18 +234,22 @@ export function AgencyProfileHeader({ agency }: AgencyProfileHeaderProps) {
           >
             Go to My Agencies →
           </Link>
+          {leaveControl}
         </div>
       );
     }
 
     if (hasPendingReview || existingRequest?.status === "pending") {
       return (
-        <Link
-          href="/account/join-requests"
-          className="inline-flex items-center justify-center rounded-lg bg-amber-50 px-4 py-2 text-sm font-semibold text-amber-700 ring-1 ring-amber-200 transition-colors hover:bg-amber-100 dark:bg-amber-950/40 dark:text-amber-200 dark:ring-amber-900"
-        >
-          Rejoin Request Pending
-        </Link>
+        <div className="flex flex-col items-end gap-2">
+          <Link
+            href="/account/join-requests"
+            className="inline-flex items-center justify-center rounded-lg bg-amber-50 px-4 py-2 text-sm font-semibold text-amber-700 ring-1 ring-amber-200 transition-colors hover:bg-amber-100 dark:bg-amber-950/40 dark:text-amber-200 dark:ring-amber-900"
+          >
+            Rejoin Request Pending
+          </Link>
+          {leaveControl}
+        </div>
       );
     }
 
@@ -262,6 +275,7 @@ export function AgencyProfileHeader({ agency }: AgencyProfileHeaderProps) {
           >
             Request to Rejoin
           </Button>
+          {leaveControl}
           {!operative && (
             <PairAmbientText text={inoperativeReason ?? undefined} tone="danger" size="sm" />
           )}
@@ -270,12 +284,15 @@ export function AgencyProfileHeader({ agency }: AgencyProfileHeaderProps) {
     }
 
     return (
-      <Link
-        href={`/agencies/${agency.agency_id}/join`}
-        className="inline-flex items-center justify-center rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary/80"
-      >
-        Apply to Join
-      </Link>
+      <div className="flex flex-col items-end gap-2">
+        <Link
+          href={`/agencies/${agency.agency_id}/join`}
+          className="inline-flex items-center justify-center rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary/80"
+        >
+          Apply to Join
+        </Link>
+        {leaveControl}
+      </div>
     );
   })();
 
