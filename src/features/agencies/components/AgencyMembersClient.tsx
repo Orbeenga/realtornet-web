@@ -1069,6 +1069,11 @@ export function AgencyMembersClient() {
 
 
   const handleInvite = async (values: InviteFormValues) => {
+    if (!operative) {
+      setInviteDialogOpen(false);
+      notify.error(inoperativeReason ?? "Agency is not operative.");
+      return;
+    }
     const verdict = resolveInviteTargetVerdict({
       email: values.email.trim(),
       agencyName: agencyLabel,
@@ -1395,7 +1400,7 @@ export function AgencyMembersClient() {
             {agency.name} is not operative
           </p>
           <p className="mt-1 text-sm text-amber-800 dark:text-amber-200">
-            {inoperativeReason}. Invitations, join approvals, and reapplications are blocked by operative standing.
+            {inoperativeReason} Invitations, join approvals, and reapplications are blocked by operative standing.
           </p>
         </section>
       )}
@@ -2483,14 +2488,17 @@ export function AgencyMembersClient() {
             {/* Invite creation is a click-to-open dialog (same canonical popover
                 pattern as the membership/review decision dialogs, 2ef202c): the
                 email entry lives in the dialog, never inline-preset on the tab. */}
-            <Dialog open={inviteDialogOpen} onOpenChange={setInviteDialogOpen}>
+            <Dialog
+              open={inviteDialogOpen && operative}
+              onOpenChange={(open) => {
+                if (open && !operative) {
+                  notify.error(inoperativeReason ?? "Agency is not operative.");
+                  return;
+                }
+                setInviteDialogOpen(open);
+              }}
+            >
               <DialogTrigger
-                onClick={(event) => {
-                  if (!operative) {
-                    event.preventDefault();
-                    notify.error(inoperativeReason ?? "Agency is not operative.");
-                  }
-                }}
                 render={
                   <Button
                     type="button"
