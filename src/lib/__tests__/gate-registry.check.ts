@@ -1924,9 +1924,11 @@ assert(
   );
   assert(
     !agencySource.includes("disabled={!operative}") &&
-      agencySource.includes("event.preventDefault()") &&
-      agencySource.includes("notify.error(inoperativeReason"),
-    "Send invite and join approve no longer hard-disable operative standing",
+      agencySource.includes("open={inviteDialogOpen && operative}") &&
+      agencySource.includes("if (open && !operative)") &&
+      agencySource.includes("notify.error(inoperativeReason") &&
+      agencySource.includes("{inoperativeReason} Invitations, join approvals"),
+    "Send invite and join approve stay clickable with stated reason; inoperative invite cannot open dialog",
   );
   assert(
     !seekerSource.includes('text.includes("pending")') &&
