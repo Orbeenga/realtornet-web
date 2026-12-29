@@ -1,13 +1,13 @@
 "use client";
 
 import { Fragment, useEffect, useState } from "react";
-import Link from "next/link";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
 import { zodResolver } from "@hookform/resolvers/zod";
 import {
   Badge,
   Button,
+  ButtonLink,
   Card,
   CardBody,
   EmptyState,
@@ -2281,11 +2281,12 @@ export function AgencyMembersClient() {
                       </div>
                       <div className="flex shrink-0 flex-wrap gap-2">
                         {agent.profile_id ? (
-                          <Link href={`/agents/${agent.profile_id}`}
-                            className="inline-flex h-7 shrink-0 items-center justify-center gap-1 rounded-[min(var(--radius-md),12px)] border border-transparent bg-secondary px-2.5 text-[0.8rem] font-medium whitespace-nowrap text-secondary-foreground transition-all outline-none select-none hover:bg-secondary/80 focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
+                          <ButtonLink href={`/agents/${agent.profile_id}`}
+                            size="sm"
+                            variant="secondary"
                           >
                             View
-                          </Link>
+                          </ButtonLink>
                         ) : null}
                         {joinRequests.find((jr) => jr.user_id === agent.user_id && jr.status === "approved") ? (
                           <Button

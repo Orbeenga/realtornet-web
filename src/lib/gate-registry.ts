@@ -7,7 +7,8 @@
    (no-message variants are confirm-only); D = intent, reason, type-the-name
    with Confirm disabled until exact match. Reason vs message vs note stay
    distinct field kinds: reason is backend-required and persisted, message is
-   an applicant note on a request, note is an optional acceptance annotation.
+   an applicant note on a request, note is an optional acceptance annotation,
+   and date is an optional expiry value (admin verification only).
    Gate-1 copy/predicates for nudges stay canonical in
    membership-lifecycle-messages; this module references them, never copies.
    Copy templates use {name} {agency} {target} tokens resolved with
@@ -42,7 +43,7 @@ import {
 import type { Agency } from "@/types";
 
 export type GateProfile = "A" | "B" | "C" | "D";
-export type GateFieldKind = "message" | "reason" | "typename" | "note";
+export type GateFieldKind = "message" | "reason" | "typename" | "note" | "date";
 export type PendingExistsKind = "join_request" | "review_request" | "reactivation" | "invitation";
 export type GateStepId = "intent" | "fields" | "review" | "confirm";
 
@@ -214,7 +215,20 @@ export type GateActionKind =
   | "saved_search_delete"
   | "member_nudge"
   | "agency_application"
-  | "request_verification";
+  | "request_verification"
+  | "admin_approve_agency"
+  | "admin_reject_agency"
+  | "admin_revoke_agency"
+  | "admin_suspend_agency"
+  | "admin_verify_agency"
+  | "admin_mark_agency_action_needed"
+  | "admin_verify_property"
+  | "admin_reject_property"
+  | "admin_revoke_property"
+  | "admin_reinstate_property"
+  | "admin_reject_permanent_property"
+  | "admin_deactivate_user"
+  | "admin_reactivate_user";
 
 export interface ActionGateSpec {
   action: GateActionKind;
@@ -603,6 +617,13 @@ const noteField: GateFieldSpec = {
   kind: "note",
   label: "Note",
   placeholder: "Optional note (visible in history)",
+  required: false,
+  blankError: "",
+};
+
+const verificationExpiryField: GateFieldSpec = {
+  kind: "date",
+  label: "Verification expiry (optional)",
   required: false,
   blankError: "",
 };
@@ -1221,6 +1242,285 @@ export const GATE_REGISTRY: Record<GateActionKind, ActionGateSpec> = {
     confirmLabel: "Request verification",
     migrated: true,
     note: "Available when verification_status is unverified or action_needed. The endpoint moves the agency to needs_review, records one event, and notifies admins; repeats are server-authoritative no-ops.",
+  },
+  admin_approve_agency: {
+    action: "admin_approve_agency",
+    profile: "A",
+    hooks: ["useApproveAgencyApplication"],
+    endpoint: "PATCH /api/v1/admin/agencies/{agencyId}/approve",
+    gate1: [],
+    steps: [confirmStep("Approve", [noteField], "Approve {name}'s agency application.")],
+    dialog: true,
+    confirmLabel: "Approve",
+    migrated: true,
+    note: "Admin console action: optional approval note persists as the decision reason; blank falls back to 'Approved by admin.' (backend requires a non-blank reason).",
+  },
+  admin_reject_agency: {
+    action: "admin_reject_agency",
+    profile: "B",
+    hooks: ["useRejectAgencyApplication"],
+    endpoint: "PATCH /api/v1/admin/agencies/{agencyId}/reject",
+    gate1: [],
+    steps: [
+      {
+        id: "fields",
+        fields: [reasonField("Reason", "Reason for rejecting (required)")],
+        bodyTemplate:
+          "Confirm rejection of {name}'s agency application. A reason is required and will be visible to the agency owner.",
+        primaryLabel: PROCEED,
+      },
+      {
+        id: "review",
+        fields: [],
+        echo: ["reason"],
+        bodyTemplate: "{name}'s agency application will be rejected.",
+        primaryLabel: "Reject",
+      },
+    ],
+    dialog: true,
+    destructive: true,
+    confirmLabel: "Reject",
+    migrated: true,
+    note: "Admin console decision: reason is backend-required and emailed to the owner.",
+  },
+  admin_revoke_agency: {
+    action: "admin_revoke_agency",
+    profile: "B",
+    hooks: ["useRevokeAgencyApproval"],
+    endpoint: "PATCH /api/v1/admin/agencies/{agencyId}/revoke",
+    gate1: [],
+    steps: [
+      intentStep(
+        "Revoke {name}'s approval?",
+        "This ends the agency's approved standing. The agency moves back to pending review and the owner can see the revocation reason.",
+      ),
+      {
+        id: "fields",
+        fields: [reasonField("Reason", "Reason for revoking approval (required)")],
+        bodyTemplate:
+          "Confirm revocation of {name}'s approval. A reason is required and will be visible to the agency owner.",
+        primaryLabel: PROCEED,
+      },
+      reviewStep("Revoke", ["reason"], [], "{name}'s approval will be revoked."),
+    ],
+    dialog: true,
+    destructive: true,
+    confirmLabel: "Revoke",
+    migrated: true,
+    note: "Admin console severe decision (intent + required reason + review echo).",
+  },
+  admin_suspend_agency: {
+    action: "admin_suspend_agency",
+    profile: "B",
+    hooks: ["useSuspendAgency"],
+    endpoint: "PATCH /api/v1/admin/agencies/{agencyId}/suspend",
+    gate1: [],
+    steps: [
+      intentStep(
+        "Suspend {name}?",
+        "This pauses the agency's approved standing. The owner can see the suspension reason.",
+      ),
+      {
+        id: "fields",
+        fields: [reasonField("Reason", "Reason for suspending (required)")],
+        bodyTemplate:
+          "Confirm suspension of {name}. A reason is required and will be visible to the agency owner.",
+        primaryLabel: PROCEED,
+      },
+      reviewStep("Suspend", ["reason"], [], "{name} will be suspended."),
+    ],
+    dialog: true,
+    destructive: true,
+    confirmLabel: "Suspend",
+    migrated: true,
+    note: "Admin console severe decision (intent + required reason + review echo).",
+  },
+  admin_verify_agency: {
+    action: "admin_verify_agency",
+    profile: "A",
+    hooks: ["useVerifyAgency"],
+    endpoint: "POST /api/v1/agencies/{agencyId}/verify/",
+    gate1: [],
+    steps: [confirmStep("Verify", [verificationExpiryField], "Mark {name} as verified.")],
+    dialog: true,
+    confirmLabel: "Verify",
+    migrated: true,
+    note: "Admin manual verification writer. Optional expiry date lives in the dialog (click-to-open); blank verifies with no expiry.",
+  },
+  admin_mark_agency_action_needed: {
+    action: "admin_mark_agency_action_needed",
+    profile: "B",
+    hooks: ["useMarkAgencyVerificationActionNeeded"],
+    endpoint: "PATCH /api/v1/admin/agencies/{agencyId}/verification/action-needed/",
+    gate1: [],
+    steps: [
+      {
+        id: "fields",
+        fields: [reasonField("Reason", "Reason action is needed (required)")],
+        bodyTemplate:
+          "Confirm marking {name} as action needed. A reason is required and will be visible to the agency owner.",
+        primaryLabel: PROCEED,
+      },
+      {
+        id: "review",
+        fields: [],
+        echo: ["reason"],
+        bodyTemplate: "{name} will be marked as action needed.",
+        primaryLabel: "Mark action needed",
+      },
+    ],
+    dialog: true,
+    destructive: true,
+    confirmLabel: "Mark action needed",
+    migrated: true,
+    note: "Admin verification queue decision: reason is backend-required; the agency owner sees it.",
+  },
+  admin_verify_property: {
+    action: "admin_verify_property",
+    profile: "A",
+    hooks: ["useAdminApproveProperty"],
+    endpoint: "PATCH /api/v1/properties/{propertyId}/verify",
+    gate1: [],
+    steps: [confirmStep("Verify", [], "Approve and publish {name}.")],
+    dialog: true,
+    confirmLabel: "Verify",
+    migrated: true,
+    note: "Admin listing moderation: confirms before publishing (was direct-fire). No body fields.",
+  },
+  admin_reject_property: {
+    action: "admin_reject_property",
+    profile: "B",
+    hooks: ["useAdminRejectProperty"],
+    endpoint: "PATCH /api/v1/properties/{propertyId}/admin-reject",
+    gate1: [],
+    steps: [
+      {
+        id: "fields",
+        fields: [reasonField("Reason", "Reason for rejecting (required)")],
+        bodyTemplate:
+          "Confirm rejection for {name}. A reason is required and will be visible to the agent.",
+        primaryLabel: PROCEED,
+      },
+      {
+        id: "review",
+        fields: [],
+        echo: ["reason"],
+        bodyTemplate: "{name} will be rejected and returned to the agent.",
+        primaryLabel: "Reject",
+      },
+    ],
+    dialog: true,
+    destructive: true,
+    confirmLabel: "Reject",
+    migrated: true,
+  },
+  admin_revoke_property: {
+    action: "admin_revoke_property",
+    profile: "B",
+    hooks: ["useRevokeProperty"],
+    endpoint: "PATCH /api/v1/properties/{propertyId}/revoke",
+    gate1: [],
+    steps: [
+      intentStep(
+        "Revoke {name}?",
+        "This removes the listing from live. The agent and agency can see the revocation reason.",
+      ),
+      {
+        id: "fields",
+        fields: [reasonField("Reason", "Reason for revoking (required)")],
+        bodyTemplate:
+          "Confirm revocation for {name}. A reason is required and will be visible to the agent and agency.",
+        primaryLabel: PROCEED,
+      },
+      reviewStep("Revoke", ["reason"], [], "{name} will be revoked."),
+    ],
+    dialog: true,
+    destructive: true,
+    confirmLabel: "Revoke",
+    migrated: true,
+    note: "Admin listing moderation severe decision (intent + required reason + review echo).",
+  },
+  admin_reinstate_property: {
+    action: "admin_reinstate_property",
+    profile: "A",
+    hooks: ["useReinstateProperty"],
+    endpoint: "PATCH /api/v1/properties/{propertyId}/reinstate",
+    gate1: [],
+    steps: [confirmStep("Reinstate", [], "{name} will be reinstated to admin review.")],
+    dialog: true,
+    confirmLabel: "Reinstate",
+    migrated: true,
+    note: "Admin listing moderation restorative action: confirms before returning to admin review (was direct-fire).",
+  },
+  admin_reject_permanent_property: {
+    action: "admin_reject_permanent_property",
+    profile: "B",
+    hooks: ["useRejectPermanent"],
+    endpoint: "PATCH /api/v1/properties/{propertyId}/reject-permanent",
+    gate1: [],
+    steps: [
+      intentStep(
+        "Permanently reject {name}?",
+        "This permanently rejects the listing. The agent cannot resubmit it.",
+      ),
+      {
+        id: "fields",
+        fields: [reasonField("Reason", "Reason for permanent rejection (required)")],
+        bodyTemplate:
+          "Confirm permanent rejection of {name}. A reason is required and will be visible to the agent.",
+        primaryLabel: PROCEED,
+      },
+      reviewStep("Reject permanently", ["reason"], [], "{name} will be permanently rejected."),
+    ],
+    dialog: true,
+    destructive: true,
+    confirmLabel: "Reject permanently",
+    migrated: true,
+    note: "Replaces the bespoke permanent-reject dialog (intent + required reason + review echo).",
+  },
+  admin_deactivate_user: {
+    action: "admin_deactivate_user",
+    profile: "B",
+    hooks: ["useDeactivateAdminUser"],
+    endpoint: "POST /api/v1/admin/users/{userId}/deactivate",
+    gate1: [],
+    steps: [
+      intentStep(
+        "Deactivate {name}?",
+        "This will immediately block API access for {name}. They will receive 403 on all authenticated endpoints until reactivated.",
+      ),
+      {
+        id: "fields",
+        fields: [reasonField("Reason", "Reason for deactivation (required)")],
+        bodyTemplate:
+          "Confirm deactivation of {name}. A reason is required and is recorded in the audit trail.",
+        primaryLabel: PROCEED,
+      },
+      reviewStep("Deactivate user", ["reason"], [], "{name} will be deactivated."),
+    ],
+    dialog: true,
+    destructive: true,
+    confirmLabel: "Deactivate user",
+    migrated: true,
+    note: "Replaces the bespoke deactivate dialog. Reason is backend-required and recorded in the audit trail.",
+  },
+  admin_reactivate_user: {
+    action: "admin_reactivate_user",
+    profile: "A",
+    hooks: ["useActivateAdminUser"],
+    endpoint: "POST /api/v1/admin/users/{userId}/activate",
+    gate1: [],
+    steps: [
+      confirmStep(
+        "Reactivate user",
+        [],
+        "Restore API access for {name}? They will be able to log in and use the platform again.",
+      ),
+    ],
+    dialog: true,
+    confirmLabel: "Reactivate user",
+    migrated: true,
+    note: "Replaces the bespoke reactivate dialog; endpoint takes no body.",
   },
 };
 

@@ -1,4 +1,4 @@
-export { Button } from "./Button";
+export { Button, ButtonLink } from "./Button";
 export { Spinner } from "./Spinner";
 export { Input } from "./Input";
 export { FormError } from "./FormError";

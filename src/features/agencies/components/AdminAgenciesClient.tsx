@@ -1,8 +1,17 @@
 "use client";
 
 import { useState } from "react";
-import Link from "next/link";
-import { Badge, Button, Card, CardBody, EmptyState, ErrorState, Input, LoadingState } from "@/components";
+import {
+  Badge,
+  Button,
+  ButtonLink,
+  Card,
+  CardBody,
+  EmptyState,
+  ErrorState,
+  LoadingState,
+} from "@/components";
+import { ConfirmDestructiveDialog } from "@/components/ui/ConfirmDestructiveDialog";
 import {
   useAdminAgencies,
   useAdminVerificationQueue,
@@ -14,9 +23,9 @@ import {
   useVerifyAgency,
 } from "@/features/agencies/hooks";
 import { useAdminRoleGate } from "@/hooks/useAdminRoleGate";
+import { useGatedAction } from "@/hooks/useGatedAction";
 import { PairAmbientText } from "@/features/agencies/components/MembershipHistoryList";
-import { ApiError } from "@/lib/api/client";
-import { notify } from "@/lib/toast";
+import { emptyGate1Context } from "@/lib/gate-registry";
 import {
   AGENCY_ACTION_NEEDED_FAILED_TOAST,
   AGENCY_ACTION_NEEDED_TOAST,
@@ -27,12 +36,16 @@ import {
   AGENCY_VERIFIED_TOAST,
   AGENCY_VERIFY_FAILED_TOAST,
   resolveAgencyDecisionToast,
-  resolveReasonRequiredToast,
 } from "@/lib/toast-vocabulary";
 import type { AdminAgencyVerificationQueueItem, Agency, AgencyStatus } from "@/types";
-import { formatMembershipDateTime } from "@/features/agencies/components/membershipHistory";
+import { formatMembershipDateTime } from "@/lib/membership-dates";
 
 type AdminAgencyTab = AgencyStatus | "revocation" | "verification";
+
+interface AdminAgencyDecisionSeed {
+  agencyId: number;
+  name: string;
+}
 
 const ADMIN_AGENCY_TABS: Array<{ value: AdminAgencyTab; label: string }> = [
   ...Object.entries({
@@ -94,14 +107,6 @@ function getInternalDecisionStatus(action: string) {
   return `${action} saved. The agency owner can see this status and reason in their dashboard.`;
 }
 
-function getApiErrorMessage(error: unknown, fallback: string) {
-  return error instanceof ApiError &&
-    typeof error.detail === "string" &&
-    error.detail.trim()
-    ? error.detail
-    : fallback;
-}
-
 export function AdminAgenciesClient() {
   const gate = useAdminRoleGate();
   const pendingAgenciesQuery = useAdminAgencies("pending", gate.isAllowed);
@@ -115,176 +120,113 @@ export function AdminAgenciesClient() {
   const suspendAgency = useSuspendAgency();
   const verifyAgency = useVerifyAgency();
   const markActionNeeded = useMarkAgencyVerificationActionNeeded();
-  const [decisionReasons, setDecisionReasons] = useState<Record<number, string>>({});
-  const [decisionErrors, setDecisionErrors] = useState<Record<number, string>>({});
-  const [verificationReasons, setVerificationReasons] = useState<Record<number, string>>({});
-  const [verificationErrors, setVerificationErrors] = useState<Record<number, string>>({});
-  const [verificationExpiries, setVerificationExpiries] = useState<Record<number, string>>({});
   const [emailStatusMessages, setEmailStatusMessages] = useState<Record<number, string>>({});
   const [activeTab, setActiveTab] = useState<AdminAgencyTab>("pending");
 
-  const getRequiredDecisionReason = (agencyId: number, action: string) => {
-    const reason = decisionReasons[agencyId]?.trim();
-
-    if (!reason) {
-      const message = resolveReasonRequiredToast(action, "the agency");
-      setDecisionErrors((current) => ({ ...current, [agencyId]: message }));
-      notify.error(message);
-      return null;
-    }
-
-    return reason;
-  };
-
-  const getOptionalDecisionReason = (agencyId: number, fallback: string) =>
-    decisionReasons[agencyId]?.trim() || fallback;
-
-  const clearDecisionReason = (agencyId: number) => {
-    setDecisionReasons((current) => {
-      const next = { ...current };
-      delete next[agencyId];
-      return next;
-    });
-    setDecisionErrors((current) => {
-      const next = { ...current };
-      delete next[agencyId];
-      return next;
-    });
-  };
-
-  const handleApprove = async (agencyId: number) => {
-    const reason = getOptionalDecisionReason(agencyId, "Approved by admin.");
-
-    try {
-      const agency = await approveAgency.mutateAsync({ agencyId, payload: { reason } });
-      const emailStatus = getDecisionEmailStatus(agency);
-      setEmailStatusMessages((current) => ({ ...current, [agencyId]: emailStatus }));
-      notify.success(resolveAgencyDecisionToast("approved", emailStatus));
+  // Admin decisions run through the shared gate registry SSOT (U-052):
+  // all reason/note/date entry lives in the click-to-open dialog, never
+  // inline on the card. Backend details surface verbatim via the runner.
+  const approveGate = useGatedAction<AdminAgencyDecisionSeed>("admin_approve_agency", {
+    buildContext: () => emptyGate1Context(),
+    invoke: (seed, values) =>
+      approveAgency.mutateAsync({
+        agencyId: seed.agencyId,
+        payload: { reason: values.note.trim() || "Approved by admin." },
+      }),
+    title: "Approve agency",
+    successToast: (_seed, result) =>
+      resolveAgencyDecisionToast("approved", getDecisionEmailStatus(result as Agency)),
+    errorFallback: AGENCY_APPROVE_FAILED_TOAST,
+    onSuccess: (seed, result) => {
+      const emailStatus = getDecisionEmailStatus(result as Agency);
+      setEmailStatusMessages((current) => ({ ...current, [seed.agencyId]: emailStatus }));
       setActiveTab("approved");
-      clearDecisionReason(agencyId);
-    } catch (error) {
-      // Verbatim backend detail (ownership-eligibility refusals name
-      // their gate); the generic line stays as fallback only.
-      notify.error(getApiErrorMessage(error, AGENCY_APPROVE_FAILED_TOAST));
-    }
-  };
-
-  const handleReject = async (agencyId: number) => {
-    const reason = getRequiredDecisionReason(agencyId, "rejecting");
-
-    if (!reason) {
-      return;
-    }
-
-    try {
-      const agency = await rejectAgency.mutateAsync({
-        agencyId,
-        payload: { reason },
-      });
-      const emailStatus = getDecisionEmailStatus(agency);
-      setEmailStatusMessages((current) => ({ ...current, [agencyId]: emailStatus }));
-      notify.success(resolveAgencyDecisionToast("rejected", emailStatus));
+    },
+  });
+  const rejectGate = useGatedAction<AdminAgencyDecisionSeed>("admin_reject_agency", {
+    buildContext: () => emptyGate1Context(),
+    invoke: (seed, values) =>
+      rejectAgency.mutateAsync({
+        agencyId: seed.agencyId,
+        payload: { reason: values.reason },
+      }),
+    title: "Reject agency application",
+    successToast: (_seed, result) =>
+      resolveAgencyDecisionToast("rejected", getDecisionEmailStatus(result as Agency)),
+    errorFallback: AGENCY_REJECT_FAILED_TOAST,
+    onSuccess: (seed, result) => {
+      const emailStatus = getDecisionEmailStatus(result as Agency);
+      setEmailStatusMessages((current) => ({ ...current, [seed.agencyId]: emailStatus }));
       setActiveTab("rejected");
-      clearDecisionReason(agencyId);
-    } catch (error) {
-      notify.error(getApiErrorMessage(error, AGENCY_REJECT_FAILED_TOAST));
-    }
-  };
-
-  const handleRevoke = async (agencyId: number) => {
-    const reason = getRequiredDecisionReason(agencyId, "revoking");
-
-    if (!reason) {
-      return;
-    }
-
-    try {
-      await revokeAgency.mutateAsync({ agencyId, payload: { reason } });
-      const internalStatus = getInternalDecisionStatus("Revocation");
-      setEmailStatusMessages((current) => ({ ...current, [agencyId]: internalStatus }));
-      notify.success(resolveAgencyDecisionToast("approval revoked", internalStatus));
+    },
+  });
+  const revokeGate = useGatedAction<AdminAgencyDecisionSeed>("admin_revoke_agency", {
+    buildContext: () => emptyGate1Context(),
+    invoke: (seed, values) =>
+      revokeAgency.mutateAsync({
+        agencyId: seed.agencyId,
+        payload: { reason: values.reason },
+      }),
+    title: "Revoke agency approval",
+    successToast: resolveAgencyDecisionToast(
+      "approval revoked",
+      getInternalDecisionStatus("Revocation"),
+    ),
+    errorFallback: AGENCY_REVOKE_FAILED_TOAST,
+    onSuccess: (seed) => {
+      setEmailStatusMessages((current) => ({
+        ...current,
+        [seed.agencyId]: getInternalDecisionStatus("Revocation"),
+      }));
       setActiveTab("revocation");
-      clearDecisionReason(agencyId);
-    } catch (error) {
-      notify.error(getApiErrorMessage(error, AGENCY_REVOKE_FAILED_TOAST));
-    }
-  };
-
-  const handleSuspend = async (agencyId: number) => {
-    const reason = getRequiredDecisionReason(agencyId, "suspending");
-
-    if (!reason) {
-      return;
-    }
-
-    try {
-      await suspendAgency.mutateAsync({ agencyId, payload: { reason } });
-      const internalStatus = getInternalDecisionStatus("Suspension");
-      setEmailStatusMessages((current) => ({ ...current, [agencyId]: internalStatus }));
-      notify.success(resolveAgencyDecisionToast("suspended", internalStatus));
+    },
+  });
+  const suspendGate = useGatedAction<AdminAgencyDecisionSeed>("admin_suspend_agency", {
+    buildContext: () => emptyGate1Context(),
+    invoke: (seed, values) =>
+      suspendAgency.mutateAsync({
+        agencyId: seed.agencyId,
+        payload: { reason: values.reason },
+      }),
+    title: "Suspend agency",
+    successToast: resolveAgencyDecisionToast(
+      "suspended",
+      getInternalDecisionStatus("Suspension"),
+    ),
+    errorFallback: AGENCY_SUSPEND_FAILED_TOAST,
+    onSuccess: (seed) => {
+      setEmailStatusMessages((current) => ({
+        ...current,
+        [seed.agencyId]: getInternalDecisionStatus("Suspension"),
+      }));
       setActiveTab("suspended");
-      clearDecisionReason(agencyId);
-    } catch (error) {
-      notify.error(getApiErrorMessage(error, AGENCY_SUSPEND_FAILED_TOAST));
-    }
-  };
-
-  const handleVerify = async (agencyId: number) => {
-    const expiryDate = verificationExpiries[agencyId]?.trim();
-    const expiresAt = expiryDate ? `${expiryDate}T23:59:59Z` : null;
-
-    try {
-      await verifyAgency.mutateAsync({ agencyId, expiresAt });
-      notify.success(AGENCY_VERIFIED_TOAST);
-      setVerificationExpiries((current) => {
-        const next = { ...current };
-        delete next[agencyId];
-        return next;
-      });
-      setVerificationReasons((current) => {
-        const next = { ...current };
-        delete next[agencyId];
-        return next;
-      });
-      setVerificationErrors((current) => {
-        const next = { ...current };
-        delete next[agencyId];
-        return next;
-      });
-    } catch (error) {
-      notify.error(getApiErrorMessage(error, AGENCY_VERIFY_FAILED_TOAST));
-    }
-  };
-
-  const handleMarkActionNeeded = async (agencyId: number) => {
-    const reason = verificationReasons[agencyId]?.trim();
-
-    if (!reason) {
-      const message = resolveReasonRequiredToast("marking action needed for", "the agency");
-      setVerificationErrors((current) => ({ ...current, [agencyId]: message }));
-      notify.error(message);
-      return;
-    }
-
-    try {
-      await markActionNeeded.mutateAsync({ agencyId, payload: { reason } });
-      notify.success(AGENCY_ACTION_NEEDED_TOAST);
-      setVerificationReasons((current) => {
-        const next = { ...current };
-        delete next[agencyId];
-        return next;
-      });
-      setVerificationErrors((current) => {
-        const next = { ...current };
-        delete next[agencyId];
-        return next;
-      });
-    } catch (error) {
-      notify.error(
-        getApiErrorMessage(error, AGENCY_ACTION_NEEDED_FAILED_TOAST),
-      );
-    }
-  };
+    },
+  });
+  const verifyGate = useGatedAction<AdminAgencyDecisionSeed>("admin_verify_agency", {
+    buildContext: () => emptyGate1Context(),
+    invoke: (seed, values) => {
+      const expiryDate = values.date.trim();
+      const expiresAt = expiryDate ? `${expiryDate}T23:59:59Z` : null;
+      return verifyAgency.mutateAsync({ agencyId: seed.agencyId, expiresAt });
+    },
+    title: "Verify agency",
+    successToast: AGENCY_VERIFIED_TOAST,
+    errorFallback: AGENCY_VERIFY_FAILED_TOAST,
+  });
+  const actionNeededGate = useGatedAction<AdminAgencyDecisionSeed>(
+    "admin_mark_agency_action_needed",
+    {
+      buildContext: () => emptyGate1Context(),
+      invoke: (seed, values) =>
+        markActionNeeded.mutateAsync({
+          agencyId: seed.agencyId,
+          payload: { reason: values.reason },
+        }),
+      title: "Mark action needed",
+      successToast: AGENCY_ACTION_NEEDED_TOAST,
+      errorFallback: AGENCY_ACTION_NEEDED_FAILED_TOAST,
+    },
+  );
 
   if (gate.isChecking) {
     return <LoadingState fullPage message="Checking admin access..." />;
@@ -415,7 +357,12 @@ export function AdminAgenciesClient() {
                             type="button"
                             size="sm"
                             loading={verifyingThis}
-                            onClick={() => void handleVerify(item.agency_id)}
+                            onClick={() =>
+                              verifyGate.attempt({
+                                agencyId: item.agency_id,
+                                name: item.agency_name,
+                              })
+                            }
                           >
                             Verify
                           </Button>
@@ -427,16 +374,22 @@ export function AdminAgenciesClient() {
                               markActionNeeded.isPending &&
                               markActionNeeded.variables?.agencyId === item.agency_id
                             }
-                            onClick={() => void handleMarkActionNeeded(item.agency_id)}
+                            onClick={() =>
+                              actionNeededGate.attempt({
+                                agencyId: item.agency_id,
+                                name: item.agency_name,
+                              })
+                            }
                           >
                             Mark action needed
                           </Button>
-                          <Link
+                          <ButtonLink
                             href={`/agencies/${item.agency_id}`}
-                            className="inline-flex h-8 items-center justify-center rounded-lg bg-secondary px-2.5 text-sm font-medium text-secondary-foreground transition-colors hover:bg-secondary/80"
+                            size="sm"
+                            variant="secondary"
                           >
                             View
-                          </Link>
+                          </ButtonLink>
                         </div>
                       </div>
 
@@ -483,39 +436,6 @@ export function AdminAgenciesClient() {
                             </p>
                           ) : null}
                         </div>
-                      </div>
-
-                      <div className="grid gap-4 md:grid-cols-2">
-                        <Input
-                          label="Verification expiry (optional)"
-                          type="date"
-                          value={verificationExpiries[item.agency_id] ?? ""}
-                          onChange={(event) =>
-                            setVerificationExpiries((current) => ({
-                              ...current,
-                              [item.agency_id]: event.target.value,
-                            }))
-                          }
-                        />
-                        <Input
-                          label="Action-needed reason"
-                          placeholder="Required when marking action needed"
-                          value={verificationReasons[item.agency_id] ?? ""}
-                          error={verificationErrors[item.agency_id]}
-                          onChange={(event) => {
-                            setVerificationReasons((current) => ({
-                              ...current,
-                              [item.agency_id]: event.target.value,
-                            }));
-                            if (verificationErrors[item.agency_id]) {
-                              setVerificationErrors((current) => {
-                                const next = { ...current };
-                                delete next[item.agency_id];
-                                return next;
-                              });
-                            }
-                          }}
-                        />
                       </div>
                     </CardBody>
                   </Card>
@@ -570,7 +490,9 @@ export function AdminAgenciesClient() {
                         approveAgency.isPending &&
                         approveAgency.variables?.agencyId === agency.agency_id
                       }
-                      onClick={() => void handleApprove(agency.agency_id)}
+                      onClick={() =>
+                        approveGate.attempt({ agencyId: agency.agency_id, name: agency.name })
+                      }
                     >
                       Approve
                     </Button>
@@ -584,7 +506,9 @@ export function AdminAgenciesClient() {
                         rejectAgency.isPending &&
                         rejectAgency.variables?.agencyId === agency.agency_id
                       }
-                      onClick={() => void handleReject(agency.agency_id)}
+                      onClick={() =>
+                        rejectGate.attempt({ agencyId: agency.agency_id, name: agency.name })
+                      }
                     >
                       Reject
                     </Button>
@@ -594,35 +518,40 @@ export function AdminAgenciesClient() {
                         <Button
                           type="button"
                           size="sm"
-                          variant="secondary"
+                          variant="destructive"
                           loading={
                             revokeAgency.isPending &&
                             revokeAgency.variables?.agencyId === agency.agency_id
                           }
-                          onClick={() => void handleRevoke(agency.agency_id)}
+                          onClick={() =>
+                            revokeGate.attempt({ agencyId: agency.agency_id, name: agency.name })
+                          }
                         >
                           Revoke
                         </Button>
                         <Button
                           type="button"
                           size="sm"
-                          variant="secondary"
+                          variant="destructive"
                           loading={
                             suspendAgency.isPending &&
                             suspendAgency.variables?.agencyId === agency.agency_id
                           }
-                          onClick={() => void handleSuspend(agency.agency_id)}
+                          onClick={() =>
+                            suspendGate.attempt({ agencyId: agency.agency_id, name: agency.name })
+                          }
                         >
                           Suspend
                         </Button>
                       </>
                     ) : null}
-                    <Link
+                    <ButtonLink
                       href={`/agencies/${agency.agency_id}`}
-                      className="inline-flex h-8 items-center justify-center rounded-lg bg-secondary px-2.5 text-sm font-medium text-secondary-foreground transition-colors hover:bg-secondary/80"
+                      size="sm"
+                      variant="secondary"
                     >
                       View
-                    </Link>
+                    </ButtonLink>
                   </div>
                 </div>
 
@@ -678,40 +607,39 @@ export function AdminAgenciesClient() {
                 {emailStatusMessages[agency.agency_id] ? (
                   <PairAmbientText text={emailStatusMessages[agency.agency_id]} tone="info" size="sm" />
                 ) : null}
-
-                <Input
-                  label={
-                    agency.status === "approved"
-                      ? "Decision reason"
-                      : "Approval note / rejection reason"
-                  }
-                  placeholder={
-                    agency.status === "approved"
-                      ? "Required before revoking or suspending"
-                      : "Optional for approval, required for rejection"
-                  }
-                  value={decisionReasons[agency.agency_id] ?? ""}
-                  error={decisionErrors[agency.agency_id]}
-                  onChange={(event) => {
-                    setDecisionReasons((current) => ({
-                      ...current,
-                      [agency.agency_id]: event.target.value,
-                    }));
-                    if (decisionErrors[agency.agency_id]) {
-                      setDecisionErrors((current) => {
-                        const next = { ...current };
-                        delete next[agency.agency_id];
-                        return next;
-                      });
-                    }
-                  }}
-                />
               </CardBody>
             </Card>
             ))}
           </div>
         )}
       </section>
+
+      {/* Registry-driven admin decisions: seed-dependent tokens compute here
+          from gate.seed (TDZ note in useGatedAction). */}
+      <ConfirmDestructiveDialog
+        {...approveGate.dialogProps}
+        tokens={approveGate.seed === null ? {} : { name: approveGate.seed.name }}
+      />
+      <ConfirmDestructiveDialog
+        {...rejectGate.dialogProps}
+        tokens={rejectGate.seed === null ? {} : { name: rejectGate.seed.name }}
+      />
+      <ConfirmDestructiveDialog
+        {...revokeGate.dialogProps}
+        tokens={revokeGate.seed === null ? {} : { name: revokeGate.seed.name }}
+      />
+      <ConfirmDestructiveDialog
+        {...suspendGate.dialogProps}
+        tokens={suspendGate.seed === null ? {} : { name: suspendGate.seed.name }}
+      />
+      <ConfirmDestructiveDialog
+        {...verifyGate.dialogProps}
+        tokens={verifyGate.seed === null ? {} : { name: verifyGate.seed.name }}
+      />
+      <ConfirmDestructiveDialog
+        {...actionNeededGate.dialogProps}
+        tokens={actionNeededGate.seed === null ? {} : { name: actionNeededGate.seed.name }}
+      />
     </div>
   );
 }

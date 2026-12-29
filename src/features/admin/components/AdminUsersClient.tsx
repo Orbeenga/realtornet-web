@@ -1,29 +1,20 @@
 "use client";
 
-import { useCallback, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import Link from "next/link";
 import {
   Badge,
   Button,
+  ButtonLink,
   Card,
   CardBody,
   EmptyState,
   ErrorState,
-  Input,
   LoadingState,
   Skeleton,
 } from "@/components";
-import { ApiError } from "@/lib/api/client";
+import { ConfirmDestructiveDialog } from "@/components/ui/ConfirmDestructiveDialog";
 import { formatRoleLabel } from "@/lib/role-labels";
-import {
-  Dialog,
-  DialogClose,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
 import {
   useAdminUsersCounts,
   useAdminUsersFiltered,
@@ -31,18 +22,23 @@ import {
   useDeactivateAdminUser,
 } from "@/features/admin/hooks/useAdminUsers";
 import { useAdminRoleGate } from "@/hooks/useAdminRoleGate";
-import { notify } from "@/lib/toast";
+import { useGatedAction } from "@/hooks/useGatedAction";
+import { emptyGate1Context } from "@/lib/gate-registry";
 import {
   USER_DEACTIVATE_FAILED_TOAST,
   USER_DEACTIVATED_TOAST,
   USER_REACTIVATE_FAILED_TOAST,
   USER_REACTIVATED_TOAST,
-  resolveReasonRequiredToast,
 } from "@/lib/toast-vocabulary";
 import { isDormant } from "@/lib/dormancy";
 import type { UserProfile } from "@/types";
 
 type UsersTab = "all" | "seekers" | "agents" | "agency_owners" | "inactive" | "deactivated";
+
+interface AdminUserSeed {
+  userId: number;
+  name: string;
+}
 
 interface TabConfig {
   value: UsersTab;
@@ -98,10 +94,8 @@ function formatLastLogin(lastLogin: string | null | undefined): string {
   return `${Math.floor(diffDays / 365)}y ago`;
 }
 
-function extractApiDetail(error: unknown) {
-  return error instanceof ApiError && typeof error.detail === "string"
-    ? error.detail
-    : null;
+function userDisplayName(user: UserProfile) {
+  return `${user.first_name} ${user.last_name}`.trim() || user.email;
 }
 
 function UsersListSkeleton() {
@@ -147,10 +141,6 @@ function UsersHeader() {
 export function AdminUsersClient() {
   const gate = useAdminRoleGate();
   const [activeTab, setActiveTab] = useState<UsersTab>("all");
-  const [deactivateTarget, setDeactivateTarget] = useState<UserProfile | null>(null);
-  const [reactivateTarget, setReactivateTarget] = useState<UserProfile | null>(null);
-  const [deactivationReason, setDeactivationReason] = useState("");
-  const [deactivationError, setDeactivationError] = useState<string | null>(null);
 
   const countsQuery = useAdminUsersCounts();
   const activeTabConfig = TABS.find((t) => t.value === activeTab)!;
@@ -158,39 +148,26 @@ export function AdminUsersClient() {
   const deactivateUser = useDeactivateAdminUser();
   const activateUser = useActivateAdminUser();
 
-  const handleDeactivate = useCallback(async () => {
-    if (!deactivateTarget) return;
-    const reason = deactivationReason.trim();
-    if (!reason) {
-      const message = resolveReasonRequiredToast("deactivating", "this user");
-      setDeactivationError(message);
-      notify.error(message);
-      return;
-    }
-    try {
-      await deactivateUser.mutateAsync({
-        userId: deactivateTarget.user_id,
-        payload: { reason },
-      });
-      notify.success(USER_DEACTIVATED_TOAST);
-      setDeactivateTarget(null);
-      setDeactivationReason("");
-      setDeactivationError(null);
-    } catch (error) {
-      notify.error(extractApiDetail(error) ?? USER_DEACTIVATE_FAILED_TOAST);
-    }
-  }, [deactivateTarget, deactivationReason, deactivateUser]);
-
-  const handleReactivate = useCallback(async () => {
-    if (!reactivateTarget) return;
-    try {
-      await activateUser.mutateAsync(reactivateTarget.user_id);
-      notify.success(USER_REACTIVATED_TOAST);
-      setReactivateTarget(null);
-    } catch (error) {
-      notify.error(extractApiDetail(error) ?? USER_REACTIVATE_FAILED_TOAST);
-    }
-  }, [reactivateTarget, activateUser]);
+  // Account actions run through the shared gate registry SSOT (U-052):
+  // reason entry lives in the click-to-open dialog, never inline.
+  const deactivateGate = useGatedAction<AdminUserSeed>("admin_deactivate_user", {
+    buildContext: () => emptyGate1Context(),
+    invoke: (seed, values) =>
+      deactivateUser.mutateAsync({
+        userId: seed.userId,
+        payload: { reason: values.reason },
+      }),
+    title: "Deactivate user",
+    successToast: USER_DEACTIVATED_TOAST,
+    errorFallback: USER_DEACTIVATE_FAILED_TOAST,
+  });
+  const reactivateGate = useGatedAction<AdminUserSeed>("admin_reactivate_user", {
+    buildContext: () => emptyGate1Context(),
+    invoke: (seed) => activateUser.mutateAsync(seed.userId),
+    title: "Reactivate user",
+    successToast: USER_REACTIVATED_TOAST,
+    errorFallback: USER_REACTIVATE_FAILED_TOAST,
+  });
 
   const counts = countsQuery.data;
   const countsMap = useMemo<Record<UsersTab, number>>(() => {
@@ -253,6 +230,10 @@ export function AdminUsersClient() {
               deactivateUser.isPending && deactivateUser.variables?.userId === user.user_id;
             const isPendingActivate =
               activateUser.isPending && activateUser.variables === user.user_id;
+            const seed: AdminUserSeed = {
+              userId: user.user_id,
+              name: userDisplayName(user),
+            };
 
             return (
               <Card key={user.user_id}>
@@ -284,20 +265,22 @@ export function AdminUsersClient() {
 
                   <div className="flex shrink-0 flex-wrap gap-2">
                     {user.user_role === "agent" ? (
-                      <Link
+                      <ButtonLink
                         href={`/account/admin/users/${user.user_id}/memberships?name=${encodeURIComponent(`${user.first_name} ${user.last_name}`.trim())}`}
-                        className="inline-flex h-8 items-center justify-center rounded-lg bg-secondary px-2.5 text-sm font-medium text-secondary-foreground transition-colors hover:bg-secondary/80"
+                        size="sm"
+                        variant="secondary"
                       >
                         View agency membership
-                      </Link>
+                      </ButtonLink>
                     ) : null}
                     {user.user_role === "agency_owner" && user.agency_id ? (
-                      <Link
+                      <ButtonLink
                         href={`/agencies/${user.agency_id}`}
-                        className="inline-flex h-8 items-center justify-center rounded-lg bg-secondary px-2.5 text-sm font-medium text-secondary-foreground transition-colors hover:bg-secondary/80"
+                        size="sm"
+                        variant="secondary"
                       >
                         View agency
-                      </Link>
+                      </ButtonLink>
                     ) : null}
                     {user.user_role !== "admin" ? (
                       user.is_active && !user.deleted_at ? (
@@ -305,11 +288,7 @@ export function AdminUsersClient() {
                           variant="destructive"
                           size="sm"
                           loading={isPendingDeactivate}
-                          onClick={() => {
-                            setDeactivateTarget(user);
-                            setDeactivationReason("");
-                            setDeactivationError(null);
-                          }}
+                          onClick={() => deactivateGate.attempt(seed)}
                         >
                           Deactivate
                         </Button>
@@ -317,7 +296,7 @@ export function AdminUsersClient() {
                         <Button
                           size="sm"
                           loading={isPendingActivate}
-                          onClick={() => setReactivateTarget(user)}
+                          onClick={() => reactivateGate.attempt(seed)}
                         >
                           Reactivate
                         </Button>
@@ -331,82 +310,14 @@ export function AdminUsersClient() {
         </div>
       )}
 
-      <Dialog
-        open={Boolean(deactivateTarget)}
-        onOpenChange={(open: boolean) => {
-          if (!open) {
-            setDeactivateTarget(null);
-            setDeactivationReason("");
-            setDeactivationError(null);
-          }
-        }}
-      >
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Deactivate user</DialogTitle>
-            <DialogDescription>
-              This will immediately block API access for{" "}
-              <strong>
-                {deactivateTarget?.first_name} {deactivateTarget?.last_name}
-              </strong>
-              . They will receive 403 on all authenticated endpoints until reactivated.
-            </DialogDescription>
-          </DialogHeader>
-          <Input
-            label="Reason for deactivation"
-            placeholder="Required, this is recorded in the audit trail"
-            value={deactivationReason}
-            error={deactivationError ?? undefined}
-            onChange={(e) => {
-              setDeactivationReason(e.target.value);
-              if (deactivationError) setDeactivationError(null);
-            }}
-          />
-          <DialogFooter>
-            <DialogClose render={<Button variant="secondary" />}>
-              Cancel
-            </DialogClose>
-            <Button
-              variant="destructive"
-              loading={deactivateUser.isPending}
-              onClick={() => void handleDeactivate()}
-            >
-              Confirm deactivation
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-
-      <Dialog
-        open={Boolean(reactivateTarget)}
-        onOpenChange={(open: boolean) => {
-          if (!open) setReactivateTarget(null);
-        }}
-      >
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Reactivate user</DialogTitle>
-            <DialogDescription>
-              Restore API access for{" "}
-              <strong>
-                {reactivateTarget?.first_name} {reactivateTarget?.last_name}
-              </strong>
-              ? They will be able to log in and use the platform again.
-            </DialogDescription>
-          </DialogHeader>
-          <DialogFooter>
-            <DialogClose render={<Button variant="secondary" />}>
-              Cancel
-            </DialogClose>
-            <Button
-              loading={activateUser.isPending}
-              onClick={() => void handleReactivate()}
-            >
-              Confirm reactivation
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <ConfirmDestructiveDialog
+        {...deactivateGate.dialogProps}
+        tokens={deactivateGate.seed === null ? {} : { name: deactivateGate.seed.name }}
+      />
+      <ConfirmDestructiveDialog
+        {...reactivateGate.dialogProps}
+        tokens={reactivateGate.seed === null ? {} : { name: reactivateGate.seed.name }}
+      />
 
     </div>
   );
