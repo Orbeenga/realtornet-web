@@ -94,6 +94,14 @@ function getInternalDecisionStatus(action: string) {
   return `${action} saved. The agency owner can see this status and reason in their dashboard.`;
 }
 
+function getApiErrorMessage(error: unknown, fallback: string) {
+  return error instanceof ApiError &&
+    typeof error.detail === "string" &&
+    error.detail.trim()
+    ? error.detail
+    : fallback;
+}
+
 export function AdminAgenciesClient() {
   const gate = useAdminRoleGate();
   const pendingAgenciesQuery = useAdminAgencies("pending", gate.isAllowed);
@@ -108,7 +116,9 @@ export function AdminAgenciesClient() {
   const verifyAgency = useVerifyAgency();
   const markActionNeeded = useMarkAgencyVerificationActionNeeded();
   const [decisionReasons, setDecisionReasons] = useState<Record<number, string>>({});
+  const [decisionErrors, setDecisionErrors] = useState<Record<number, string>>({});
   const [verificationReasons, setVerificationReasons] = useState<Record<number, string>>({});
+  const [verificationErrors, setVerificationErrors] = useState<Record<number, string>>({});
   const [verificationExpiries, setVerificationExpiries] = useState<Record<number, string>>({});
   const [emailStatusMessages, setEmailStatusMessages] = useState<Record<number, string>>({});
   const [activeTab, setActiveTab] = useState<AdminAgencyTab>("pending");
@@ -117,7 +127,9 @@ export function AdminAgenciesClient() {
     const reason = decisionReasons[agencyId]?.trim();
 
     if (!reason) {
-      notify.error(resolveReasonRequiredToast(action, "the agency"));
+      const message = resolveReasonRequiredToast(action, "the agency");
+      setDecisionErrors((current) => ({ ...current, [agencyId]: message }));
+      notify.error(message);
       return null;
     }
 
@@ -129,6 +141,11 @@ export function AdminAgenciesClient() {
 
   const clearDecisionReason = (agencyId: number) => {
     setDecisionReasons((current) => {
+      const next = { ...current };
+      delete next[agencyId];
+      return next;
+    });
+    setDecisionErrors((current) => {
       const next = { ...current };
       delete next[agencyId];
       return next;
@@ -148,11 +165,7 @@ export function AdminAgenciesClient() {
     } catch (error) {
       // Verbatim backend detail (ownership-eligibility refusals name
       // their gate); the generic line stays as fallback only.
-      notify.error(
-        error instanceof ApiError && typeof error.detail === "string"
-          ? error.detail
-          : AGENCY_APPROVE_FAILED_TOAST,
-      );
+      notify.error(getApiErrorMessage(error, AGENCY_APPROVE_FAILED_TOAST));
     }
   };
 
@@ -173,8 +186,8 @@ export function AdminAgenciesClient() {
       notify.success(resolveAgencyDecisionToast("rejected", emailStatus));
       setActiveTab("rejected");
       clearDecisionReason(agencyId);
-    } catch {
-      notify.error(AGENCY_REJECT_FAILED_TOAST);
+    } catch (error) {
+      notify.error(getApiErrorMessage(error, AGENCY_REJECT_FAILED_TOAST));
     }
   };
 
@@ -192,8 +205,8 @@ export function AdminAgenciesClient() {
       notify.success(resolveAgencyDecisionToast("approval revoked", internalStatus));
       setActiveTab("revocation");
       clearDecisionReason(agencyId);
-    } catch {
-      notify.error(AGENCY_REVOKE_FAILED_TOAST);
+    } catch (error) {
+      notify.error(getApiErrorMessage(error, AGENCY_REVOKE_FAILED_TOAST));
     }
   };
 
@@ -211,8 +224,8 @@ export function AdminAgenciesClient() {
       notify.success(resolveAgencyDecisionToast("suspended", internalStatus));
       setActiveTab("suspended");
       clearDecisionReason(agencyId);
-    } catch {
-      notify.error(AGENCY_SUSPEND_FAILED_TOAST);
+    } catch (error) {
+      notify.error(getApiErrorMessage(error, AGENCY_SUSPEND_FAILED_TOAST));
     }
   };
 
@@ -233,12 +246,13 @@ export function AdminAgenciesClient() {
         delete next[agencyId];
         return next;
       });
+      setVerificationErrors((current) => {
+        const next = { ...current };
+        delete next[agencyId];
+        return next;
+      });
     } catch (error) {
-      notify.error(
-        error instanceof ApiError && typeof error.detail === "string"
-          ? error.detail
-          : AGENCY_VERIFY_FAILED_TOAST,
-      );
+      notify.error(getApiErrorMessage(error, AGENCY_VERIFY_FAILED_TOAST));
     }
   };
 
@@ -246,7 +260,9 @@ export function AdminAgenciesClient() {
     const reason = verificationReasons[agencyId]?.trim();
 
     if (!reason) {
-      notify.error(resolveReasonRequiredToast("marking action needed for", "the agency"));
+      const message = resolveReasonRequiredToast("marking action needed for", "the agency");
+      setVerificationErrors((current) => ({ ...current, [agencyId]: message }));
+      notify.error(message);
       return;
     }
 
@@ -258,17 +274,24 @@ export function AdminAgenciesClient() {
         delete next[agencyId];
         return next;
       });
+      setVerificationErrors((current) => {
+        const next = { ...current };
+        delete next[agencyId];
+        return next;
+      });
     } catch (error) {
       notify.error(
-        error instanceof ApiError && typeof error.detail === "string"
-          ? error.detail
-          : AGENCY_ACTION_NEEDED_FAILED_TOAST,
+        getApiErrorMessage(error, AGENCY_ACTION_NEEDED_FAILED_TOAST),
       );
     }
   };
 
-  if (gate.isChecking || !gate.isAllowed) {
-    return <LoadingState />;
+  if (gate.isChecking) {
+    return <LoadingState fullPage message="Checking admin access..." />;
+  }
+
+  if (!gate.isAllowed) {
+    return null;
   }
 
   const agencyQueries = [
@@ -326,7 +349,7 @@ export function AdminAgenciesClient() {
     ADMIN_AGENCY_TABS.find((tab) => tab.value === activeTab)?.label ?? activeTab;
 
   return (
-    <div className="space-y-6">
+    <div className="mx-auto max-w-5xl space-y-8">
       <div>
         <h1 className="text-3xl font-bold tracking-tight text-heading">
           Agency applications
@@ -478,12 +501,20 @@ export function AdminAgenciesClient() {
                           label="Action-needed reason"
                           placeholder="Required when marking action needed"
                           value={verificationReasons[item.agency_id] ?? ""}
-                          onChange={(event) =>
+                          error={verificationErrors[item.agency_id]}
+                          onChange={(event) => {
                             setVerificationReasons((current) => ({
                               ...current,
                               [item.agency_id]: event.target.value,
-                            }))
-                          }
+                            }));
+                            if (verificationErrors[item.agency_id]) {
+                              setVerificationErrors((current) => {
+                                const next = { ...current };
+                                delete next[item.agency_id];
+                                return next;
+                              });
+                            }
+                          }}
                         />
                       </div>
                     </CardBody>
@@ -660,12 +691,20 @@ export function AdminAgenciesClient() {
                       : "Optional for approval, required for rejection"
                   }
                   value={decisionReasons[agency.agency_id] ?? ""}
-                  onChange={(event) =>
+                  error={decisionErrors[agency.agency_id]}
+                  onChange={(event) => {
                     setDecisionReasons((current) => ({
                       ...current,
                       [agency.agency_id]: event.target.value,
-                    }))
-                  }
+                    }));
+                    if (decisionErrors[agency.agency_id]) {
+                      setDecisionErrors((current) => {
+                        const next = { ...current };
+                        delete next[agency.agency_id];
+                        return next;
+                      });
+                    }
+                  }}
                 />
               </CardBody>
             </Card>

@@ -2,7 +2,9 @@
 
 import { useState } from "react";
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import { Badge, Button, Card, CardBody, EmptyState, ErrorState, FormError, Input, LoadingState } from "@/components";
+import { ApiError } from "@/lib/api/client";
 import {
   Dialog,
   DialogClose,
@@ -50,6 +52,8 @@ import { formatMembershipDateTime } from "@/features/agencies/components/members
 
 type ModerationTab = ModerationStatus | "all";
 
+const HISTORY_PAGE_SIZE = 20;
+
 const MODERATION_TABS: Array<{ value: ModerationTab; label: string }> = [
   { value: MODERATION_STATUS.adminReview, label: "Review Queue" },
   { value: MODERATION_STATUS.live, label: "Live" },
@@ -64,6 +68,36 @@ function formatDateTime(value?: string | null) {
   }
 
   return formatMembershipDateTime(value);
+}
+
+function getApiErrorMessage(error: unknown, fallback: string) {
+  return error instanceof ApiError &&
+    typeof error.detail === "string" &&
+    error.detail.trim()
+    ? error.detail
+    : fallback;
+}
+
+function isKnownModerationStatus(value: string | null): value is ModerationStatus {
+  return (
+    value !== null &&
+    Object.prototype.hasOwnProperty.call(moderationStatusLabel, value)
+  );
+}
+
+function resolveInitialTab(
+  statusParam: string | null,
+  filterParam: string | null,
+): ModerationTab {
+  if (isKnownModerationStatus(statusParam)) {
+    return statusParam;
+  }
+
+  if (filterParam === "verified") {
+    return "all";
+  }
+
+  return MODERATION_STATUS.adminReview;
 }
 
 function formatPrice(price: string, currency: string | null) {
@@ -98,7 +132,7 @@ function ListingEventHistory({ propertyId }: { propertyId: number }) {
       {events.map((event: ListingEventResponse) => (
         <div
           key={event.event_id}
-          className="flex flex-col gap-1 rounded-md border border-gray-200 bg-gray-50 px-3 py-2 text-sm dark:border-gray-800 dark:bg-gray-950"
+          className="flex flex-col gap-1 rounded-lg border border-border px-3 py-2 text-sm"
         >
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="text-gray-700 dark:text-gray-200">
@@ -207,9 +241,7 @@ function PropertyModerationCard({
                   {derivedCta.label}
                 </Button>
               ) : (
-                <span className="inline-flex h-7 items-center rounded-lg bg-gray-100 px-2.5 text-xs font-medium text-gray-600 dark:bg-gray-800 dark:text-gray-400">
-                  {derivedCta.label}
-                </span>
+                <Badge variant="default">{derivedCta.label}</Badge>
               )
             ) : (
               <>
@@ -347,7 +379,16 @@ function PropertyModerationCard({
 
 export function AdminPropertiesClient() {
   const gate = useAdminRoleGate();
-  const [activeTab, setActiveTab] = useState<ModerationTab>(MODERATION_STATUS.adminReview);
+  const searchParams = useSearchParams();
+  const initialStatus = searchParams.get("status");
+  const initialFilter = searchParams.get("filter");
+  const [activeTab, setActiveTab] = useState<ModerationTab>(() =>
+    resolveInitialTab(initialStatus, initialFilter),
+  );
+  const [verifiedOnly, setVerifiedOnly] = useState(
+    () => initialFilter === "verified" && !isKnownModerationStatus(initialStatus),
+  );
+  const [historyPage, setHistoryPage] = useState(0);
   const moderationStatusFilter = activeTab === "all" ? null : activeTab;
   const adminPropertiesQuery = useAdminProperties(
     gate.isAllowed && activeTab !== MODERATION_STATUS.revoked && activeTab !== MODERATION_STATUS.adminRejected,
@@ -355,9 +396,13 @@ export function AdminPropertiesClient() {
   );
   const revocationHistoryQuery = useAdminRevocationHistory(
     gate.isAllowed && activeTab === MODERATION_STATUS.revoked,
+    historyPage,
+    HISTORY_PAGE_SIZE,
   );
   const rejectionHistoryQuery = useAdminRejectionHistory(
     gate.isAllowed && activeTab === MODERATION_STATUS.adminRejected,
+    historyPage,
+    HISTORY_PAGE_SIZE,
   );
   const rejectPermanent = useRejectPermanent();
   const adminApproveProperty = useAdminApproveProperty();
@@ -367,6 +412,7 @@ export function AdminPropertiesClient() {
   const [reasons, setReasons] = useState<Record<number, string>>({});
   const [rejectPermanentDialog, setRejectPermanentDialog] = useState<Property | null>(null);
   const [rejectPermanentReason, setRejectPermanentReason] = useState("");
+  const [rejectPermanentError, setRejectPermanentError] = useState<string | null>(null);
 
   const isHistoricalTab = activeTab === MODERATION_STATUS.revoked || activeTab === MODERATION_STATUS.adminRejected;
   const activeQuery = isHistoricalTab
@@ -375,8 +421,18 @@ export function AdminPropertiesClient() {
       : rejectionHistoryQuery
     : adminPropertiesQuery;
 
-  if (gate.isChecking || !gate.isAllowed) {
-    return <LoadingState />;
+  const handleTabChange = (value: ModerationTab) => {
+    setActiveTab(value);
+    setVerifiedOnly(false);
+    setHistoryPage(0);
+  };
+
+  if (gate.isChecking) {
+    return <LoadingState fullPage message="Checking admin access..." />;
+  }
+
+  if (!gate.isAllowed) {
+    return null;
   }
 
   if (activeQuery.isLoading) {
@@ -394,6 +450,12 @@ export function AdminPropertiesClient() {
   }
 
   const activeProperties = activeQuery.data ?? [];
+  const displayedProperties =
+    verifiedOnly && activeTab === "all"
+      ? activeProperties.filter((property) => property.is_verified)
+      : activeProperties;
+  const hasNextHistoryPage =
+    isHistoricalTab && activeProperties.length === HISTORY_PAGE_SIZE;
 
   const setReason = (propertyId: number, value: string) => {
     setReasons((prev) => ({ ...prev, [propertyId]: value }));
@@ -424,8 +486,8 @@ export function AdminPropertiesClient() {
       notify.success(LISTING_PUBLISHED_TOAST);
       setActiveTab(MODERATION_STATUS.live);
       clearReason(propertyId);
-    } catch {
-      notify.error(LISTING_VERIFY_FAILED_TOAST);
+    } catch (error) {
+      notify.error(getApiErrorMessage(error, LISTING_VERIFY_FAILED_TOAST));
     }
   };
 
@@ -444,8 +506,8 @@ export function AdminPropertiesClient() {
       notify.success(LISTING_REJECTED_TO_AGENT_TOAST);
       setActiveTab(MODERATION_STATUS.adminRejected);
       clearReason(propertyId);
-    } catch {
-      notify.error(REJECT_LISTING_FAILED_TOAST);
+    } catch (error) {
+      notify.error(getApiErrorMessage(error, REJECT_LISTING_FAILED_TOAST));
     }
   };
 
@@ -464,8 +526,8 @@ export function AdminPropertiesClient() {
       notify.success(LISTING_REVOKED_TOAST);
       setActiveTab(MODERATION_STATUS.revoked);
       clearReason(propertyId);
-    } catch {
-      notify.error(LISTING_REVOKE_FAILED_TOAST);
+    } catch (error) {
+      notify.error(getApiErrorMessage(error, LISTING_REVOKE_FAILED_TOAST));
     }
   };
 
@@ -475,8 +537,8 @@ export function AdminPropertiesClient() {
       notify.success(LISTING_REINSTATED_TOAST);
       setActiveTab(MODERATION_STATUS.adminReview);
       clearReason(propertyId);
-    } catch {
-      notify.error(LISTING_REINSTATE_FAILED_TOAST);
+    } catch (error) {
+      notify.error(getApiErrorMessage(error, LISTING_REINSTATE_FAILED_TOAST));
     }
   };
 
@@ -484,7 +546,12 @@ export function AdminPropertiesClient() {
     if (!rejectPermanentDialog) return;
     const reason = rejectPermanentReason.trim();
     if (!reason) {
-      notify.error(resolveReasonRequiredToast("permanently rejecting", "this listing"));
+      const message = resolveReasonRequiredToast(
+        "permanently rejecting",
+        "this listing",
+      );
+      setRejectPermanentError(message);
+      notify.error(message);
       return;
     }
     try {
@@ -492,15 +559,16 @@ export function AdminPropertiesClient() {
       notify.success(LISTING_PERMANENTLY_REJECTED_TOAST);
       setRejectPermanentDialog(null);
       setRejectPermanentReason("");
-    } catch {
-      notify.error(LISTING_PERMANENT_REJECT_FAILED_TOAST);
+      setRejectPermanentError(null);
+    } catch (error) {
+      notify.error(getApiErrorMessage(error, LISTING_PERMANENT_REJECT_FAILED_TOAST));
     }
   };
 
   const activeTabLabel = MODERATION_TABS.find((t) => t.value === activeTab)?.label ?? activeTab;
 
   return (
-    <div className="space-y-6">
+    <div className="mx-auto max-w-5xl space-y-8">
       <div>
         <h1 className="text-3xl font-bold tracking-tight text-heading">
           Property moderation
@@ -517,7 +585,7 @@ export function AdminPropertiesClient() {
             type="button"
             variant={activeTab === value ? "primary" : "ghost"}
             size="sm"
-            onClick={() => setActiveTab(value)}
+            onClick={() => handleTabChange(value)}
           >
             {label}
           </Button>
@@ -525,17 +593,36 @@ export function AdminPropertiesClient() {
       </div>
 
       <section className="space-y-4">
-        <h2 className="text-xl font-semibold text-heading">
-          {activeTabLabel}
-        </h2>
-        {activeProperties.length === 0 ? (
+        <div className="flex flex-wrap items-center gap-2">
+          <h2 className="text-xl font-semibold text-heading">
+            {activeTabLabel}
+          </h2>
+          {verifiedOnly && activeTab === "all" ? (
+            <>
+              <Badge variant="default">Verified only</Badge>
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                onClick={() => setVerifiedOnly(false)}
+              >
+                Clear filter
+              </Button>
+            </>
+          ) : null}
+        </div>
+        {displayedProperties.length === 0 ? (
           <EmptyState
-            title={`No ${activeTabLabel.toLowerCase()} listings`}
+            title={
+              verifiedOnly && activeTab === "all"
+                ? "No verified listings"
+                : `No ${activeTabLabel.toLowerCase()} listings`
+            }
             description="Listings in this moderation status will appear here."
           />
         ) : (
           <div className="space-y-4">
-            {activeProperties.map((property) => {
+            {displayedProperties.map((property) => {
               const derivedCta =
                 activeTab === MODERATION_STATUS.revoked
                   ? getAdminRevocationCta(property.moderation_status, property.has_instruction)
@@ -565,17 +652,53 @@ export function AdminPropertiesClient() {
                   onRevoke={() => void handleRevoke(property.property_id)}
                   onReinstate={() => void handleReinstate(property.property_id)}
                   derivedCta={derivedCta}
-                  onRejectPermanent={() => setRejectPermanentDialog(property)}
+                  onRejectPermanent={() => {
+                    setRejectPermanentDialog(property);
+                    setRejectPermanentError(null);
+                  }}
                 />
               );
             })}
           </div>
         )}
+        {isHistoricalTab && (historyPage > 0 || hasNextHistoryPage) ? (
+          <div className="flex items-center justify-between gap-2">
+            <p className="text-sm text-gray-500 dark:text-gray-400">
+              Page {historyPage + 1}
+            </p>
+            <div className="flex gap-2">
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                disabled={historyPage === 0}
+                onClick={() => setHistoryPage((page) => Math.max(0, page - 1))}
+              >
+                Previous
+              </Button>
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                disabled={!hasNextHistoryPage}
+                onClick={() => setHistoryPage((page) => page + 1)}
+              >
+                Next
+              </Button>
+            </div>
+          </div>
+        ) : null}
       </section>
 
       <Dialog
         open={Boolean(rejectPermanentDialog)}
-        onOpenChange={(open) => { if (!open) { setRejectPermanentDialog(null); setRejectPermanentReason(""); } }}
+        onOpenChange={(open) => {
+          if (!open) {
+            setRejectPermanentDialog(null);
+            setRejectPermanentReason("");
+            setRejectPermanentError(null);
+          }
+        }}
       >
         <DialogContent>
           <DialogHeader>
@@ -588,7 +711,11 @@ export function AdminPropertiesClient() {
             label="Rejection reason"
             placeholder="Required reason"
             value={rejectPermanentReason}
-            onChange={(event) => setRejectPermanentReason(event.target.value)}
+            error={rejectPermanentError ?? undefined}
+            onChange={(event) => {
+              setRejectPermanentReason(event.target.value);
+              if (rejectPermanentError) setRejectPermanentError(null);
+            }}
           />
           <DialogFooter>
             <DialogClose render={<Button type="button" variant="secondary" />}>Cancel</DialogClose>
@@ -596,7 +723,6 @@ export function AdminPropertiesClient() {
               type="button"
               variant="destructive"
               loading={rejectPermanent.isPending}
-              disabled={!rejectPermanentReason.trim()}
               onClick={() => void handleRejectPermanent()}
             >
               Reject permanently

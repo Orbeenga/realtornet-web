@@ -1,7 +1,8 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo } from "react";
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import {
   Activity,
   AlertCircle,
@@ -15,7 +16,15 @@ import {
   Users,
   XCircle,
 } from "lucide-react";
-import { Badge, EmptyState, ErrorState, LoadingState } from "@/components";
+import {
+  Badge,
+  Card,
+  CardBody,
+  EmptyState,
+  ErrorState,
+  LoadingState,
+  Pagination,
+} from "@/components";
 import { useAdminRoleGate } from "@/hooks/useAdminRoleGate";
 import {
   useAdminDataIntegrity,
@@ -82,9 +91,6 @@ const MODERATION_STATUS_META: Record<
   },
 };
 
-const CLICKABLE_CARD_CLASS =
-  "cursor-pointer transition-colors hover:bg-gray-50 dark:hover:bg-gray-800/50";
-
 // ---------------------------------------------------------------------------
 // Helpers
 // ---------------------------------------------------------------------------
@@ -99,7 +105,7 @@ function formatNumber(value?: number | string | null) {
 // Sub-components
 // ---------------------------------------------------------------------------
 
-/** A single clickable metric card matching agent stats pattern. */
+/** A single metric card matching agent stats pattern. */
 function MetricCard({
   label,
   value,
@@ -112,24 +118,26 @@ function MetricCard({
   href?: string;
 }) {
   const inner = (
-    <div className="flex h-[120px] items-center gap-4 rounded-xl border border-gray-200 bg-white p-5 dark:border-gray-800 dark:bg-gray-900">
-      {Icon && (
-        <div className="flex h-12 w-12 items-center justify-center rounded-lg bg-violet-50 dark:bg-violet-950/40">
-          <Icon className="h-6 w-6 text-violet-600 dark:text-violet-400" />
+    <Card hoverable={Boolean(href)}>
+      <CardBody className="flex h-[120px] items-center gap-4">
+        {Icon && (
+          <div className="flex h-12 w-12 items-center justify-center rounded-lg bg-violet-50 dark:bg-violet-950/40">
+            <Icon className="h-6 w-6 text-violet-600 dark:text-violet-400" />
+          </div>
+        )}
+        <div>
+          <p className="text-3xl font-bold text-heading">{formatNumber(value)}</p>
+          <p className="text-sm font-medium text-gray-500">{label}</p>
         </div>
-      )}
-      <div>
-        <p className="text-3xl font-bold text-heading">{formatNumber(value)}</p>
-        <p className="text-sm font-medium text-gray-500">{label}</p>
-      </div>
-    </div>
+      </CardBody>
+    </Card>
   );
 
   if (href) {
     return (
       <Link
         href={href}
-        className={`block ${CLICKABLE_CARD_CLASS}`}
+        className="block"
         aria-label={`Open ${label} drilldown`}
       >
         {inner}
@@ -137,7 +145,7 @@ function MetricCard({
     );
   }
 
-  return <div className={CLICKABLE_CARD_CLASS}>{inner}</div>;
+  return inner;
 }
 
 /** Inline metric chip used for listing-state breakdown matching agent stats pattern. */
@@ -166,15 +174,19 @@ function InlineMetric({
   return (
     <Link
       href={`/account/admin/properties?status=${encodeURIComponent(status ?? "")}`}
-      className={`flex items-center gap-4 rounded-xl border border-gray-200 bg-white p-4 dark:border-gray-800 dark:bg-gray-900 ${CLICKABLE_CARD_CLASS}`}
+      className="block"
     >
-      <div className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-lg ${meta.color}`}>
-        <Icon className="h-5 w-5" />
-      </div>
-      <div>
-        <p className="text-lg font-semibold text-heading">{formatNumber(value)}</p>
-        <p className="text-xs text-gray-500 dark:text-gray-400">{label}</p>
-      </div>
+      <Card hoverable>
+        <CardBody className="flex items-center gap-4">
+          <div className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-lg ${meta.color}`}>
+            <Icon className="h-5 w-5" />
+          </div>
+          <div>
+            <p className="text-lg font-semibold text-heading">{formatNumber(value)}</p>
+            <p className="text-xs text-gray-500 dark:text-gray-400">{label}</p>
+          </div>
+        </CardBody>
+      </Card>
     </Link>
   );
 }
@@ -185,16 +197,21 @@ function InlineMetric({
 
 export function AdminAnalyticsClient() {
   const gate = useAdminRoleGate();
+  const searchParams = useSearchParams();
   const systemStatsQuery = useAdminSystemStats(gate.isAllowed);
   const integrityQuery = useAdminDataIntegrity(gate.isAllowed);
   const auditQuery = useAdminAudit(gate.isAllowed);
 
-  // Audit pagination
-  const [auditPage, setAuditPage] = useState(1);
+  // Audit pagination (URL-backed, shared Pagination).
   const audit = auditQuery.data ?? null;
   const auditTotalPages = audit
     ? Math.max(1, Math.ceil(audit.recent_changes.length / AUDIT_PAGE_SIZE))
     : 1;
+  const requestedAuditPage = Number.parseInt(searchParams.get("page") ?? "", 10);
+  const auditPage =
+    Number.isFinite(requestedAuditPage) && requestedAuditPage > 1
+      ? Math.min(requestedAuditPage, auditTotalPages)
+      : 1;
   const auditPageChanges = useMemo(() => {
     if (!audit) return [];
     const start = (auditPage - 1) * AUDIT_PAGE_SIZE;
@@ -214,7 +231,7 @@ export function AdminAnalyticsClient() {
   const integrity = integrityQuery.data;
 
   return (
-    <div className="mx-auto max-w-5xl space-y-8 px-4 py-8">
+    <div className="mx-auto max-w-5xl space-y-8">
       {/* Page header */}
       <div className="space-y-1">
         <h1 className="text-3xl font-bold tracking-tight text-heading">
@@ -286,48 +303,62 @@ export function AdminAnalyticsClient() {
       )}
 
       {/* ---- Health Score Card ---- */}
-      {integrity && (
-        <section>
-          <h2 className="mb-5 text-lg font-semibold text-heading">
-            System health
-          </h2>
+      <section>
+        <h2 className="mb-5 text-lg font-semibold text-heading">
+          System health
+        </h2>
+        {integrityQuery.isError ? (
+          <ErrorState
+            title="Could not load system health"
+            message="There was a problem loading data integrity metrics."
+            onRetry={() => void integrityQuery.refetch()}
+          />
+        ) : null}
+        {integrityQuery.isLoading ? <LoadingState /> : null}
+        {integrity ? (
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            <div className="flex items-center gap-4 rounded-xl border border-gray-200 bg-white p-5 dark:border-gray-800 dark:bg-gray-900">
-              <div className="flex h-12 w-12 items-center justify-center rounded-lg bg-emerald-50 dark:bg-emerald-950/40">
-                <Activity className="h-6 w-6 text-emerald-600 dark:text-emerald-400" />
-              </div>
-              <div>
-                <p className="text-3xl font-bold text-heading">
-                  {integrity.health_score ?? "—"}
-                </p>
-                <p className="text-sm font-medium text-gray-500">Health score</p>
-              </div>
-            </div>
-            <div className="flex items-center gap-4 rounded-xl border border-gray-200 bg-white p-5 dark:border-gray-800 dark:bg-gray-900">
-              <div className="flex h-12 w-12 items-center justify-center rounded-lg bg-red-50 dark:bg-red-950/40">
-                <AlertCircle className="h-6 w-6 text-red-600 dark:text-red-400" />
-              </div>
-              <div>
-                <p className="text-3xl font-bold text-heading">
-                  {formatNumber(integrity.high_severity_count)}
-                </p>
-                <p className="text-sm font-medium text-gray-500">High severity</p>
-              </div>
-            </div>
-            <div className="flex items-center gap-4 rounded-xl border border-gray-200 bg-white p-5 dark:border-gray-800 dark:bg-gray-900">
-              <div className="flex h-12 w-12 items-center justify-center rounded-lg bg-muted ">
-                <FileText className="h-6 w-6 text-primary " />
-              </div>
-              <div>
-                <p className="text-3xl font-bold text-heading">
-                  {formatNumber(integrity.total_issues)}
-                </p>
-                <p className="text-sm font-medium text-gray-500">Total issues</p>
-              </div>
-            </div>
+            <Card>
+              <CardBody className="flex items-center gap-4">
+                <div className="flex h-12 w-12 items-center justify-center rounded-lg bg-emerald-50 dark:bg-emerald-950/40">
+                  <Activity className="h-6 w-6 text-emerald-600 dark:text-emerald-400" />
+                </div>
+                <div>
+                  <p className="text-3xl font-bold text-heading">
+                    {integrity.health_score ?? "—"}
+                  </p>
+                  <p className="text-sm font-medium text-gray-500">Health score</p>
+                </div>
+              </CardBody>
+            </Card>
+            <Card>
+              <CardBody className="flex items-center gap-4">
+                <div className="flex h-12 w-12 items-center justify-center rounded-lg bg-red-50 dark:bg-red-950/40">
+                  <AlertCircle className="h-6 w-6 text-red-600 dark:text-red-400" />
+                </div>
+                <div>
+                  <p className="text-3xl font-bold text-heading">
+                    {formatNumber(integrity.high_severity_count)}
+                  </p>
+                  <p className="text-sm font-medium text-gray-500">High severity</p>
+                </div>
+              </CardBody>
+            </Card>
+            <Card>
+              <CardBody className="flex items-center gap-4">
+                <div className="flex h-12 w-12 items-center justify-center rounded-lg bg-muted ">
+                  <FileText className="h-6 w-6 text-primary " />
+                </div>
+                <div>
+                  <p className="text-3xl font-bold text-heading">
+                    {formatNumber(integrity.total_issues)}
+                  </p>
+                  <p className="text-sm font-medium text-gray-500">Total issues</p>
+                </div>
+              </CardBody>
+            </Card>
           </div>
-        </section>
-      )}
+        ) : null}
+      </section>
 
       {/* ---- Audit activity ---- */}
       <section>
@@ -360,98 +391,80 @@ export function AdminAnalyticsClient() {
 
             {/* Table view */}
             {audit.recent_changes.length > 0 ? (
-              <div className="overflow-x-auto rounded-xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-gray-900">
-                <table className="min-w-full text-left text-sm">
-                  <thead className="border-b border-gray-200 text-xs uppercase tracking-wide text-gray-500 dark:border-gray-800 dark:text-gray-400">
-                    <tr>
-                      <th className="px-4 py-3">Entity</th>
-                      <th className="px-4 py-3">Action</th>
-                      <th className="px-4 py-3">Timestamp</th>
-                      <th className="px-4 py-3">Actor</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-gray-200 dark:divide-gray-800">
-                    {auditPageChanges.map((change) => {
-                      let action: string;
-                      let timestamp: string | null | undefined;
-                      if (change.deleted_at) {
-                        action = "delete";
-                        timestamp = change.deleted_at;
-                      } else if (change.created_at) {
-                        action = "create";
-                        timestamp = change.created_at;
-                      } else if (change.updated_at) {
-                        action = "update";
-                        timestamp = change.updated_at;
-                      } else {
-                        action = "unknown";
-                        timestamp = null;
-                      }
-                      return (
-                        <tr
-                          key={`${change.table_name}-${change.record_id}`}
-                          className="h-14 transition-colors hover:bg-gray-50 dark:hover:bg-gray-800/50"
-                        >
-                          <td className="px-4 py-3 align-middle font-medium text-gray-900 dark:text-white">
-                            {change.table_name} #{change.record_id}
-                          </td>
-                          <td className="px-4 py-3 align-middle">
-                            <Badge
-                              variant={
-                                action === "delete"
-                                  ? "danger"
-                                  : action === "create"
-                                    ? "success"
-                                    : "warning"
-                              }
-                            >
-                              {action}
-                            </Badge>
-                          </td>
-                          <td className="px-4 py-3 align-middle text-gray-600 dark:text-gray-300">
-                            {timestamp ? formatMembershipDateTime(timestamp) : "—"}
-                          </td>
-                          <td className="px-4 py-3 align-middle text-gray-600 dark:text-gray-300">
-                            {change.actor_name}
-                          </td>
+              <>
+                <Card>
+                  <div className="overflow-x-auto">
+                    <table className="min-w-full text-left text-sm">
+                      <thead className="border-b border-gray-200 text-xs uppercase tracking-wide text-gray-500 dark:border-gray-800 dark:text-gray-400">
+                        <tr>
+                          <th className="px-4 py-3">Entity</th>
+                          <th className="px-4 py-3">Action</th>
+                          <th className="px-4 py-3">Timestamp</th>
+                          <th className="px-4 py-3">Actor</th>
                         </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
+                      </thead>
+                      <tbody className="divide-y divide-gray-200 dark:divide-gray-800">
+                        {auditPageChanges.map((change) => {
+                          let action: string;
+                          let timestamp: string | null | undefined;
+                          if (change.deleted_at) {
+                            action = "delete";
+                            timestamp = change.deleted_at;
+                          } else if (change.created_at) {
+                            action = "create";
+                            timestamp = change.created_at;
+                          } else if (change.updated_at) {
+                            action = "update";
+                            timestamp = change.updated_at;
+                          } else {
+                            action = "unknown";
+                            timestamp = null;
+                          }
+                          return (
+                            <tr
+                              key={`${change.table_name}-${change.record_id}`}
+                              className="h-14 transition-colors hover:bg-gray-50 dark:hover:bg-gray-800/50"
+                            >
+                              <td className="px-4 py-3 align-middle font-medium text-gray-900 dark:text-white">
+                                {change.table_name} #{change.record_id}
+                              </td>
+                              <td className="px-4 py-3 align-middle">
+                                <Badge
+                                  variant={
+                                    action === "delete"
+                                      ? "danger"
+                                      : action === "create"
+                                        ? "success"
+                                        : "warning"
+                                  }
+                                >
+                                  {action}
+                                </Badge>
+                              </td>
+                              <td className="px-4 py-3 align-middle text-gray-600 dark:text-gray-300">
+                                {timestamp ? formatMembershipDateTime(timestamp) : "—"}
+                              </td>
+                              <td className="px-4 py-3 align-middle text-gray-600 dark:text-gray-300">
+                                {change.actor_name}
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                </Card>
+                <Pagination
+                  total={audit.recent_changes.length}
+                  pageSize={AUDIT_PAGE_SIZE}
+                  currentPage={auditPage}
+                />
+              </>
             ) : (
               <EmptyState
                 title="No recent changes"
                 description="Audit activity will appear here after data changes occur."
               />
-            )}
-
-            {/* Pagination controls */}
-            {auditTotalPages > 1 && (
-              <div className="flex items-center justify-between">
-                <p className="text-xs text-gray-500 dark:text-gray-400">
-                  Page {auditPage} of {auditTotalPages}
-                </p>
-                <div className="flex gap-2">
-                  <button
-                    type="button"
-                    disabled={auditPage <= 1}
-                    onClick={() => setAuditPage((p) => Math.max(1, p - 1))}
-                    className="rounded border border-gray-200 px-3 py-1 text-xs font-medium text-gray-700 transition hover:bg-gray-100 disabled:cursor-not-allowed disabled:opacity-50 dark:border-gray-700 dark:text-gray-300 dark:hover:bg-gray-800"
-                  >
-                    Previous
-                  </button>
-                  <button
-                    type="button"
-                    disabled={auditPage >= auditTotalPages}
-                    onClick={() => setAuditPage((p) => Math.min(auditTotalPages, p + 1))}
-                    className="rounded border border-gray-200 px-3 py-1 text-xs font-medium text-gray-700 transition hover:bg-gray-100 disabled:cursor-not-allowed disabled:opacity-50 dark:border-gray-700 dark:text-gray-300 dark:hover:bg-gray-800"
-                  >
-                    Next
-                  </button>
-                </div>
-              </div>
             )}
           </div>
         ) : null}
