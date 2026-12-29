@@ -5,12 +5,15 @@ import Link from "next/link";
 import {
   Badge,
   Button,
+  Card,
+  CardBody,
   EmptyState,
   ErrorState,
   Input,
   LoadingState,
   Skeleton,
 } from "@/components";
+import { ApiError } from "@/lib/api/client";
 import { formatRoleLabel } from "@/lib/role-labels";
 import {
   Dialog,
@@ -96,10 +99,7 @@ function formatLastLogin(lastLogin: string | null | undefined): string {
 }
 
 function extractApiDetail(error: unknown) {
-  return typeof error === "object" &&
-    error !== null &&
-    "detail" in error &&
-    typeof error.detail === "string"
+  return error instanceof ApiError && typeof error.detail === "string"
     ? error.detail
     : null;
 }
@@ -108,7 +108,7 @@ function UsersListSkeleton() {
   return (
     <div className="space-y-3">
       {Array.from({ length: 5 }).map((_, index) => (
-        <Skeleton key={index} className="h-28 w-full rounded-2xl" />
+        <Skeleton key={index} className="h-28 w-full rounded-xl" />
       ))}
     </div>
   );
@@ -150,7 +150,7 @@ export function AdminUsersClient() {
   const [deactivateTarget, setDeactivateTarget] = useState<UserProfile | null>(null);
   const [reactivateTarget, setReactivateTarget] = useState<UserProfile | null>(null);
   const [deactivationReason, setDeactivationReason] = useState("");
-
+  const [deactivationError, setDeactivationError] = useState<string | null>(null);
 
   const countsQuery = useAdminUsersCounts();
   const activeTabConfig = TABS.find((t) => t.value === activeTab)!;
@@ -162,7 +162,9 @@ export function AdminUsersClient() {
     if (!deactivateTarget) return;
     const reason = deactivationReason.trim();
     if (!reason) {
-      notify.error(resolveReasonRequiredToast("deactivating", "this user"));
+      const message = resolveReasonRequiredToast("deactivating", "this user");
+      setDeactivationError(message);
+      notify.error(message);
       return;
     }
     try {
@@ -173,6 +175,7 @@ export function AdminUsersClient() {
       notify.success(USER_DEACTIVATED_TOAST);
       setDeactivateTarget(null);
       setDeactivationReason("");
+      setDeactivationError(null);
     } catch (error) {
       notify.error(extractApiDetail(error) ?? USER_DEACTIVATE_FAILED_TOAST);
     }
@@ -252,11 +255,8 @@ export function AdminUsersClient() {
               activateUser.isPending && activateUser.variables === user.user_id;
 
             return (
-              <div
-                key={user.user_id}
-                className="rounded-2xl border border-gray-200 bg-white p-5 dark:border-gray-800 dark:bg-gray-900"
-              >
-                <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
+              <Card key={user.user_id}>
+                <CardBody className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
                   <div className="min-w-0 space-y-2">
                     <div className="flex flex-wrap items-center gap-2">
                       <h2 className="truncate text-lg font-semibold text-heading">
@@ -286,7 +286,7 @@ export function AdminUsersClient() {
                     {user.user_role === "agent" ? (
                       <Link
                         href={`/account/admin/users/${user.user_id}/memberships?name=${encodeURIComponent(`${user.first_name} ${user.last_name}`.trim())}`}
-                        className="inline-flex items-center rounded-xl border border-gray-300 bg-white px-3 py-1.5 text-xs font-medium text-gray-700 hover:bg-gray-50 dark:border-gray-600 dark:bg-gray-800 dark:text-gray-200 dark:hover:bg-gray-700"
+                        className="inline-flex h-8 items-center justify-center rounded-lg bg-secondary px-2.5 text-sm font-medium text-secondary-foreground transition-colors hover:bg-secondary/80"
                       >
                         View agency membership
                       </Link>
@@ -294,7 +294,7 @@ export function AdminUsersClient() {
                     {user.user_role === "agency_owner" && user.agency_id ? (
                       <Link
                         href={`/agencies/${user.agency_id}`}
-                        className="inline-flex items-center rounded-xl border border-gray-300 bg-white px-3 py-1.5 text-xs font-medium text-gray-700 hover:bg-gray-50 dark:border-gray-600 dark:bg-gray-800 dark:text-gray-200 dark:hover:bg-gray-700"
+                        className="inline-flex h-8 items-center justify-center rounded-lg bg-secondary px-2.5 text-sm font-medium text-secondary-foreground transition-colors hover:bg-secondary/80"
                       >
                         View agency
                       </Link>
@@ -308,6 +308,7 @@ export function AdminUsersClient() {
                           onClick={() => {
                             setDeactivateTarget(user);
                             setDeactivationReason("");
+                            setDeactivationError(null);
                           }}
                         >
                           Deactivate
@@ -323,8 +324,8 @@ export function AdminUsersClient() {
                       )
                     ) : null}
                   </div>
-                </div>
-              </div>
+                </CardBody>
+              </Card>
             );
           })}
         </div>
@@ -336,6 +337,7 @@ export function AdminUsersClient() {
           if (!open) {
             setDeactivateTarget(null);
             setDeactivationReason("");
+            setDeactivationError(null);
           }
         }}
       >
@@ -354,7 +356,11 @@ export function AdminUsersClient() {
             label="Reason for deactivation"
             placeholder="Required, this is recorded in the audit trail"
             value={deactivationReason}
-            onChange={(e) => setDeactivationReason(e.target.value)}
+            error={deactivationError ?? undefined}
+            onChange={(e) => {
+              setDeactivationReason(e.target.value);
+              if (deactivationError) setDeactivationError(null);
+            }}
           />
           <DialogFooter>
             <DialogClose render={<Button variant="secondary" />}>
@@ -363,7 +369,6 @@ export function AdminUsersClient() {
             <Button
               variant="destructive"
               loading={deactivateUser.isPending}
-              disabled={!deactivationReason.trim()}
               onClick={() => void handleDeactivate()}
             >
               Confirm deactivation

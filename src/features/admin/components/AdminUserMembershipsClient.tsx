@@ -6,19 +6,7 @@ import { Badge, Card, CardBody, EmptyState, ErrorState, LoadingState } from "@/c
 import { useAdminUserMemberships } from "@/features/admin/hooks/useAdminUsers";
 import { useAdminRoleGate } from "@/hooks/useAdminRoleGate";
 import { formatMembershipDateTime } from "@/features/agencies/components/membershipHistory";
-
-function getMembershipStatusVariant(status: string): "success" | "warning" | "danger" | "outline" | "default" {
-  if (status === "active") return "success";
-  if (status === "inactive") return "warning";
-  if (status === "suspended" || status === "blocked") return "danger";
-  if (status === "revoked" || status === "left") return "outline";
-  return "default";
-}
-
-function formatMembershipStatus(status: string): string {
-  if (status === "inactive") return "Revoked";
-  return status;
-}
+import { resolveStatusBadge } from "@/lib/membership-lifecycle-messages";
 
 function formatOptionalMembershipDateTime(value: string | null | undefined): string {
   if (!value) return "—";
@@ -38,23 +26,19 @@ export function AdminUserMembershipsClient() {
   }
 
   if (!gate.isAllowed) {
-    return (
-      <div className="mx-auto max-w-3xl py-12">
-        <EmptyState title="Access denied" description="You need admin privileges to view this page." />
-      </div>
-    );
+    return null;
   }
 
   if (Number.isNaN(userId)) {
     return (
-      <div className="mx-auto max-w-3xl py-12">
+      <div className="mx-auto max-w-3xl space-y-6">
         <EmptyState title="Invalid user ID" description="The requested user ID is not valid." />
       </div>
     );
   }
 
   return (
-    <div className="mx-auto max-w-3xl space-y-6 py-8">
+    <div className="mx-auto max-w-3xl space-y-6">
       <div className="space-y-2">
         <Link
           href="/account/users"
@@ -90,32 +74,36 @@ export function AdminUserMembershipsClient() {
             />
           ) : (
             <div className="space-y-3">
-              {memberships.map((membership) => (
-                <div
-                  key={membership.membership_id}
-                  className="flex flex-col justify-between gap-3 rounded-xl border border-gray-100 bg-gray-50 p-4 sm:flex-row sm:items-center dark:border-gray-800 dark:bg-gray-900/50"
-                >
-                  <div className="min-w-0 space-y-1">
-                    <Link
-                      href={`/agencies/${membership.agency_id}`}
-                      className="text-sm font-medium text-gray-900 hover:text-emerald-600 dark:text-white dark:hover:text-emerald-400"
-                    >
-                      {membership.agency_name}
-                    </Link>
-                    <p className="text-xs text-gray-500 dark:text-gray-400">
-                      Joined {formatOptionalMembershipDateTime(membership.created_at)}
-                    </p>
-                    {membership.deleted_at ? (
-                      <p className="text-xs text-gray-400 dark:text-gray-500">
-                        Ended {formatOptionalMembershipDateTime(membership.deleted_at)}
+              {memberships.map((membership) => {
+                const statusBadge = resolveStatusBadge(membership.status);
+
+                return (
+                  <div
+                    key={membership.membership_id}
+                    className="flex flex-col justify-between gap-3 rounded-lg border border-border p-4 sm:flex-row sm:items-center"
+                  >
+                    <div className="min-w-0 space-y-1">
+                      <Link
+                        href={`/agencies/${membership.agency_id}`}
+                        className="text-sm font-medium text-heading hover:text-primary"
+                      >
+                        {membership.agency_name}
+                      </Link>
+                      <p className="text-xs text-gray-500 dark:text-gray-400">
+                        Joined {formatOptionalMembershipDateTime(membership.created_at)}
                       </p>
-                    ) : null}
+                      {membership.deleted_at ? (
+                        <p className="text-xs text-gray-400 dark:text-gray-500">
+                          Ended {formatOptionalMembershipDateTime(membership.deleted_at)}
+                        </p>
+                      ) : null}
+                    </div>
+                    <Badge variant={statusBadge.variant}>
+                      {statusBadge.label}
+                    </Badge>
                   </div>
-                  <Badge variant={getMembershipStatusVariant(membership.status)}>
-                    {formatMembershipStatus(membership.status)}
-                  </Badge>
-                </div>
-              ))}
+                );
+              })}
             </div>
           )}
         </CardBody>
