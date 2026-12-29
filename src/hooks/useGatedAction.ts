@@ -96,7 +96,13 @@ export interface GatedAction<Seed> {
   seed: Seed | null;
 }
 
-const EMPTY_VALUES: GateFieldValues = { message: "", reason: "", typename: "", note: "" };
+const EMPTY_VALUES: GateFieldValues = {
+  message: "",
+  reason: "",
+  typename: "",
+  note: "",
+  date: "",
+};
 
 function trimValues(values: GateFieldValues): GateFieldValues {
   return {
@@ -104,6 +110,7 @@ function trimValues(values: GateFieldValues): GateFieldValues {
     reason: values.reason.trim(),
     typename: values.typename.trim(),
     note: values.note.trim(),
+    date: values.date.trim(),
   };
 }
 

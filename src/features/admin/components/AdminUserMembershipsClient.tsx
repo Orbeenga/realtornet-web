@@ -5,7 +5,7 @@ import { useParams, useSearchParams } from "next/navigation";
 import { Badge, Card, CardBody, EmptyState, ErrorState, LoadingState } from "@/components";
 import { useAdminUserMemberships } from "@/features/admin/hooks/useAdminUsers";
 import { useAdminRoleGate } from "@/hooks/useAdminRoleGate";
-import { formatMembershipDateTime } from "@/features/agencies/components/membershipHistory";
+import { formatMembershipDateTime } from "@/lib/membership-dates";
 import { resolveStatusBadge } from "@/lib/membership-lifecycle-messages";
 
 function formatOptionalMembershipDateTime(value: string | null | undefined): string {

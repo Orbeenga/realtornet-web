@@ -218,24 +218,14 @@ assert(
    Shrink this list at each migration step — never grow it without a
    lead ruling. */
 const UNGATED_ALLOWLIST: Record<string, string> = {
-  // Admin console (operator tier).
+  // Admin console (operator tier): remaining hooks with no admin-surface call
+  // site. Every live admin-console mutation migrated to the gate registry
+  // (useGatedAction + ConfirmDestructiveDialog); only unused/other-surface
+  // hooks stay here.
   useUpdateAdminUserRole: "[operator] admin role assignment; audited, reversible",
   useAssignAgentAgency: "[operator] admin agency assignment; audited, reversible",
-  useDeactivateAdminUser: "[operator] reason dialog verified; audited, reversible via activate",
-  useActivateAdminUser: "[operator] dialog-driven restore; audited",
-  useApproveAgencyApplication: "[operator] inline-reason decision; audited, reversible",
-  useRejectAgencyApplication: "[operator] inline-reason decision; audited, reversible",
-  useRevokeAgencyApproval: "[operator] inline-reason decision; audited, reversible",
-  useSuspendAgency: "[operator] inline-reason decision; audited, reversible",
-  useAdminApproveProperty: "[operator] inline-reason decision; audited, reversible",
-  useAdminRejectProperty: "[operator] inline-reason decision; audited, reversible",
-  useReinstateProperty: "[operator] operator restore; audited, reversible",
-  useRevokeProperty: "[operator] inline-reason decision; audited, reversible",
   useRestoreProperty: "[operator] operator restore; audited, reversible",
   useVerifyProperty: "[operator] operator moderation flag; audited, reversible",
-  useVerifyAgency: "[operator] admin manual verification writer; audited, reversible via revoke",
-  useMarkAgencyVerificationActionNeeded: "[operator] inline-reason decision; audited, reversible",
-  useRejectPermanent: "[operator] dedicated permanent-reject dialog verified; audited",
   // Own-confirm tier (verified bespoke confirms, all call sites audited).
   useInviteAgencyAgent: "[own-confirm] invite form with verdict Gate-1 plus native confirm",
   useAcceptAgencyInvite: "[own-confirm] token page auto-submit with role pre-check (no dialog possible on landing)",
@@ -517,10 +507,19 @@ assert(
 /* ------------------------------------------------------------------ */
 
 const specs = Object.values(GATE_REGISTRY);
-assert(specs.length === 35, `registry holds 35 actions (found ${specs.length})`);
+assert(specs.length === 48, `registry holds 48 actions (found ${specs.length})`);
 
 const stepIds = (spec: (typeof specs)[number]) => spec.steps.map((s) => s.id).join(",");
-const SEVERE = new Set(["block_membership", "revoke_membership", "suspend_membership"]);
+const SEVERE = new Set([
+  "block_membership",
+  "revoke_membership",
+  "suspend_membership",
+  "admin_revoke_agency",
+  "admin_suspend_agency",
+  "admin_revoke_property",
+  "admin_reject_permanent_property",
+  "admin_deactivate_user",
+]);
 
 const seenHooks = new Set<string>();
 for (const spec of specs) {
@@ -581,14 +580,20 @@ for (const spec of specs) {
     if (step.id === "confirm") {
       for (const field of step.fields) {
         assert(
-          field.kind === "note" && !field.required,
-          `${spec.action}: confirm-step fields are optional notes only`,
+          (field.kind === "note" || field.kind === "date") && !field.required,
+          `${spec.action}: confirm-step fields are optional notes or date only`,
         );
+        if (field.kind === "date") {
+          assert(
+            spec.action === "admin_verify_agency",
+            `${spec.action}: date belongs to admin_verify_agency only`,
+          );
+        }
       }
     }
     for (const field of step.fields) {
       assert(
-        ["message", "reason", "typename", "note"].includes(field.kind),
+        ["message", "reason", "typename", "note", "date"].includes(field.kind),
         `${spec.action}: valid field kind ${field.kind}`,
       );
       if (field.kind === "typename") {
@@ -599,6 +604,12 @@ for (const spec of specs) {
       }
       if (field.kind === "note") {
         assert(spec.profile === "A", `${spec.action}: notes belong to Profile A only`);
+      }
+      if (field.kind === "date") {
+        assert(
+          spec.action === "admin_verify_agency" && spec.profile === "A",
+          `${spec.action}: date belongs to admin_verify_agency (Profile A) only`,
+        );
       }
     }
     // Template token hygiene.
@@ -949,12 +960,25 @@ for (const action of [
   "member_nudge",
   "agency_application",
   "request_verification",
+  "admin_approve_agency",
+  "admin_reject_agency",
+  "admin_revoke_agency",
+  "admin_suspend_agency",
+  "admin_verify_agency",
+  "admin_mark_agency_action_needed",
+  "admin_verify_property",
+  "admin_reject_property",
+  "admin_revoke_property",
+  "admin_reinstate_property",
+  "admin_reject_permanent_property",
+  "admin_deactivate_user",
+  "admin_reactivate_user",
 ] as GateActionKind[]) {
   assert(migrated.includes(action), `migrated: ${action}`);
 }
 assert(
-  migrated.length === 35,
-  `exactly 35 migrated actions (found ${migrated.length}) — flip flags only at their migration step`,
+  migrated.length === 48,
+  `exactly 48 migrated actions (found ${migrated.length}) — flip flags only at their migration step`,
 );
 for (const spec of specs) {
   if (spec.profile === "C" && spec.dialog && spec.migrated) {
@@ -1039,7 +1063,7 @@ assert(GATE_REGISTRY.apply.dialog === false, "apply: form owns UI, no dialog");
 /* Gate-2 validation                                                   */
 /* ------------------------------------------------------------------ */
 
-const EMPTY: GateFieldValues = { message: "", reason: "", typename: "", note: "" };
+const EMPTY: GateFieldValues = { message: "", reason: "", typename: "", note: "", date: "" };
 
 function fieldsOf(action: GateActionKind, id: GateStepId) {
   return GATE_REGISTRY[action].steps.find((s) => s.id === id)?.fields ?? [];

@@ -3,18 +3,11 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { Badge, Button, Card, CardBody, EmptyState, ErrorState, FormError, Input, LoadingState } from "@/components";
-import { ApiError } from "@/lib/api/client";
-import {
-  Dialog,
-  DialogClose,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { Badge, Button, Card, CardBody, EmptyState, ErrorState, FormError, LoadingState } from "@/components";
+import { ConfirmDestructiveDialog } from "@/components/ui/ConfirmDestructiveDialog";
 import { useAdminRoleGate } from "@/hooks/useAdminRoleGate";
+import { useGatedAction } from "@/hooks/useGatedAction";
+import { emptyGate1Context } from "@/lib/gate-registry";
 import {
   useAdminApproveProperty,
   useAdminProperties,
@@ -33,7 +26,6 @@ import {
   moderationStatusBadgeVariant,
   moderationStatusLabel,
 } from "@/features/properties/lib/moderation";
-import { notify } from "@/lib/toast";
 import {
   LISTING_PERMANENTLY_REJECTED_TOAST,
   LISTING_PERMANENT_REJECT_FAILED_TOAST,
@@ -45,12 +37,16 @@ import {
   LISTING_REVOKE_FAILED_TOAST,
   LISTING_VERIFY_FAILED_TOAST,
   REJECT_LISTING_FAILED_TOAST,
-  resolveReasonRequiredToast,
 } from "@/lib/toast-vocabulary";
 import type { ListingEventResponse, ModerationStatus, Property } from "@/types";
-import { formatMembershipDateTime } from "@/features/agencies/components/membershipHistory";
+import { formatMembershipDateTime } from "@/lib/membership-dates";
 
 type ModerationTab = ModerationStatus | "all";
+
+interface PropertyModerationSeed {
+  propertyId: number;
+  title: string;
+}
 
 const HISTORY_PAGE_SIZE = 20;
 
@@ -68,14 +64,6 @@ function formatDateTime(value?: string | null) {
   }
 
   return formatMembershipDateTime(value);
-}
-
-function getApiErrorMessage(error: unknown, fallback: string) {
-  return error instanceof ApiError &&
-    typeof error.detail === "string" &&
-    error.detail.trim()
-    ? error.detail
-    : fallback;
 }
 
 function isKnownModerationStatus(value: string | null): value is ModerationStatus {
@@ -166,8 +154,6 @@ function ListingEventHistory({ propertyId }: { propertyId: number }) {
 
 interface PropertyModerationCardProps {
   property: Property;
-  reason: string;
-  onReasonChange: (value: string) => void;
   isActing: boolean;
   onVerify: () => void;
   onReject: () => void;
@@ -180,8 +166,6 @@ interface PropertyModerationCardProps {
 
 function PropertyModerationCard({
   property,
-  reason,
-  onReasonChange,
   isActing,
   onVerify,
   onReject,
@@ -342,21 +326,6 @@ function PropertyModerationCard({
           </div>
         </div>
 
-        {!isHistorical && (isAdminReview || isLive) ? (
-          <Input
-            label={
-              isAdminReview
-                ? "Rejection reason (required to reject)"
-                : "Revocation reason (required to revoke)"
-            }
-            placeholder={
-              isAdminReview ? "Required before rejecting" : "Required before revoking"
-            }
-            value={reason}
-            onChange={(event) => onReasonChange(event.target.value)}
-          />
-        ) : null}
-
         <div className="border-t border-gray-200 pt-3 dark:border-gray-800">
           <Button
             type="button"
@@ -409,10 +378,63 @@ export function AdminPropertiesClient() {
   const adminRejectProperty = useAdminRejectProperty();
   const revokeProperty = useRevokeProperty();
   const reinstateProperty = useReinstateProperty();
-  const [reasons, setReasons] = useState<Record<number, string>>({});
-  const [rejectPermanentDialog, setRejectPermanentDialog] = useState<Property | null>(null);
-  const [rejectPermanentReason, setRejectPermanentReason] = useState("");
-  const [rejectPermanentError, setRejectPermanentError] = useState<string | null>(null);
+
+  // Admin listing moderation runs through the shared gate registry SSOT
+  // (U-052): every reason lives in the click-to-open dialog, never inline.
+  const verifyGate = useGatedAction<PropertyModerationSeed>("admin_verify_property", {
+    buildContext: () => emptyGate1Context(),
+    invoke: (seed) => adminApproveProperty.mutateAsync(seed.propertyId),
+    title: "Verify listing",
+    successToast: LISTING_PUBLISHED_TOAST,
+    errorFallback: LISTING_VERIFY_FAILED_TOAST,
+    onSuccess: () => setActiveTab(MODERATION_STATUS.live),
+  });
+  const rejectGate = useGatedAction<PropertyModerationSeed>("admin_reject_property", {
+    buildContext: () => emptyGate1Context(),
+    invoke: (seed, values) =>
+      adminRejectProperty.mutateAsync({
+        propertyId: seed.propertyId,
+        reason: values.reason,
+      }),
+    title: "Reject listing",
+    successToast: LISTING_REJECTED_TO_AGENT_TOAST,
+    errorFallback: REJECT_LISTING_FAILED_TOAST,
+    onSuccess: () => setActiveTab(MODERATION_STATUS.adminRejected),
+  });
+  const revokeGate = useGatedAction<PropertyModerationSeed>("admin_revoke_property", {
+    buildContext: () => emptyGate1Context(),
+    invoke: (seed, values) =>
+      revokeProperty.mutateAsync({
+        propertyId: seed.propertyId,
+        reason: values.reason,
+      }),
+    title: "Revoke listing",
+    successToast: LISTING_REVOKED_TOAST,
+    errorFallback: LISTING_REVOKE_FAILED_TOAST,
+    onSuccess: () => setActiveTab(MODERATION_STATUS.revoked),
+  });
+  const reinstateGate = useGatedAction<PropertyModerationSeed>("admin_reinstate_property", {
+    buildContext: () => emptyGate1Context(),
+    invoke: (seed) => reinstateProperty.mutateAsync(seed.propertyId),
+    title: "Reinstate listing",
+    successToast: LISTING_REINSTATED_TOAST,
+    errorFallback: LISTING_REINSTATE_FAILED_TOAST,
+    onSuccess: () => setActiveTab(MODERATION_STATUS.adminReview),
+  });
+  const rejectPermanentGate = useGatedAction<PropertyModerationSeed>(
+    "admin_reject_permanent_property",
+    {
+      buildContext: () => emptyGate1Context(),
+      invoke: (seed, values) =>
+        rejectPermanent.mutateAsync({
+          propertyId: seed.propertyId,
+          reason: values.reason,
+        }),
+      title: "Permanently reject listing",
+      successToast: LISTING_PERMANENTLY_REJECTED_TOAST,
+      errorFallback: LISTING_PERMANENT_REJECT_FAILED_TOAST,
+    },
+  );
 
   const isHistoricalTab = activeTab === MODERATION_STATUS.revoked || activeTab === MODERATION_STATUS.adminRejected;
   const activeQuery = isHistoricalTab
@@ -456,114 +478,6 @@ export function AdminPropertiesClient() {
       : activeProperties;
   const hasNextHistoryPage =
     isHistoricalTab && activeProperties.length === HISTORY_PAGE_SIZE;
-
-  const setReason = (propertyId: number, value: string) => {
-    setReasons((prev) => ({ ...prev, [propertyId]: value }));
-  };
-
-  const clearReason = (propertyId: number) => {
-    setReasons((prev) => {
-      const next = { ...prev };
-      delete next[propertyId];
-      return next;
-    });
-  };
-
-  const getRequiredReason = (propertyId: number, action: string): string | null => {
-    const reason = reasons[propertyId]?.trim();
-
-    if (!reason) {
-      notify.error(resolveReasonRequiredToast(action, "this listing"));
-      return null;
-    }
-
-    return reason;
-  };
-
-  const handleVerify = async (propertyId: number) => {
-    try {
-      await adminApproveProperty.mutateAsync(propertyId);
-      notify.success(LISTING_PUBLISHED_TOAST);
-      setActiveTab(MODERATION_STATUS.live);
-      clearReason(propertyId);
-    } catch (error) {
-      notify.error(getApiErrorMessage(error, LISTING_VERIFY_FAILED_TOAST));
-    }
-  };
-
-  const handleReject = async (propertyId: number) => {
-    const reason = getRequiredReason(propertyId, "rejecting");
-
-    if (!reason) {
-      return;
-    }
-
-    try {
-      await adminRejectProperty.mutateAsync({
-        propertyId,
-        reason,
-      });
-      notify.success(LISTING_REJECTED_TO_AGENT_TOAST);
-      setActiveTab(MODERATION_STATUS.adminRejected);
-      clearReason(propertyId);
-    } catch (error) {
-      notify.error(getApiErrorMessage(error, REJECT_LISTING_FAILED_TOAST));
-    }
-  };
-
-  const handleRevoke = async (propertyId: number) => {
-    const reason = getRequiredReason(propertyId, "revoking");
-
-    if (!reason) {
-      return;
-    }
-
-    try {
-      await revokeProperty.mutateAsync({
-        propertyId,
-        reason,
-      });
-      notify.success(LISTING_REVOKED_TOAST);
-      setActiveTab(MODERATION_STATUS.revoked);
-      clearReason(propertyId);
-    } catch (error) {
-      notify.error(getApiErrorMessage(error, LISTING_REVOKE_FAILED_TOAST));
-    }
-  };
-
-  const handleReinstate = async (propertyId: number) => {
-    try {
-      await reinstateProperty.mutateAsync(propertyId);
-      notify.success(LISTING_REINSTATED_TOAST);
-      setActiveTab(MODERATION_STATUS.adminReview);
-      clearReason(propertyId);
-    } catch (error) {
-      notify.error(getApiErrorMessage(error, LISTING_REINSTATE_FAILED_TOAST));
-    }
-  };
-
-  const handleRejectPermanent = async () => {
-    if (!rejectPermanentDialog) return;
-    const reason = rejectPermanentReason.trim();
-    if (!reason) {
-      const message = resolveReasonRequiredToast(
-        "permanently rejecting",
-        "this listing",
-      );
-      setRejectPermanentError(message);
-      notify.error(message);
-      return;
-    }
-    try {
-      await rejectPermanent.mutateAsync({ propertyId: rejectPermanentDialog.property_id, reason });
-      notify.success(LISTING_PERMANENTLY_REJECTED_TOAST);
-      setRejectPermanentDialog(null);
-      setRejectPermanentReason("");
-      setRejectPermanentError(null);
-    } catch (error) {
-      notify.error(getApiErrorMessage(error, LISTING_PERMANENT_REJECT_FAILED_TOAST));
-    }
-  };
 
   const activeTabLabel = MODERATION_TABS.find((t) => t.value === activeTab)?.label ?? activeTab;
 
@@ -629,13 +543,15 @@ export function AdminPropertiesClient() {
                   : activeTab === MODERATION_STATUS.adminRejected
                     ? getAdminRejectionCta(property.moderation_status, property.has_instruction)
                     : null;
+              const seed: PropertyModerationSeed = {
+                propertyId: property.property_id,
+                title: property.title,
+              };
 
               return (
                 <PropertyModerationCard
                   key={property.property_id}
                   property={property}
-                  reason={reasons[property.property_id] ?? ""}
-                  onReasonChange={(value) => setReason(property.property_id, value)}
                   isHistorical={isHistoricalTab}
                   isActing={
                     (adminApproveProperty.isPending &&
@@ -647,15 +563,12 @@ export function AdminPropertiesClient() {
                     (reinstateProperty.isPending &&
                       reinstateProperty.variables === property.property_id)
                   }
-                  onVerify={() => void handleVerify(property.property_id)}
-                  onReject={() => void handleReject(property.property_id)}
-                  onRevoke={() => void handleRevoke(property.property_id)}
-                  onReinstate={() => void handleReinstate(property.property_id)}
+                  onVerify={() => verifyGate.attempt(seed)}
+                  onReject={() => rejectGate.attempt(seed)}
+                  onRevoke={() => revokeGate.attempt(seed)}
+                  onReinstate={() => reinstateGate.attempt(seed)}
                   derivedCta={derivedCta}
-                  onRejectPermanent={() => {
-                    setRejectPermanentDialog(property);
-                    setRejectPermanentError(null);
-                  }}
+                  onRejectPermanent={() => rejectPermanentGate.attempt(seed)}
                 />
               );
             })}
@@ -690,46 +603,28 @@ export function AdminPropertiesClient() {
         ) : null}
       </section>
 
-      <Dialog
-        open={Boolean(rejectPermanentDialog)}
-        onOpenChange={(open) => {
-          if (!open) {
-            setRejectPermanentDialog(null);
-            setRejectPermanentReason("");
-            setRejectPermanentError(null);
-          }
-        }}
-      >
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Permanently reject listing</DialogTitle>
-            <DialogDescription>
-              {rejectPermanentDialog ? `This will permanently reject "${rejectPermanentDialog.title}". The agent cannot resubmit.` : ""}
-            </DialogDescription>
-          </DialogHeader>
-          <Input
-            label="Rejection reason"
-            placeholder="Required reason"
-            value={rejectPermanentReason}
-            error={rejectPermanentError ?? undefined}
-            onChange={(event) => {
-              setRejectPermanentReason(event.target.value);
-              if (rejectPermanentError) setRejectPermanentError(null);
-            }}
-          />
-          <DialogFooter>
-            <DialogClose render={<Button type="button" variant="secondary" />}>Cancel</DialogClose>
-            <Button
-              type="button"
-              variant="destructive"
-              loading={rejectPermanent.isPending}
-              onClick={() => void handleRejectPermanent()}
-            >
-              Reject permanently
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      {/* Registry-driven moderation decisions: seed-dependent tokens compute
+          here from gate.seed (TDZ note in useGatedAction). */}
+      <ConfirmDestructiveDialog
+        {...verifyGate.dialogProps}
+        tokens={verifyGate.seed === null ? {} : { name: verifyGate.seed.title }}
+      />
+      <ConfirmDestructiveDialog
+        {...rejectGate.dialogProps}
+        tokens={rejectGate.seed === null ? {} : { name: rejectGate.seed.title }}
+      />
+      <ConfirmDestructiveDialog
+        {...revokeGate.dialogProps}
+        tokens={revokeGate.seed === null ? {} : { name: revokeGate.seed.title }}
+      />
+      <ConfirmDestructiveDialog
+        {...reinstateGate.dialogProps}
+        tokens={reinstateGate.seed === null ? {} : { name: reinstateGate.seed.title }}
+      />
+      <ConfirmDestructiveDialog
+        {...rejectPermanentGate.dialogProps}
+        tokens={rejectPermanentGate.seed === null ? {} : { name: rejectPermanentGate.seed.title }}
+      />
     </div>
   );
 }

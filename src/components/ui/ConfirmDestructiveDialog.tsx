@@ -29,6 +29,9 @@ import {
 const FIELD_INPUT_CLASS =
   "mt-1 min-h-24 w-full rounded-md border border-input bg-transparent px-3 py-2 text-sm shadow-xs outline-none transition-[color,box-shadow] focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50";
 
+const SINGLE_LINE_INPUT_CLASS =
+  "mt-1 h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-xs outline-none transition-[color,box-shadow] focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50";
+
 const ECHO_LABEL: Record<string, string> = {
   reason: "Reason",
   message: "Message",
@@ -107,6 +110,13 @@ export function ConfirmDestructiveDialog({
                   type="text"
                   className={FIELD_INPUT_CLASS}
                   placeholder={fieldPlaceholder(field.kind, field.placeholder, typenameTarget)}
+                  value={values[field.kind]}
+                  onChange={(event) => onValueChange(field.kind, event.target.value)}
+                />
+              ) : field.kind === "date" ? (
+                <input
+                  type="date"
+                  className={SINGLE_LINE_INPUT_CLASS}
                   value={values[field.kind]}
                   onChange={(event) => onValueChange(field.kind, event.target.value)}
                 />

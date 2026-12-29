@@ -1,7 +1,8 @@
 "use client";
 
-import { forwardRef, type ButtonHTMLAttributes } from "react";
-import { Button as ShadcnButton } from "@/components/ui/button";
+import Link, { type LinkProps } from "next/link";
+import { forwardRef, type AnchorHTMLAttributes, type ButtonHTMLAttributes } from "react";
+import { Button as ShadcnButton, buttonVariants } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { Spinner } from "./Spinner";
 
@@ -60,3 +61,30 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(
 );
 
 Button.displayName = "Button";
+
+interface ButtonLinkProps
+  extends LinkProps,
+    Omit<AnchorHTMLAttributes<HTMLAnchorElement>, "href"> {
+  variant?: "primary" | "secondary" | "ghost" | "destructive";
+  size?: "sm" | "md" | "lg";
+}
+
+/* Shared navigation button: same button surface as Button (one cva in
+   components/ui/button), rendered as a Next Link so link CTAs stay
+   visually and structurally aligned across admin and member surfaces. */
+export function ButtonLink({
+  variant = "primary",
+  size = "md",
+  className,
+  ...props
+}: ButtonLinkProps) {
+  return (
+    <Link
+      className={cn(
+        buttonVariants({ variant: variantMap[variant], size: sizeMap[size] }),
+        className,
+      )}
+      {...props}
+    />
+  );
+}
