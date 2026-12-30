@@ -13,6 +13,10 @@ export const registerSchema = z
     password: z.string().min(8, "Password must be at least 8 characters"),
     user_role: z.enum(["buyer", "agent", "admin"]),
     confirmPassword: z.string(),
+    privacy_accepted: z.boolean().refine((value) => value === true, {
+      message: "You must accept the Privacy Notice to register.",
+    }),
+    privacy_version: z.string().optional(),
   })
   .refine((data) => data.password === data.confirmPassword, {
     message: "Passwords do not match",

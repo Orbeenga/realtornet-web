@@ -47,6 +47,8 @@ interface AuthContextValue {
     firstName: string;
     lastName: string;
     role: RegisterRole;
+    privacyAccepted: boolean;
+    privacyVersion?: string;
   }) => Promise<void>;
   signOut: (options?: SignOutOptions) => Promise<void>;
   refreshUser: () => Promise<void>;
@@ -214,12 +216,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     firstName,
     lastName,
     role,
+    privacyAccepted,
+    privacyVersion,
   }: {
     email: string;
     password: string;
     firstName: string;
     lastName: string;
     role: RegisterRole;
+    privacyAccepted: boolean;
+    privacyVersion?: string;
   }) => {
     const backendRole = role === "buyer" ? "seeker" : role;
 
@@ -234,17 +240,22 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         first_name: firstName,
         last_name: lastName,
         user_role: backendRole,
+        privacy_accepted: privacyAccepted,
+        privacy_version: privacyVersion ?? "0.1",
       }),
     });
 
     const payload = await res.json().catch(() => null);
 
     if (!res.ok) {
-      throw new Error(
-        payload?.detail ??
-          payload?.message ??
-          "Registration failed. Please try again.",
-      );
+      const detail = payload?.detail;
+      const message =
+        typeof detail === "string"
+          ? detail
+          : typeof payload?.message === "string"
+            ? payload.message
+            : "Registration failed. Please try again.";
+      throw new Error(message);
     }
 
     await signIn(email, password);

@@ -77,6 +77,8 @@ function RegisterPageContent() {
     defaultValues: {
       user_role: "buyer",
       email: inviteToken ? "" : emailParam,
+      privacy_accepted: false,
+      privacy_version: "0.1",
     },
   });
 
@@ -95,6 +97,8 @@ function RegisterPageContent() {
         firstName: values.first_name,
         lastName: values.last_name,
         role: values.user_role,
+        privacyAccepted: values.privacy_accepted,
+        privacyVersion: values.privacy_version ?? "0.1",
       });
     } catch (err: unknown) {
       setServerError(
@@ -225,8 +229,35 @@ function RegisterPageContent() {
             <FormError error={errors.confirmPassword?.message} />
           </div>
 
+          <div className="space-y-1.5">
+            <div className="flex items-start gap-2">
+              <input
+                id="privacy_accepted"
+                type="checkbox"
+                {...register("privacy_accepted")}
+                className="mt-0.5 h-4 w-4 shrink-0 rounded border-gray-300 accent-red-600"
+              />
+              <label
+                htmlFor="privacy_accepted"
+                className="text-sm leading-5 text-gray-700"
+              >
+                I have read and accept the{" "}
+                <Link
+                  href="/privacy"
+                  target="_blank"
+                  rel="noreferrer"
+                  className="text-primary hover:underline"
+                >
+                  Privacy Notice
+                </Link>{" "}
+                (version 0.1).
+              </label>
+            </div>
+            <FormError error={errors.privacy_accepted?.message} />
+          </div>
+
           {serverError ? (
-            <PairAmbientText text={serverError} tone="danger" size="sm" />
+            <PairAmbientText text={serverError} tone="danger" size="sm" role="alert" />
           ) : null}
 
           <button
