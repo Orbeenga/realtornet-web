@@ -139,6 +139,7 @@ export function getAccountDropdownLinks(role: string | null | undefined) {
       { href: "/account/admin/properties", label: "Property Moderation" },
       { href: "/account/admin/agencies", label: "Agencies" },
       { href: "/account/users", label: "User Management" },
+      { href: "/account/admin/deletion-requests", label: "Deletion Requests" },
       { href: "/account/admin/analytics", label: "Analytics" },
       settingsLink,
     ];

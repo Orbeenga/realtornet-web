@@ -30,6 +30,18 @@ export const USER_DEACTIVATE_FAILED_TOAST = "Could not deactivate user";
 export const USER_REACTIVATED_TOAST = "User reactivated";
 export const USER_REACTIVATE_FAILED_TOAST = "Could not reactivate user";
 
+// --- Privacy: account deletion ---
+export const ACCOUNT_DELETION_REQUESTED_TOAST =
+  "Account deletion request submitted";
+export const ACCOUNT_DELETION_REQUEST_FAILED_TOAST =
+  "Could not submit account deletion request";
+export const ADMIN_DELETION_REQUEST_LOGGED_TOAST =
+  "Account deletion request logged";
+export const ADMIN_DELETION_REQUEST_LOG_FAILED_TOAST =
+  "Could not log account deletion request";
+export const ADMIN_ACCOUNT_DELETED_TOAST = "Account deleted";
+export const ADMIN_ACCOUNT_DELETION_FAILED_TOAST = "Could not delete account";
+
 // --- Admin: agencies ---
 export const AGENCY_APPROVE_FAILED_TOAST = "Could not approve agency";
 export const AGENCY_REJECT_FAILED_TOAST = "Could not reject agency";

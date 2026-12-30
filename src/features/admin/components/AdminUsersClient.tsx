@@ -14,6 +14,7 @@ import {
   Skeleton,
 } from "@/components";
 import { ConfirmDestructiveDialog } from "@/components/ui/ConfirmDestructiveDialog";
+import { LogDeletionRequestDialog } from "@/features/admin/components/LogDeletionRequestDialog";
 import { formatRoleLabel } from "@/lib/role-labels";
 import {
   useAdminUsersCounts,
@@ -141,6 +142,10 @@ function UsersHeader() {
 export function AdminUsersClient() {
   const gate = useAdminRoleGate();
   const [activeTab, setActiveTab] = useState<UsersTab>("all");
+  const [logDeletionUser, setLogDeletionUser] = useState<{
+    userId: number;
+    label: string;
+  } | null>(null);
 
   const countsQuery = useAdminUsersCounts();
   const activeTabConfig = TABS.find((t) => t.value === activeTab)!;
@@ -282,6 +287,20 @@ export function AdminUsersClient() {
                         View agency
                       </ButtonLink>
                     ) : null}
+                    {!user.deleted_at ? (
+                      <Button
+                        variant="secondary"
+                        size="sm"
+                        onClick={() =>
+                          setLogDeletionUser({
+                            userId: user.user_id,
+                            label: `${userDisplayName(user)} (${user.email})`,
+                          })
+                        }
+                      >
+                        Log deletion request
+                      </Button>
+                    ) : null}
                     {user.user_role !== "admin" ? (
                       user.is_active && !user.deleted_at ? (
                         <Button
@@ -319,6 +338,17 @@ export function AdminUsersClient() {
         tokens={reactivateGate.seed === null ? {} : { name: reactivateGate.seed.name }}
       />
 
+      {logDeletionUser ? (
+        <LogDeletionRequestDialog
+          open
+          onOpenChange={(nextOpen) => {
+            if (!nextOpen) {
+              setLogDeletionUser(null);
+            }
+          }}
+          fixedUser={logDeletionUser}
+        />
+      ) : null}
     </div>
   );
 }

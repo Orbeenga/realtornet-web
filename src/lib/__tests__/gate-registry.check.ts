@@ -507,7 +507,7 @@ assert(
 /* ------------------------------------------------------------------ */
 
 const specs = Object.values(GATE_REGISTRY);
-assert(specs.length === 48, `registry holds 48 actions (found ${specs.length})`);
+assert(specs.length === 51, `registry holds 51 actions (found ${specs.length})`);
 
 const stepIds = (spec: (typeof specs)[number]) => spec.steps.map((s) => s.id).join(",");
 const SEVERE = new Set([
@@ -973,12 +973,15 @@ for (const action of [
   "admin_reject_permanent_property",
   "admin_deactivate_user",
   "admin_reactivate_user",
+  "request_account_deletion",
+  "admin_log_account_deletion_request",
+  "admin_delete_account",
 ] as GateActionKind[]) {
   assert(migrated.includes(action), `migrated: ${action}`);
 }
 assert(
-  migrated.length === 48,
-  `exactly 48 migrated actions (found ${migrated.length}) — flip flags only at their migration step`,
+  migrated.length === 51,
+  `exactly 51 migrated actions (found ${migrated.length}) — flip flags only at their migration step`,
 );
 for (const spec of specs) {
   if (spec.profile === "C" && spec.dialog && spec.migrated) {

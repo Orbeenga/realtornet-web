@@ -39,6 +39,7 @@ import {
   VERIFICATION_RESEND_FAILED_TOAST,
 } from "@/lib/toast-vocabulary";
 import type { Agent, UserProfile } from "@/types";
+import { AccountDeletionCard } from "@/features/profile/components/AccountDeletionCard";
 import { EmailChangeCard } from "@/features/profile/components/EmailChangeCard";
 import { PasswordChangeCard } from "@/features/profile/components/PasswordChangeCard";
 
@@ -471,6 +472,7 @@ export default function AccountProfilePage() {
 
       <EmailChangeCard currentEmail={userQuery.data.email} />
       <PasswordChangeCard />
+      <AccountDeletionCard user={userQuery.data} />
     </div>
   );
 }

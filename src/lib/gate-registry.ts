@@ -228,7 +228,10 @@ export type GateActionKind =
   | "admin_reinstate_property"
   | "admin_reject_permanent_property"
   | "admin_deactivate_user"
-  | "admin_reactivate_user";
+  | "admin_reactivate_user"
+  | "request_account_deletion"
+  | "admin_log_account_deletion_request"
+  | "admin_delete_account";
 
 export interface ActionGateSpec {
   action: GateActionKind;
@@ -1521,6 +1524,42 @@ export const GATE_REGISTRY: Record<GateActionKind, ActionGateSpec> = {
     confirmLabel: "Reactivate user",
     migrated: true,
     note: "Replaces the bespoke reactivate dialog; endpoint takes no body.",
+  },
+  request_account_deletion: {
+    action: "request_account_deletion",
+    profile: "C",
+    hooks: ["useRequestMyAccountDeletion"],
+    endpoint: "POST /api/v1/users/me/account-deletion-request/",
+    gate1: [],
+    steps: [],
+    dialog: false,
+    confirmLabel: "Request deletion",
+    migrated: true,
+    note: "Dialog-less: AccountDeletionDialog owns the multi-step UI, exact backend blockers, retention copy, type-to-confirm email, and pending status.",
+  },
+  admin_log_account_deletion_request: {
+    action: "admin_log_account_deletion_request",
+    profile: "C",
+    hooks: ["useCreateAdminAccountDeletionRequest"],
+    endpoint: "POST /api/v1/admin/users/{userId}/account-deletion-requests/",
+    gate1: [],
+    steps: [],
+    dialog: false,
+    confirmLabel: "Log request",
+    migrated: true,
+    note: "Dialog-less: LogDeletionRequestDialog owns the required note and optional requester email form.",
+  },
+  admin_delete_account: {
+    action: "admin_delete_account",
+    profile: "C",
+    hooks: ["useDeleteAdminAccount"],
+    endpoint: "POST /api/v1/admin/users/{userId}/account-deletion/",
+    gate1: [],
+    steps: [],
+    dialog: false,
+    confirmLabel: "Delete account",
+    migrated: true,
+    note: "Dialog-less: AdminDeletionRequestsClient confirmation names exact email/id and tombstone effects and renders result counts plus best-effort flags.",
   },
 };
 

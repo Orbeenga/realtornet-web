@@ -134,3 +134,34 @@ export function useUpdateUserPassword() {
       }),
   });
 }
+
+export function useMyAccountDeletionStatus(enabled = true) {
+  return useQuery({
+    queryKey: ["myAccountDeletionStatus"],
+    queryFn: () =>
+      apiClient<components["schemas"]["MyAccountDeletionStatusResponse"]>(
+        "/api/v1/users/me/account-deletion-request/",
+      ),
+    enabled,
+    staleTime: 30_000,
+  });
+}
+
+export function useRequestMyAccountDeletion() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: () =>
+      apiClient<components["schemas"]["AccountDeletionRequestResponse"]>(
+        "/api/v1/users/me/account-deletion-request/",
+        {
+          method: "POST",
+        },
+      ),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({
+        queryKey: ["myAccountDeletionStatus"],
+      });
+    },
+  });
+}

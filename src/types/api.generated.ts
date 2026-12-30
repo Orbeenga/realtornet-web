@@ -852,6 +852,72 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/account-deletion-requests/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Account Deletion Requests
+         * @description Admin queue of account deletion requests (pending by default).
+         */
+        get: operations["get_account_deletion_requests_api_v1_admin_account_deletion_requests__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/users/{user_id}/account-deletion-requests/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Create Account Deletion Request As Admin
+         * @description Log an emailed account deletion request against a user.
+         */
+        post: operations["create_account_deletion_request_as_admin_api_v1_admin_users__user_id__account_deletion_requests__post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/users/{user_id}/account-deletion/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Delete Account Privacy
+         * @description Admin-run account deletion (privacy notice §7).
+         *
+         *     Requires a pending account deletion request (self-service or admin-logged
+         *     emailed request). Tombstones the account in place and removes private rows,
+         *     avatar files and the Supabase Auth identity. Refused for agency owners
+         *     (transfer first), active membership holders, live/in-review listings, and
+         *     other pending activities.
+         */
+        post: operations["delete_account_privacy_api_v1_admin_users__user_id__account_deletion__post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/users/": {
         parameters: {
             query?: never;
@@ -942,6 +1008,30 @@ export interface paths {
          */
         put: operations["update_user_me_api_v1_users_me_put"];
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/users/me/account-deletion-request/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read My Account Deletion Request
+         * @description Return the current deletion request state, blockers, and privacy contact.
+         */
+        get: operations["read_my_account_deletion_request_api_v1_users_me_account_deletion_request__get"];
+        put?: never;
+        /**
+         * Request My Account Deletion
+         * @description Create (or return) the authenticated user's pending deletion request.
+         */
+        post: operations["request_my_account_deletion_api_v1_users_me_account_deletion_request__post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -5055,6 +5145,65 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** AccountDeletionBlockerResponse */
+        AccountDeletionBlockerResponse: {
+            /** Code */
+            code: string;
+            /** Message */
+            message: string;
+            /** Entity Id */
+            entity_id?: number | null;
+        };
+        /** AccountDeletionRequestQueueResponse */
+        AccountDeletionRequestQueueResponse: {
+            /** Items */
+            items: components["schemas"]["AccountDeletionRequestResponse"][];
+            /** Total */
+            total: number;
+            /** Page */
+            page: number;
+            /** Pages */
+            pages: number;
+        };
+        /** AccountDeletionRequestResponse */
+        AccountDeletionRequestResponse: {
+            /** Request Id */
+            request_id: number;
+            /** User Id */
+            user_id: number;
+            /** Source */
+            source: string;
+            /** Status */
+            status: string;
+            /** Note */
+            note?: string | null;
+            /** Requester Email */
+            requester_email?: string | null;
+            /** Requested By User Id */
+            requested_by_user_id?: number | null;
+            /** Reviewed By User Id */
+            reviewed_by_user_id?: number | null;
+            /** Reviewed At */
+            reviewed_at?: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+            /** User Email */
+            user_email?: string | null;
+            /** User Role */
+            user_role?: string | null;
+            /** User Is Active */
+            user_is_active?: boolean | null;
+            /** User Deleted At */
+            user_deleted_at?: string | null;
+        };
         /**
          * ActivePropertyResponse
          * @description Lightweight response schema for active_properties view
@@ -5122,6 +5271,16 @@ export interface components {
              * Format: date-time
              */
             created_at: string;
+        };
+        /**
+         * AdminAccountDeletionRequestCreate
+         * @description Admin-logged emailed deletion request.
+         */
+        AdminAccountDeletionRequestCreate: {
+            /** Note */
+            note: string;
+            /** Requester Email */
+            requester_email?: string | null;
         };
         /**
          * AdminAgencyVerificationQueueItem
@@ -6468,26 +6627,17 @@ export interface components {
         };
         /** Body_upload_avatar_api_v1_profiles_me_avatar_post */
         Body_upload_avatar_api_v1_profiles_me_avatar_post: {
-            /**
-             * File
-             * Format: binary
-             */
+            /** File */
             file: string;
         };
         /** Body_upload_property_image_endpoint_api_v1_property_images_property__property_id__upload_post */
         Body_upload_property_image_endpoint_api_v1_property_images_property__property_id__upload_post: {
-            /**
-             * File
-             * Format: binary
-             */
+            /** File */
             file: string;
         };
         /** Body_upload_user_profile_image_api_v1_users__user_id__upload_profile_image_post */
         Body_upload_user_profile_image_api_v1_users__user_id__upload_profile_image_post: {
-            /**
-             * File
-             * Format: binary
-             */
+            /** File */
             file: string;
         };
         /**
@@ -7042,6 +7192,16 @@ export interface components {
          * @enum {string}
          */
         ModerationStatus: "draft" | "agency_review" | "agency_rejected" | "admin_review" | "admin_rejected" | "live" | "pending_review" | "agency_approved" | "verified" | "rejected" | "revoked";
+        /** MyAccountDeletionStatusResponse */
+        MyAccountDeletionStatusResponse: {
+            request?: components["schemas"]["AccountDeletionRequestResponse"] | null;
+            /** Can Request */
+            can_request: boolean;
+            /** Blockers */
+            blockers: components["schemas"]["AccountDeletionBlockerResponse"][];
+            /** Privacy Contact Email */
+            privacy_contact_email: string;
+        };
         /** MyAgencyJoinRequestResponse */
         MyAgencyJoinRequestResponse: {
             /** Join Request Id */
@@ -8034,6 +8194,13 @@ export interface components {
             profile_image_url?: string | null;
             /** Password */
             password: string;
+            /**
+             * Privacy Accepted
+             * @default false
+             */
+            privacy_accepted: boolean;
+            /** Privacy Version */
+            privacy_version?: string | null;
         };
         /** UserDeactivateRequest */
         UserDeactivateRequest: {
@@ -9481,6 +9648,107 @@ export interface operations {
             };
         };
     };
+    get_account_deletion_requests_api_v1_admin_account_deletion_requests__get: {
+        parameters: {
+            query?: {
+                status?: string | null;
+                /** @description Records to skip */
+                skip?: number;
+                /** @description Page size (max 100) */
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccountDeletionRequestQueueResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_account_deletion_request_as_admin_api_v1_admin_users__user_id__account_deletion_requests__post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                user_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AdminAccountDeletionRequestCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccountDeletionRequestResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_account_privacy_api_v1_admin_users__user_id__account_deletion__post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                user_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     read_users_api_v1_users__get: {
         parameters: {
             query?: {
@@ -9634,6 +9902,46 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    read_my_account_deletion_request_api_v1_users_me_account_deletion_request__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MyAccountDeletionStatusResponse"];
+                };
+            };
+        };
+    };
+    request_my_account_deletion_api_v1_users_me_account_deletion_request__post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccountDeletionRequestResponse"];
                 };
             };
         };
