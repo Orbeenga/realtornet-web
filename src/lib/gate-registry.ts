@@ -1266,7 +1266,7 @@ export const GATE_REGISTRY: Record<GateActionKind, ActionGateSpec> = {
         id: "fields",
         fields: [reasonField("Reason", "Reason for rejecting (required)")],
         bodyTemplate:
-          "Confirm rejection of {name}'s agency application. A reason is required and will be visible to the agency owner.",
+          "Rejecting {name}'s agency application requires a reason. The owner will see it.",
         primaryLabel: PROCEED,
       },
       {
@@ -1292,7 +1292,7 @@ export const GATE_REGISTRY: Record<GateActionKind, ActionGateSpec> = {
     steps: [
       intentStep(
         "Revoke {name}'s approval?",
-        "This ends the agency's approved standing. The agency moves back to pending review and the owner can see the revocation reason.",
+        "Revoking ends {name}'s agency ownership. They can request a review.",
       ),
       {
         id: "fields",
@@ -1318,7 +1318,7 @@ export const GATE_REGISTRY: Record<GateActionKind, ActionGateSpec> = {
     steps: [
       intentStep(
         "Suspend {name}?",
-        "This pauses the agency's approved standing. The owner can see the suspension reason.",
+        "Suspending {name} blocks full agency ownership capabilities. They can appeal the suspension.",
       ),
       {
         id: "fields",
@@ -1487,7 +1487,7 @@ export const GATE_REGISTRY: Record<GateActionKind, ActionGateSpec> = {
     steps: [
       intentStep(
         "Deactivate {name}?",
-        "This will immediately block API access for {name}. They will receive 403 on all authenticated endpoints until reactivated.",
+        "Deactivating {name} will block their platform access until they are reactivated.",
       ),
       {
         id: "fields",
